@@ -1,85 +1,148 @@
-// How to play each game, for its intro window and its ? (ui/StartScreen). Only how to play: no scoring
-// (WM, 13 Dec 2026). The Daily's own is DailyRules.
-import { SPOT_SECONDS } from '../engine/choice';
-import { ALL_REGIONS, nameItLead, pinpointLead } from '../engine/pinpoint';
+// How to play each game, for its intro window and its ? (ui/StartScreen). Written for someone who has never seen the
+// game (WM, 26 Dec 2026): what it is for is the title, then one line on a round, then what to do. Only how to play: no
+// scoring (WM, 13 Dec 2026). What leaving a question means is each game's note, under its steps. The Daily's own is
+// DailyRules.
+import { CHOICE_SIZE, SPOT_SECONDS } from '../engine/choice';
+import { ALL_REGIONS, countOf, nameItAim, PINPOINT_ROUND, pinpointAim, placeWord } from '../engine/pinpoint';
+import { MAX_GUESSES } from '../engine/silhouette';
 import type { GeoScope } from '../types';
 import type { HowTo } from '../ui/StartScreen';
 import { Kinds } from './DailyRules';
 
 const place = (scope: GeoScope): string => (scope === 'world' ? 'country' : 'province');
+/** What leaving costs, in the same words in every game: `what` is on screen when the player goes, `then` is what becomes of it. */
+const leaving = (what: string, then = 'is replaced by a new one'): string => `If you leave during a round, the ${what} you were on ${then}.`;
 
 export const howClassic = (scope: GeoScope, questions: number): HowTo => ({
-  // Free Play (Classic until 21 Dec 2026) is the Daily's format, as often as you like: say so first (WM, 21 Dec 2026).
+  game: 'Free Practice',
+  // Free Practice (Free Play until 26 Dec 2026, Classic until 21 Dec) is the Daily's format, as often as you like: say so first (WM, 21 Dec 2026).
   title: 'Practise the Daily',
   lead: `Unlimited rounds in the Daily’s format, for training: ${questions === 6 ? 'six' : 'five'} questions, each about a different ${place(scope)}.`,
   steps: [
     { title: 'Answer one question of each type', body: <Kinds scope={scope} /> },
-    { title: 'Type, choose or pin your answer', body: 'Names are picked from a list, numbers are your best estimate, and the pin goes on the map.' },
-    { title: 'Stuck? Take the hint', body: 'There is no clock: take as long as you like. Leave a question unanswered, you’ll get a new one when you resume.' },
+    { title: 'Type, choose or pin your answer', body: 'Pick names from a list, estimate numbers, and pin places on the map.' },
+    { title: 'Stuck? Take the hint', body: 'Or take your time: there is no clock.' },
   ],
+  note: leaving('question'),
 });
 
-export const howPinpoint = (scope: GeoScope, region: string = ALL_REGIONS): HowTo => ({
-  lead: pinpointLead(scope, region),
-  steps: [
-    { title: scope === 'world' ? 'Turn the globe to the place named' : 'Find the place named on the map' },
-    { title: 'Drop your pin on it', body: scope === 'world' ? 'Line it up under the crosshair and press Drop pin. Changed your mind? Move the globe before the pin lands. With a mouse, click the place, then press Submit.' : 'Tap the place, then press Submit.' },
-  ],
-});
+/**
+ * Where a round's pins go, and how one is dropped there: the World's globe gives way to the flat map on a device that
+ * can't draw it, with reduced motion, or by the player's choice; a touch screen has the globe's crosshair, a mouse clicks.
+ */
+export type PinWith = { map: 'globe' | 'flat'; pin: 'crosshair' | 'tap' | 'click' };
+
+/**
+ * `places`: how many the round asks (a small region has fewer than five). `on`: the map in use and how a pin is dropped
+ * on it, where that is known (the app); the public page speaks of the globe, and of a finger and a mouse.
+ */
+export const howPinpoint = (scope: GeoScope, region: string = ALL_REGIONS, places: number = PINPOINT_ROUND, on?: PinWith): HowTo => {
+  const word = placeWord(scope, region);
+  // China has one map, a flat one.
+  const flat = scope === 'china' || on?.map === 'flat';
+  const crosshair = `Turn the globe until the ${word} is under the crosshair, then press Drop pin.`;
+  const press = (verb: 'Tap' | 'Click'): string => `${verb} the ${word} on the ${flat ? 'map' : 'globe'}, then press Submit.`;
+  return {
+    game: 'Pinpoint',
+    title: pinpointAim(scope, region, flat),
+    lead: `${countOf(places, scope, region)}, one at a time.`,
+    steps: [
+      { title: `You’re given the name of a ${word}` },
+      {
+        title: 'Drop your pin on it',
+        body: on
+          ? on.pin === 'crosshair' && !flat
+            ? crosshair
+            : press(on.pin === 'click' ? 'Click' : 'Tap')
+          : flat
+            ? press('Tap')
+            : // (The public page has the room to say how a pin is taken back; the window, with its levels, hasn't.)
+              `${crosshair} Changed your mind? Move the globe before the pin lands. With a mouse, click the ${word}, then press Submit.`,
+      },
+    ],
+  };
+};
 
 export const howReview = (): HowTo => ({
-  lead: 'Places you found hard come back, just before you’d forget them.',
+  game: 'Review',
+  title: 'Revisit places you found hard',
+  lead: 'They come back just before you’d forget them.',
   steps: [
-    { title: 'Answer each question as in Free Play', body: 'Leave one unanswered, and you’ll get a new one when you resume.' },
+    { title: 'Answer each question as in Free Practice' },
     { title: 'What you get right comes back less often' },
     { title: 'A finished Review keeps your day streak' },
   ],
+  note: leaving('question'),
 });
 
-export const howNameIt = (scope: GeoScope, region: string = ALL_REGIONS): HowTo => ({
-  lead: nameItLead(scope, region),
+/** `questions`: how many the round asks (a region has fewer than the whole map's). */
+export const howNameIt = (scope: GeoScope, region: string = ALL_REGIONS, questions: number = CHOICE_SIZE[scope]): HowTo => ({
+  game: 'Name It',
+  title: nameItAim(scope, region),
+  lead: `${countOf(questions, scope, region)} a round, against the clock.`,
   steps: [
-    { title: `One ${place(scope)} is filled in on the map` },
-    { title: 'Pick from four choices' },
-    { title: `Be quick: ${SPOT_SECONDS} seconds a question`, body: 'The clock starts when you press Play. A question you leave counts as time’s up.' },
+    { title: `One ${placeWord(scope, region)} is filled in on the map` },
+    // 中国's four names are in Chinese alone (WM, 26 Dec 2026): the window says so before the clock starts.
+    { title: scope === 'china' ? 'Pick its name, in Chinese, from four choices' : 'Pick its name from four choices' },
+    { title: `Be quick: ${SPOT_SECONDS} seconds a question`, body: 'The clock starts when you press Play.' },
   ],
+  note: leaving('question', 'counts as time’s up'),
 });
 
-export const howSizeOff = (): HowTo => ({
-  lead: 'Two places, one question. How long a chain can you build?',
+export const howSizeOff = (scope: GeoScope): HowTo => ({
+  game: 'Size Off',
+  title: `Pick the bigger ${place(scope)}`,
+  lead: 'A round lasts until your first wrong answer.',
   steps: [
     { title: 'Which is bigger?', body: 'More people, or the larger area: the question says which.' },
     { title: 'Each correct answer builds your chain' },
-    { title: 'Pairs get closer as your chain grows', body: 'Leave a pair unanswered, and a new one is waiting when you come back.' },
+    { title: 'Pairs get closer in size as your chain grows' },
   ],
+  note: leaving('pair'),
 });
 
 export const howSilhouette = (scope: GeoScope): HowTo => ({
-  lead: `Name the ${place(scope)} from its outline.`,
+  game: 'Silhouette',
+  title: `Name ${scope === 'world' ? 'countries' : 'provinces'} by outline`,
+  lead: `Five outlines, ${MAX_GUESSES === 6 ? 'six' : MAX_GUESSES} guesses for each.`,
   steps: [
-    { title: 'Guess the place', body: 'Six guesses for each of five outlines. Leave one unsolved, and you’ll get a new outline when you return; guesses used – stay used.' },
+    { title: `Guess the ${place(scope)}` },
     // The World's distance is rounded (WM, 21 Dec 2026). Nothing here about scoring: no game's window says any.
-    {
-      title: 'Each wrong guess gives a clue',
-      body: scope === 'world' ? 'Roughly how far away it is, and an arrow from your guess towards the mystery outline.' : 'How far away it is, and an arrow from your guess towards the mystery outline.',
-    },
-    { title: 'A near miss also adds its outline', body: 'If you pick a neighbour, its position will be drawn next to the mystery place.' },
+    { title: 'Each wrong guess gives a clue', body: `${scope === 'world' ? 'Roughly how' : 'How'} far your guess is from the answer, and an arrow pointing towards it.` },
+    { title: 'If you guess a neighbour, it is drawn beside the outline' },
   ],
+  note: leaving('outline', 'is replaced by a new one; guesses used stay used'),
 });
 
+/**
+ * Short, so that the levels under it are in view on the smallest phones (WM, 26 Dec 2026: a level is chosen for all
+ * five questions, where a game went from easy to hard). The levels are not in the steps: they are listed under them,
+ * as in every game that has any. Nothing here about scoring, as in every other game: "A near miss still scores" was
+ * the third step until WM took it out (26 Dec 2026). At Easy, where a new player starts, the second furthest scores
+ * nothing in a third of the questions and never more than 2 of 20. What a wrong pick scores is told with a result,
+ * in "How scoring works".
+ */
 export const howCapitalFlight = (scope: GeoScope): HowTo => ({
-  lead: 'You’re given a capital. Which of four capitals is furthest from it?',
+  game: 'Capital Flight',
+  title: 'Pick the furthest capital',
+  lead: 'Five questions a round.',
   steps: [
-    { title: 'Pick the one furthest away', body: scope === 'world' ? 'Distances are as the crow flies, over the globe.' : 'Distances are as the crow flies, between provincial capitals; Hong Kong, Macau and Taipei count as capitals too.' },
-    { title: 'Five questions, getting harder', body: `${scope === 'world' ? 'Two easy, two medium, then one hard' : 'Three medium, then two hard'}. Harder questions are worth more.` },
-    { title: 'A near miss still scores', body: 'Picked the wrong one? The further it is, the more you keep. Leave a question unanswered, and you’ll get a new one when you come back.' },
+    { title: 'You’re given a capital, and four others' },
+    {
+      title: 'Pick the one furthest away',
+      body:
+        scope === 'world'
+          ? 'Distances are as the crow flies, over the globe.'
+          : 'Distances are as the crow flies, between provincial capitals; Hong Kong, Macau and Taipei count as capitals too.',
+    },
   ],
+  note: leaving('question'),
 });
 
 export const howCharacters = (): HowTo => ({
-  lead: 'Read the Chinese name, then find the place on the map.',
-  steps: [
-    { title: 'Read the name' },
-    { title: 'Tap that place on the map', body: 'You get two tries. Leave before you find it, and you’ll get a new one when you come back.' },
-  ],
+  game: 'Characters',
+  title: 'Read place names in Chinese',
+  lead: 'Ten places a round, each named in Chinese characters.',
+  steps: [{ title: 'Read the name' }, { title: 'Tap that place on the map', body: 'You get two tries.' }],
+  note: leaving('place'),
 });

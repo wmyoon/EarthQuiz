@@ -1,7 +1,8 @@
 // Pinpoint (src/engine/pinpoint.ts): tiers, rounds, regions.
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import { CHINA_ABBREVIATIONS } from '../../src/data/china-abbreviations.ts';
-import { inRegion, pinpointPool, playableRegion, regionOptions, regionsOf, buildPinpointRound, chineseAsk, inTier, pinpointBestKey, Tier, TIER_LABEL, tierIn, tierLine, TIERS, tiersFor, pinpointLead, nameItLead } from '../../src/engine/pinpoint.ts';
+import { TERRITORIES } from '../../src/engine/flight.ts';
+import { inRegion, pinpointPool, playableRegion, regionOptions, regionsOf, buildPinpointRound, chineseAsk, inTier, pinpointBestKey, Tier, TIER_LABEL, tierIn, tierLine, TIERS, tiersFor, pinpointAim, nameItAim, countOf } from '../../src/engine/pinpoint.ts';
 import { mulberry32 } from '../../src/lib/random.ts';
 import { parseHash, routeHash } from '../../src/app/router.ts';
 import { TestCase, assertEqual, assert, factsFile, realWorld, realChina } from './harness.ts';
@@ -74,17 +75,26 @@ export const pinpointTests: TestCase[] = [
     name: 'Pinpoint’s choice says what is asked, never how hard it is; its line counts what is really asked (WM, 23 Dec 2026)',
     run: () => {
       const levels = (scope: 'world' | 'china') => TIERS[scope].map((tier) => TIER_LABEL[scope][tier]).join();
-      assertEqual(levels('world'), 'Well-known,Most,All,No borders', 'World');
+      assertEqual(levels('world'), 'Well-known,All but the smallest,All,Borders hidden', 'World');
       assertEqual(levels('china'), 'English,Chinese,Short names', 'China');
-      const says = (tier: Tier, region: string) => tierLine('world', tier, (option) => pinpointPool('world', realWorld.units, option, region).length);
+      const says = (tier: Tier, region: string) =>
+        tierLine(
+          'world',
+          tier,
+          (option) => pinpointPool('world', realWorld.units, option, region).length,
+          pinpointPool('world', realWorld.units, 'hard', region).some((unit) => TERRITORIES.has(unit.id)),
+        );
       assertEqual(says('easy', 'all'), '125 countries, each over 3 million people.', 'Well-known');
-      assertEqual(says('medium', 'all'), '175 countries, each over 1,000 km².', 'Most');
-      assertEqual(says('hard', 'all'), 'All 212 countries, small islands included.', 'All');
-      assertEqual(says('borderless', 'all'), '159 countries, their borders hidden.', 'No borders');
+      assertEqual(says('medium', 'all'), '175 countries, each over 1,000 km².', 'All but the smallest');
+      // 212 is more countries than there are: the line says what else is counted (WM, 26 Dec 2026).
+      assertEqual(says('hard', 'all'), 'All 212 countries and territories.', 'All');
+      assertEqual(says('borderless', 'all'), 'The 159 countries joined to another.', 'Borders hidden');
       // One region, from the Passport or a public page's link: its own counts.
       assertEqual(says('easy', 'oceania'), '3 countries, each over 3 million people.', 'Oceania');
-      assertEqual(says('hard', 'south-america'), 'All 12 countries.', 'no small ones to include');
-      assertEqual(says('borderless', 'africa'), '48 countries, their borders hidden.', 'Africa, without its islands');
+      assertEqual(says('hard', 'south-america'), 'All 12 countries.', 'no territory among them');
+      assertEqual(says('hard', 'asia'), 'All 47 countries.', 'nor in Asia');
+      assertEqual(says('hard', 'europe'), 'All 46 countries and territories.', 'Europe has the Faroe Islands and the Isle of Man');
+      assertEqual(says('borderless', 'africa'), 'The 48 countries joined to another.', 'Africa, without its islands');
       // What each line claims of its countries holds.
       for (const region of ['all', 'oceania', 'europe']) {
         assert(pinpointPool('world', realWorld.units, 'easy', region).every((u) => u.population.value > 3_000_000), `${region}: over 3 million people`);
@@ -94,7 +104,7 @@ export const pinpointTests: TestCase[] = [
     },
   },
   {
-    name: 'No borders asks the countries joined to another by land, a bridge or a tunnel, and no other; a region with too few of them hasn’t got it (WM, 24 Dec 2026)',
+    name: 'Borders hidden asks the countries joined to another by land, a bridge or a tunnel, and no other; a region with too few of them hasn’t got it (WM, 24 Dec 2026)',
     run: () => {
       const asked = pinpointPool('world', realWorld.units, 'borderless', 'all').map((unit) => unit.id);
       const ours = new Set(realWorld.units.map(({ id }) => id));
@@ -113,7 +123,7 @@ export const pinpointTests: TestCase[] = [
     },
   },
   {
-    name: 'No borders is the World’s alone: it keeps a best of its own, and China’s links and rounds use a level China has (WM, 24 Dec 2026)',
+    name: 'Borders hidden is the World’s alone: it keeps a best of its own, and China’s links and rounds use a level China has (WM, 24 Dec 2026)',
     run: () => {
       assertEqual(pinpointBestKey('world', 'borderless', 'all'), 'pinpoint:world:borderless:all', 'its own best');
       const link = '#/pinpoint/world/borderless/all';
@@ -123,16 +133,24 @@ export const pinpointTests: TestCase[] = [
     },
   },
   {
-    name: 'A round of one region says so in its window’s first line, as the region isn’t chosen there (WM, 23 Dec 2026)',
+    name: 'What a game is for is its window’s title, and a round of one region says so there, as the region isn’t chosen in the window (WM, 23 and 26 Dec 2026)',
     run: () => {
-      const leads = (['all', 'africa', 'north-america'] as const).map((region) => pinpointLead('world', region));
-      assertEqual(leads.join(' '), 'Find each country on the map. Find each country in Africa on the map. Find each country in North America on the map.', 'World');
-      assertEqual(pinpointLead('china', 'all'), 'Find each province on the map.', 'China');
-      assertEqual(pinpointLead('china', 'northeast'), 'Find each place in the Northeast region on the map.', 'one of its regions');
-      assertEqual(pinpointLead('china', 'hk-macau-taiwan'), 'Find each place in Hong Kong, Macau and Taiwan on the map.', 'not called provinces');
-      assertEqual(pinpointLead('china', 'larger'), 'Find each of the larger provinces on the map.', 'an old link');
-      assertEqual(nameItLead('world', 'europe'), 'Name the place in Europe filled in on the map, against the clock.', 'Name It');
-      assertEqual(nameItLead('world', 'all'), 'Name the place filled in on the map, against the clock.', 'Name It, the whole World');
+      const aims = (['all', 'africa', 'north-america'] as const).map((region) => pinpointAim('world', region));
+      assertEqual(aims.join('. '), 'Find countries on the globe. Find countries in Africa. Find countries in North America', 'World');
+      assertEqual(pinpointAim('china', 'all'), 'Find provinces on the map', 'China');
+      // The World is on a globe, unless the device or the player has it on the flat map; a region's title doesn't say.
+      assertEqual(pinpointAim('world', 'all', true), 'Find countries on the map', 'the World on its flat map');
+      assertEqual(pinpointAim('world', 'africa', true), 'Find countries in Africa', 'a region on the flat map');
+      assertEqual(pinpointAim('china', 'northeast'), 'Find places in the Northeast region', 'one of its regions');
+      assertEqual(pinpointAim('china', 'hk-macau-taiwan'), 'Find places in Hong Kong, Macau and Taiwan', 'not called provinces');
+      assertEqual(pinpointAim('china', 'larger'), 'Find the larger provinces', 'an old link');
+      assertEqual(nameItAim('world', 'europe'), 'Name countries in Europe', 'Name It');
+      assertEqual(nameItAim('world', 'all'), 'Name countries on the map', 'Name It, the whole World');
+      assertEqual(nameItAim('china', 'all'), 'Name provinces on the map', 'Name It, China');
+      // The line under it counts the round, in the same words.
+      assertEqual(countOf(5, 'world'), 'Five countries', 'a World round');
+      assertEqual(countOf(3, 'china', 'hk-macau-taiwan'), 'Three places', 'a small region');
+      assertEqual(countOf(1, 'china', 'larger'), 'One province', 'one alone');
     },
   },
   {

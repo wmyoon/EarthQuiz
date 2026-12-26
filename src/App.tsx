@@ -1,6 +1,8 @@
 import { FormEvent, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useInRound } from './ui/AppShell';
 import { PinMethod } from './surfaces/types';
+import { chooseSurface, usesCoarsePointer } from './surfaces/capability';
+import type { MapKind } from './surfaces/MapOptions';
 import { describePosition } from './surfaces/describe';
 import { mulberry32 } from './lib/random';
 import {
@@ -30,6 +32,7 @@ import {
   loadDayStreak,
   loadResultsData,
   loadSettings,
+  mapChoice,
   saveSettings,
   type StartGame,
 } from './store/progress';
@@ -126,7 +129,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const setupKey = `${pinTier}:${pinRegion}`;
   // Classic keeps a best too (WM, 13 Dec 2026): every summary shows the score to beat.
   // Bests are in marks and start afresh (WM, 22 Dec 2026): under new names, beside the old ones in points, which are
-  // kept and never converted. The Daily has one of its own, where it was once compared with Free Play's.
+  // kept and never converted. The Daily has one of its own, where it was once compared with Free Practice's.
   const bestKey = marksBestKey(mode === 'pinpoint' ? pinpointBestKey(scope, pinTier, pinRegion) : mode === 'daily' ? `daily:${scope}` : `classic:${scope}`);
   const [pinBest, setPinBest] = useState<{ best: number | null; isNew: boolean }>(() => ({
     best: isPinpoint || mode === 'classic' || mode === 'daily' ? loadBest(bestKey) : null,
@@ -187,6 +190,12 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   } = roundState;
   // How the map takes a pin right now (the globe's crosshair, or a tap), for the "pin first" message.
   const [pinMethod, setPinMethod] = useState<PinMethod>('tap');
+  // Which map Pinpoint's places are on, as the map itself reports it, for how to play (the globe can give way to the
+  // flat map, and the player can choose that one).
+  const [mapShown, setMapShown] = useState<{ scope: GeoScope; map: MapKind } | null>(null);
+  const onMapKind = useCallback((map: MapKind) => setMapShown({ scope: selectedScope, map }), [selectedScope]);
+  // Before it has (the window opens with the map still loading): the one this device and the player's choice give.
+  const mapAtFirst = useMemo<MapKind>(() => (isPinpoint && chooseSurface(selectedScope, mapChoice('pinpoint')).kind === 'globe' ? 'globe' : 'flat'), [isPinpoint, selectedScope]);
   // On a short phone the message can land under the sticky answer dock: bring it into view (its scroll
   // margin clears the dock). 'nearest' leaves the page alone when it's already in view. An estimate's
   // message is in the dock itself, always in view: scrolling to it would push the question off.
@@ -936,13 +945,24 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     );
   }
 
-  const modeTitle = isDaily ? `Daily ${dailyLabel(dailyNo, dailyDay)}` : isPinpoint ? `Pinpoint · ${TIER_LABEL[selectedScope][pinTier]}` : isReview ? 'Review' : 'Free Play';
+  // Pinpoint's window counts the round drawn behind it (a small region has fewer than five places), and says where its
+  // pins go and how one is dropped there: on the globe, under the crosshair on a touch screen and with a click of a
+  // mouse; on the flat map, with a tap or a click. Until the map has said which it is, it is the one the device and
+  // the player's choice give.
+  const pinMap = mapShown?.scope === selectedScope ? mapShown.map : mapAtFirst;
+  const touch = usesCoarsePointer();
+  const pinpointHow = howPinpoint(selectedScope, pinRegion, roundQuestions.length || undefined, {
+    map: pinMap,
+    pin: pinMap === 'globe' && (touch || pinMethod === 'crosshair') ? 'crosshair' : touch ? 'tap' : 'click',
+  });
+  const modeTitle = isDaily ? `Daily ${dailyLabel(dailyNo, dailyDay)}` : isPinpoint ? `Pinpoint · ${TIER_LABEL[selectedScope][pinTier]}` : isReview ? 'Review' : 'Free Practice';
   return (
     <main className={phase === 'summary' ? 'app-shell in-round round-summary screen-fit' : phase !== 'intro' ? 'app-shell in-round' : 'app-shell mode-intro'}>
       {phase !== 'intro' ? (
         <RoundHeader
           scope={selectedScope}
           title={modeTitle}
+          stacks={mode === 'classic'}
           isRetry={isRetryRound}
           inRound={inRound}
           index={questionIndex}
@@ -962,7 +982,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                 <DailyRules scope={selectedScope} />
               </HelpButton>
             ) : isPinpoint ? (
-              <HelpButton how={howPinpoint(selectedScope, pinRegion)} help="pinpoint" skip="pinpoint" />
+              <HelpButton how={pinpointHow} help="pinpoint" skip="pinpoint" />
             ) : isReview ? (
               <HelpButton how={howReview()} help="review" skip="review" />
             ) : (
@@ -984,7 +1004,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       ) : null}
       {intro && activeRegistry && (inRound || isPinpoint) ? (
         <GameIntro
-          how={isPinpoint ? howPinpoint(selectedScope, pinRegion) : isReview ? howReview() : howClassic(selectedScope, questionOrder.length)}
+          how={isPinpoint ? pinpointHow : isReview ? howReview() : howClassic(selectedScope, questionOrder.length)}
           skip={mode as StartGame}
           setup={
             isPinpoint ? (
@@ -1047,6 +1067,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
               isGhostTap={isGhostTap}
               onPin={onPin}
               onPinMethod={setPinMethod}
+              onMapKind={isPinpoint ? onMapKind : undefined}
               onSubmit={submitAnswer}
               onSkip={skipQuestion}
               onNext={proceed}

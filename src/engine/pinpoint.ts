@@ -18,16 +18,21 @@ export const MIN_POOL = 3;
 /**
  * The tiers in the player's words: what is asked, never how hard it is (WM, 23 Dec 2026: none of the games is easy; they
  * were Easy, Normal and Hard). Rounds already in the list on Results keep the words they were recorded with.
+ * Two of the World's say what they hold wherever the name stands (WM, 26 Dec 2026): "Most" left "most of what?" open,
+ * and "No borders" read as the countries that have none.
  */
 export const TIER_LABEL: Record<GeoScope, Record<Tier, string>> = {
-  world: { easy: 'Well-known', medium: 'Most', hard: 'All', borderless: 'No borders' },
+  world: { easy: 'Well-known', medium: 'All but the smallest', hard: 'All', borderless: 'Borders hidden' },
   china: { easy: 'English', medium: 'Chinese', hard: 'Short names', borderless: 'English' }, // (it hasn't got the last: tierIn)
 };
-/** What the tiers choose between. */
-export const TIER_CHOICE: Record<GeoScope, string> = { world: 'Countries', china: 'Names' };
+/** What the tiers choose between, asked of the player over the list of them (WM, 26 Dec 2026; it was "Countries" and "Names"). */
+export const TIER_CHOICE: Record<GeoScope, string> = { world: 'Which countries?', china: 'Which names?' };
 
-/** What a tier holds, on one line under the switch. `count`: how many places it has, in the region played. */
-export const tierLine = (scope: GeoScope, tier: Tier, count: (tier: Tier) => number): string => {
+/**
+ * What a tier holds, on one line under its name. `count`: how many places it has, in the region played. `territories`:
+ * whether one of all the places there is not a country (Greenland, Guam), which is why the World has 212.
+ */
+export const tierLine = (scope: GeoScope, tier: Tier, count: (tier: Tier) => number, territories = false): string => {
   if (scope === 'china') {
     if (tier === 'medium') return 'In Chinese, in full: 吉林省.';
     return tier === 'hard' ? 'In Chinese, in full (吉林省) or short (吉).' : 'In English: Jilin.';
@@ -35,8 +40,9 @@ export const tierLine = (scope: GeoScope, tier: Tier, count: (tier: Tier) => num
   const places = count(tier);
   if (tier === 'easy') return `${places} countries, each over 3 million people.`;
   if (tier === 'medium') return `${places} countries, each over 1,000 km².`;
-  if (tier === 'borderless') return `${places} countries, their borders hidden.`;
-  return `All ${places} countries${places > count('medium') ? ', small islands included' : ''}.`;
+  // The level's name says what happens to the map; its line, which countries: the islands on their own are left out.
+  if (tier === 'borderless') return `The ${places} countries joined to another.`;
+  return `All ${places} countries${territories ? ' and territories' : ''}.`;
 };
 
 /**
@@ -103,17 +109,28 @@ export const regionLabel = (id: RegionId, scope: GeoScope): string => {
 };
 
 /**
- * A round of one region, from the Passport or a public page's link, says so in the first line of the window before it: the
- * region isn't chosen there any more (WM, 23 Dec 2026). China's are places, not provinces: one group is Hong Kong, Macau
- * and Taiwan.
+ * What Pinpoint and Name It are for, in a few words: the title of the window before a round (WM, 26 Dec 2026). A round of
+ * one region, from the Passport or a public page's link, names it there: the region isn't chosen in the window (WM,
+ * 23 Dec 2026). China's are places, not provinces: one group is Hong Kong, Macau and Taiwan.
  */
-const within = (scope: GeoScope, region: RegionId): string =>
-  region === ALL_REGIONS ? '' : ` ${scope === 'china' && region !== 'hk-macau-taiwan' ? 'in the' : 'in'} ${regionLabel(region, scope)}`;
-export const pinpointLead = (scope: GeoScope, region: RegionId): string =>
+const within = (scope: GeoScope, region: RegionId): string => ` ${scope === 'china' && region !== 'hk-macau-taiwan' ? 'in the' : 'in'} ${regionLabel(region, scope)}`;
+/** What a round asks about, one of them: "country", "province", or "place" in one of China's regions. */
+export const placeWord = (scope: GeoScope, region: RegionId = ALL_REGIONS): string =>
+  scope === 'world' ? 'country' : region === ALL_REGIONS || region === LARGER_ONLY ? 'province' : 'place';
+const plural = (word: string): string => (word === 'country' ? 'countries' : `${word}s`);
+const aim = (verb: string, where: Record<GeoScope, string>, scope: GeoScope, region: RegionId): string =>
   region === LARGER_ONLY
-    ? 'Find each of the larger provinces on the map.'
-    : `Find each ${scope === 'world' ? 'country' : region === ALL_REGIONS ? 'province' : 'place'}${within(scope, region)} on the map.`;
-export const nameItLead = (scope: GeoScope, region: RegionId): string => `Name the place${within(scope, region)} filled in on the map, against the clock.`;
+    ? `${verb} the larger provinces`
+    : `${verb} ${plural(placeWord(scope, region))}${region === ALL_REGIONS ? ` ${where[scope]}` : within(scope, region)}`;
+/** `flat`: the World is on its flat map, not the globe (China always is). */
+export const pinpointAim = (scope: GeoScope, region: RegionId = ALL_REGIONS, flat = false): string =>
+  aim('Find', { world: flat ? 'on the map' : 'on the globe', china: 'on the map' }, scope, region);
+export const nameItAim = (scope: GeoScope, region: RegionId = ALL_REGIONS): string => aim('Name', { world: 'on the map', china: 'on the map' }, scope, region);
+/** How many a round asks, in words with what they are: "Five countries", "Three places". */
+export const countOf = (count: number, scope: GeoScope, region: RegionId = ALL_REGIONS): string => {
+  const word = placeWord(scope, region);
+  return `${['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'][count] ?? count} ${count === 1 ? word : plural(word)}`;
+};
 
 export type RegionOption = { id: RegionId; label: string; count: number; playable: boolean };
 

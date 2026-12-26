@@ -1012,7 +1012,8 @@ input[type='text']:focus, select:focus {
 }
 
 /* A disc for each question, large enough to hold its mark once it is answered ("10"); the row is kept narrow, so
-   the game's name beside it in the round's bar is never cut short ("Free Play" at 375 px). */
+   the game's name beside it in the round's bar is never cut short ("Free Play" at 375 px; "Free Practice", its name
+   since 26 Dec 2026, stands on two lines there). */
 .progress-pill {
   gap: 2px;
   padding: 2px 3px;
@@ -2691,6 +2692,13 @@ html[data-in-round] .outdated-note {
   font-size: 0.85em;
   font-weight: 500;
 }
+/* Name It in 中国: the name in Chinese alone, at 28 px (WM, 26 Dec 2026). Larger than it was under the English name,
+   and no more: at the size that filled its part of the panel (45 px) it looked comically large beside the question.
+   Two or three characters, on one line; on the narrowest phones (320) too, where three have 30 px at each side. */
+.choice-option.chinese-alone .cjk {
+  font-size: 1.75rem;
+  line-height: 1.1;
+}
 /* Capital Flight's list, once answered: a slot for the tick or the cross. */
 .choice-mark {
   flex: none;
@@ -3621,6 +3629,14 @@ html[data-in-round] .outdated-note {
   .round-bar:has(.help-toggle) .round-scope,
   .round-title.qualified > .round-scope:last-child {
     display: none;
+  }
+}
+/* "Free Practice" (WM's name of 26 Dec 2026; "Free Play" fitted) is 3 to 23 px longer than a phone's bar has beside a
+   round's marks, six of them in 中国: there the name stands on two lines, whole, in the height the bar already has. */
+@container app (max-width: 520px) {
+  .round-bar:has(.help-toggle) .round-title.stacks {
+    white-space: normal;
+    line-height: 1.1;
   }
 }
 /* On the narrower iPhones (375) the bar's parts stand a little closer: "Characters" was cut short beside "10/10  100 marks". */

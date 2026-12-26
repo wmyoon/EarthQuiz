@@ -395,7 +395,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
           onPlay={playFromIntro}
           onLeave={leaveIntro}
           setup={
-            <LevelChoice label="Names" value={level} options={LEVELS.map((option) => [option, LEVEL_LABEL[option]])} says={LEVEL_LINE[level]} onChange={setLevel} />
+            <LevelChoice label="Which names?" value={level} options={LEVELS.map((option) => [option, LEVEL_LABEL[option], LEVEL_LINE[option]])} onChange={setLevel} />
           }
         />
       ) : null}

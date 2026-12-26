@@ -1,6 +1,7 @@
-// Capital Flight: given a capital, pick the one of four capitals that is furthest away. A game is five questions:
-// two easy, two medium, then one hard in World (WM, 21 Dec 2026; at first one easy and three medium), and three medium,
-// then two hard in China, where an easy question's answer was nearly always Urumqi, Lhasa or Harbin (WM, 23 Dec 2026).
+// Capital Flight: given a capital, pick the one of four capitals that is furthest away. A game is five questions, all
+// at the level chosen before it: easy, medium or hard (WM, 26 Dec 2026). Until then a game mixed them: two easy, two
+// medium, then one hard in World (WM, 21 Dec 2026), and three medium, then two hard in China. China still has no easy
+// level: an easy question's answer there was nearly always Urumqi, Lhasa or Harbin (WM, 23 Dec 2026).
 //
 // Rules WM approved with the sample questions (21 Dec 2026):
 // - Choices are capitals by name alone; only a place's main capital is used (Pretoria, not Cape Town).
@@ -20,32 +21,63 @@
 //   nearer of the two could be ruled out at a glance (WM, 21 Dec 2026). Such questions are too rare to find by random
 //   tries, so a hard question is picked from the full list of a given capital's (hardQuestions), which takes
 //   milliseconds; a stored list wasn't worth its size (WM, 21 Dec 2026).
-// - Scoring: a game is out of 100 marks. A right answer earns its level's marks (LEVEL_MARKS); a wrong one up to half
-//   of them, by how far it was.
+// - Scoring: a game is out of 100 marks, 20 a question at every level (QUESTION_MARKS). A right answer earns them all;
+//   a wrong one up to half of them, by how far it was.
 // - In one game no capital is the given city twice, and no capital is the answer twice.
 import { haversineDistanceKm } from '../lib/geo';
 import { mulberry32 } from '../lib/random';
 import { GeoScope, GeoUnitRecord, Point } from '../types';
 import { inTier } from './pinpoint';
-import { ROUND_MAX } from './scoring';
+import { marksBestKey, ROUND_MAX } from './scoring';
 
 export type FlightLevel = 'easy' | 'medium' | 'hard';
 
-/** The game's five questions, in order. */
-export const GAME_LEVELS: Record<GeoScope, readonly FlightLevel[]> = {
-  world: ['easy', 'easy', 'medium', 'medium', 'hard'],
-  china: ['medium', 'medium', 'medium', 'hard', 'hard'],
+/**
+ * The levels a game can be played at, chosen in the window before it (WM, 26 Dec 2026): all five questions are of the
+ * one chosen. The first is where a new player starts. China has no easy level (see the top of this file).
+ */
+export const FLIGHT_LEVELS: Record<GeoScope, readonly FlightLevel[]> = {
+  world: ['easy', 'medium', 'hard'],
+  china: ['medium', 'hard'],
 };
-
-/** The most marks in a game, in World and in China alike (WM, 22 and 23 Dec 2026). */
-export const FLIGHT_MARKS = 100;
+/**
+ * The one game where a level is called by how hard it is: WM's words for them (26 Dec 2026). The middle one is Normal
+ * to a player; in the code, in saved games and in the records it is `medium`, as it was when a game mixed all three.
+ */
+export const FLIGHT_LEVEL_LABEL: Record<FlightLevel, string> = { easy: 'Easy', medium: 'Normal', hard: 'Hard' };
+/** What the levels choose between, asked over the list of them. */
+export const FLIGHT_LEVEL_CHOICE = 'How hard?';
+/**
+ * What makes a level what it is, on one line under its name: by how far ahead the answer is (the margins below).
+ * Normal has none (WM, 26 Dec 2026): readers found any line for it too like Easy's, and it is the one between the two
+ * that say what they are.
+ */
+export const FLIGHT_LEVEL_LINE: Partial<Record<FlightLevel, string>> = {
+  easy: 'One capital is furthest by a long way.',
+  hard: 'One capital is only just furthest.',
+};
+/** The level a scope's game is played at when `level` isn't one of its own (China has no easy level). */
+export const flightLevelIn = (scope: GeoScope, level: FlightLevel | undefined): FlightLevel =>
+  level && FLIGHT_LEVELS[scope].includes(level) ? level : FLIGHT_LEVELS[scope][0];
 
 /**
- * A right answer's marks. World: 10, 20 and 40, doubling with each level, so its two easy, two medium and one hard
- * question add up to 100. China asks three medium and two hard, which at those marks would be 140: WM's word of
- * 23 Dec 2026 is that its game is scaled to 100 as well. A 20 and a 40 scaled by 100/140 and rounded are 14 and 29, and
- * three 14s and two 29s are exactly 100. (China asks no easy question; its 7, half a medium, is for a game saved
- * before its levels changed.)
+ * Where a level's best is kept, in marks: one for each level. Normal's (`medium`) is the key the game had before there
+ * were levels to choose, so a best from then goes on as Normal's (as Name It's went on as its second level's).
+ */
+export const flightBestKey = (scope: GeoScope, level: FlightLevel): string => marksBestKey(`flight:${scope}${level === 'medium' ? '' : `:${level}`}`);
+
+/** The questions in a game. */
+export const FLIGHT_QUESTIONS = 5;
+/** The most marks in a game, in World and in China alike (WM, 22 and 23 Dec 2026). */
+export const FLIGHT_MARKS = 100;
+/** A right answer's marks, at every level: a game is all of one level, so each question is worth the same (WM, 26 Dec 2026). */
+export const QUESTION_MARKS = FLIGHT_MARKS / FLIGHT_QUESTIONS;
+
+/**
+ * A right answer's marks in a game begun before a level was chosen for all five (26 Dec 2026), whose questions were
+ * worth more the harder they were: such a game is marked this way to its end. World: 10, 20 and 40, so its two easy,
+ * two medium and one hard question added up to 100. China's three medium and two hard, scaled to 100 as well (WM,
+ * 23 Dec 2026), were 14 and 29; its 7 is for a game older still.
  */
 export const LEVEL_MARKS: Record<GeoScope, Record<FlightLevel, number>> = {
   world: { easy: 10, medium: 20, hard: 40 },
@@ -55,12 +87,16 @@ export const LEVEL_MARKS: Record<GeoScope, Record<FlightLevel, number>> = {
 /** The points that make one mark in this game. Its exact score, as recorded, stays in points: 5,000 for a perfect game. */
 export const FLIGHT_MARK_POINTS = 50;
 
-/** A right answer's points at a level. */
-export const levelPoints = (scope: GeoScope, level: FlightLevel): number => LEVEL_MARKS[scope][level] * FLIGHT_MARK_POINTS;
+/** A right answer's marks: the question's own, or its level's in a game from before a level was chosen. */
+export const questionMarks = (scope: GeoScope, question: Pick<FlightQuestion, 'level' | 'marks'>): number =>
+  question.marks ?? LEVEL_MARKS[scope][question.level];
+/** A right answer's points. */
+export const questionPoints = (scope: GeoScope, question: Pick<FlightQuestion, 'level' | 'marks'>): number =>
+  questionMarks(scope, question) * FLIGHT_MARK_POINTS;
 
 /** A perfect score for these questions: by the game itself, so one saved before its levels changed keeps its own. */
-export const flightMax = (scope: GeoScope, questions: ReadonlyArray<Pick<FlightQuestion, 'level'>>): number =>
-  questions.reduce((sum, q) => sum + levelPoints(scope, q.level), 0);
+export const flightMax = (scope: GeoScope, questions: ReadonlyArray<Pick<FlightQuestion, 'level' | 'marks'>>): number =>
+  questions.reduce((sum, q) => sum + questionPoints(scope, q), 0);
 
 /** The answer is at least this many times as far as the runner-up... */
 export const CLEAR_RATIO = 1.2;
@@ -134,6 +170,8 @@ export type FlightChoice = { id: string; capital: string; km: number };
 /** Plain data, so a game in progress can be saved and resumed. */
 export type FlightQuestion = {
   level: FlightLevel;
+  /** What a right answer is worth, in marks. Absent from a game begun before a level was chosen (LEVEL_MARKS). */
+  marks?: number;
   from: { id: string; capital: string };
   /** In the order shown. */
   choices: FlightChoice[];
@@ -309,15 +347,15 @@ const hardQuestions = (
 const ATTEMPTS = 60;
 
 /**
- * A game of five questions (GAME_LEVELS) from a seed: the same seed and pool always give the same game. Throws only if
- * the pool can't make a game at all, which the tests rule out for World and China.
+ * A game of five questions, all of `level`, from a seed: the same seed, level and pool always give the same game.
+ * Throws only if the pool can't make a game at all, which the tests rule out for every level World and China offer.
  */
-export const buildFlightGame = (scope: GeoScope, pool: readonly FlightCapital[], seed: number): FlightQuestion[] => {
+export const buildFlightGame = (scope: GeoScope, pool: readonly FlightCapital[], seed: number, level: FlightLevel): FlightQuestion[] => {
   const rng = mulberry32(seed);
   const usedFrom = new Set<string>();
   const usedAnswers = new Set<string>();
-  return GAME_LEVELS[scope].map((level) => {
-    const question = makeQuestion(scope, level, pool, usedFrom, usedAnswers, rng);
+  return Array.from({ length: FLIGHT_QUESTIONS }, () => {
+    const question = { ...makeQuestion(scope, level, pool, usedFrom, usedAnswers, rng), marks: QUESTION_MARKS };
     usedFrom.add(question.from.id);
     usedAnswers.add(question.answerId);
     return question;
@@ -354,8 +392,8 @@ const makeQuestion = (
 
 /**
  * A new question in place of the one at `index`, left unanswered while the player was away (as in the other games:
- * they could have looked it up). The same level, and none of the game's given cities or answers again, the replaced
- * question's included.
+ * they could have looked it up). The same level and the same marks, and none of the game's given cities or answers
+ * again, the replaced question's included.
  */
 export const replaceFlightQuestion = (
   scope: GeoScope,
@@ -366,18 +404,19 @@ export const replaceFlightQuestion = (
 ): FlightQuestion[] => {
   const usedFrom = new Set(questions.map((q) => q.from.id));
   const usedAnswers = new Set(questions.map((q) => q.answerId));
-  const fresh = makeQuestion(scope, questions[index].level, pool, usedFrom, usedAnswers, mulberry32(seed));
+  const { level, marks } = questions[index];
+  const made = makeQuestion(scope, level, pool, usedFrom, usedAnswers, mulberry32(seed));
+  const fresh: FlightQuestion = marks === undefined ? made : { ...made, marks };
   return questions.map((q, i) => (i === index ? fresh : q));
 };
 
 /**
- * Points for picking `choiceId`. Right: the level's points. Wrong: up to half of them, by where the pick's distance lies
- * between the nearest choice (nothing) and the answer, rounded to 50, so every answer is a whole number of marks
- * (the game's points over 50: WM, 22 Dec 2026). Half of China's 29 is 14.5, and a wrong pick is always nearer than
- * the answer, so it scores 14 at most.
+ * Points for picking `choiceId`. Right: the question's points. Wrong: up to half of them, by where the pick's distance
+ * lies between the nearest choice (nothing) and the answer, rounded to 50, so every answer is a whole number of marks
+ * (the game's points over 50: WM, 22 Dec 2026).
  */
 export const scoreFlight = (scope: GeoScope, question: FlightQuestion, choiceId: string): number => {
-  const full = levelPoints(scope, question.level);
+  const full = questionPoints(scope, question);
   if (choiceId === question.answerId) return full;
   const picked = question.choices.find((c) => c.id === choiceId);
   if (!picked) return 0;
@@ -393,7 +432,7 @@ export const scoreFlight = (scope: GeoScope, question: FlightQuestion, choiceId:
  * answer is gold at any level; a wrong pick's part credit is silver only at exactly half, and bronze from three tenths.
  */
 export const flightAnswerScore = (scope: GeoScope, question: FlightQuestion, points: number): number =>
-  Math.round((points / levelPoints(scope, question.level)) * ROUND_MAX);
+  Math.round((points / questionPoints(scope, question)) * ROUND_MAX);
 
 /** True if `choiceId` is the furthest capital. */
 export const isFlightAnswer = (question: FlightQuestion, choiceId: string): boolean => choiceId === question.answerId;

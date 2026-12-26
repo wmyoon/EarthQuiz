@@ -20,11 +20,12 @@ The scope switch in the top bar changes every screen at once.
 - **Classic**: one question of each kind: outline, location, capital, population and area (five),
   plus Chinese name for China (six). Resumes after a refresh.
 - **Daily**: one shared puzzle per scope per UTC day, one attempt, with a spoiler-free share card.
-- **Pinpoint**: drop a pin on the named place; choose Well-known, Most or All countries, or No borders (159 of them, on a map that shows no borders until you answer); 中国 asks in English, in Chinese, or by short names too.
+- **Pinpoint**: drop a pin on the named place; choose Well-known, All but the smallest or All countries, or Borders hidden (the 159 joined to another, on a map that shows no borders until you answer); 中国 asks in English, in Chinese, or by short names too.
 - **Name It**: a place is highlighted; pick its name from four.
 - **Silhouette**: name the outline in six guesses, with distance and direction clues; outlines are upright, or each is
   rotated by a random amount.
-- **Capital Flight**: given a capital, pick which of four capitals is furthest from it; five questions, getting harder.
+- **Capital Flight**: given a capital, pick which of four capitals is furthest from it; five questions at the level
+  chosen (Easy, Normal or Hard; 中国 has no Easy).
 - **Bigger or Smaller**: pick the bigger of two places; the chain runs until the first miss.
 - **Characters** (China only): read the full Chinese name or its one-character 简称 and find the place on the map.
 - **Review**: spaced repetition (FSRS), one card per place and question type; on Home when cards are due.
@@ -193,10 +194,10 @@ runs in a straight line.
   - **Name It:** 10 in the first second and one less each second after, never under 1 for a right pick. Ten questions
     in World (out of 100), eight in 中国 (out of 80), fewer in a small region.
   - **Characters:** 10 on the first try, 5 on the second. Ten places: out of 100.
-  - **Capital Flight:** out of 100 on both maps (`LEVEL_MARKS` in `src/engine/flight.ts`). World asks two easy, two
-    medium and one hard question, worth 10, 20 and 40. 中国 asks three medium and two hard, worth 14 and 29: the
-    World's 20 and 40 scaled so that its five also add up to 100. A wrong pick earns up to half the question's marks,
-    by how far away it was. A mark is 50 points of the game's exact score.
+  - **Capital Flight:** out of 100 on both maps: five questions of one level, 20 each (`QUESTION_MARKS` in
+    `src/engine/flight.ts`). A wrong pick earns up to half the question's marks, by how far away it was. A mark is 50
+    points of the game's exact score. (A game begun before a level was chosen for all five went from easy to hard,
+    worth more as it went: `LEVEL_MARKS` marks such a game to its end.)
   - **Size Off** has no marks: its score is the chain.
   - Each result has a link, "How scoring works", to these rules in words (`src/engine/gameScoring.ts`).
 - **Bests** are in marks, under keys of their own (`marks:…`). Nothing from before the marks was converted: an old

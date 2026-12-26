@@ -36,7 +36,7 @@ const dueCards = async (page: Page): Promise<void> => {
 };
 
 for (const [game, path, size, before] of [
-  ['Free Play', '/#/classic/world/play', 5, undefined],
+  ['Free Practice', '/#/classic/world/play', 5, undefined],
   ['Pinpoint', '/#/pinpoint/world/easy/all/play', 5, undefined],
   ['Review', '/#/review/world/play', 10, dueCards],
 ] as const) {

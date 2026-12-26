@@ -301,7 +301,7 @@ test.describe('Silhouette, Rotated', () => {
     openSaved(page, '/#/silhouette/world/resume', 'geofusion-silhouette-round', { runId: RUN, v: 1, scope: 'world', ...(level ? { level } : {}), index: items.findIndex((item) => !item.done), items });
   const saved = (page: Page): Promise<{ runId: string; level?: string; items: Item[] }> =>
     page.evaluate(() => JSON.parse(sessionStorage.getItem('geofusion-silhouette-round')!) as { runId: string; level?: string; items: Item[] });
-  const intro = (page: Page) => page.getByRole('dialog', { name: 'How to play' });
+  const intro = (page: Page) => page.getByRole('dialog', { name: /^Silhouette Name (countries|provinces) by outline$/ });
   const level = (page: Page, name: string) => intro(page).getByRole('button', { name, exact: true });
   const giveUp = async (page: Page): Promise<void> => {
     await page.getByRole('button', { name: 'Give up', exact: true }).click();

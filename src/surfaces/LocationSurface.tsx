@@ -26,8 +26,11 @@ class GlobeBoundary extends Component<{ onError: () => void; children: ReactNode
   }
 }
 
-/** `game`: whose globe / flat map choice this is (each game keeps its own, WM 9 Dec 2026). */
-export const LocationSurface = ({ game, ...props }: SurfaceProps & { game: MapGame }) => {
+/**
+ * `game`: whose globe / flat map choice this is (each game keeps its own, WM 9 Dec 2026). `onMapKind`: told which of the
+ * two is on show, and again when that changes, for whoever describes it (Pinpoint's how to play).
+ */
+export const LocationSurface = ({ game, onMapKind, ...props }: SurfaceProps & { game: MapGame; onMapKind?: (map: MapKind) => void }) => {
   const { scope, reveal, browse = false } = props;
   const [choice, setChoice] = useState(() => chooseSurface(scope, mapChoice(game)));
   const [lastScope, setLastScope] = useState(scope);
@@ -65,6 +68,9 @@ export const LocationSurface = ({ game, ...props }: SurfaceProps & { game: MapGa
   };
 
   const onGlobe = choice.kind === 'globe';
+  useEffect(() => {
+    onMapKind?.(onGlobe ? 'globe' : 'flat');
+  }, [onGlobe, onMapKind]);
   // Beta: which map a game's places are found on, and how long the globe takes to come (nothing unless joined).
   useEffect(() => {
     if (!browse) noteMapUsed(onGlobe ? 'globe' : 'flat');

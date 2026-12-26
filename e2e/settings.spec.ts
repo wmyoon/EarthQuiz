@@ -75,7 +75,7 @@ test('each choice holds after a reload, and How to play comes back for the games
   await option(page, 'Sound', 'Off').click();
   await option(page, 'Measurements', 'Imperial').click();
   await expect(page.getByText('Show instructions, before a game')).toBeVisible();
-  await expect(page.getByText('Skipped for Free Play and Name It')).toBeVisible();
+  await expect(page.getByText('Skipped for Free Practice and Name It')).toBeVisible();
   await page.getByRole('button', { name: 'Show again' }).click();
   await expect(page.getByText('No games skip them.')).toBeFocused(); // the button has gone
   await page.reload();
@@ -84,7 +84,7 @@ test('each choice holds after a reload, and How to play comes back for the games
   await expect(page.getByText('No games skip them.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Show again' })).toHaveCount(0);
   await tab(page, 'Games').click();
-  await page.getByRole('button', { name: /^Free Play/ }).click();
+  await page.getByRole('button', { name: /^Free Practice/ }).click();
   await expect(page.getByRole('dialog', { name: 'Practise the Daily' })).toBeVisible();
 });
 
@@ -104,7 +104,7 @@ test('Imperial: Learn, its tables and the games are in miles, and an area typed 
   await expect(page.getByRole('row', { name: /Monaco/ }).getByRole('cell', { name: '0.8', exact: true })).toBeVisible();
 
   await page.goto('/#/pinpoint/world/medium/all');
-  await expect(page.getByRole('dialog').locator('.setup-help')).toHaveText(/^175 countries, each over 386\ssq\smi\.$/);
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'All but the smallest', exact: true })).toHaveAccessibleDescription(/^175 countries, each over 386\ssq\smi\.$/);
 
   // The Daily's Area question. Today's, and as a tester, so the answer is kept as it will be posted.
   await page.goto(`/#/daily/world/${TODAY}/play`);

@@ -291,7 +291,7 @@ test.describe('home', () => {
   test('China home shows the Chinese label and its own play card', async ({ page }) => {
     await page.goto('/#/china');
     await expect(page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /China/ })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('button', { name: /^Free Play\s*Unlimited practice for the Daily\. With hints\./ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Free Practice\s*Unlimited practice for the Daily\. With hints\./ })).toBeVisible();
     await expectNoAxeViolations(page, 'china home');
   });
 });
@@ -352,7 +352,7 @@ test.describe('classic', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     // Home offers the same round too.
     await page.goto('/#/');
-    await expect(page.getByRole('button', { name: /^Free Play.*In progress\. Question 2 of/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Free Practice.*In progress\. Question 2 of/ })).toBeVisible();
   });
 });
 
@@ -396,13 +396,13 @@ test.describe('daily', () => {
       }
     }
     // One button passes the result on, the main one: Share where the browser can share, Copy result where it can't.
-    // Never both, and Free Play is no longer offered here.
+    // Never both, and Free Practice is no longer offered here.
     const canShare = await page.evaluate(() => 'share' in navigator);
     if (isPhone(info)) expect(canShare).toBe(true);
     const pass = page.locator('.round-summary .button.primary:visible');
     await expect(pass).toHaveText([canShare ? 'Share' : 'Copy result']);
     await expect(page.getByRole('button', { name: canShare ? 'Copy result' : 'Share', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Play Free Play' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Play Free Practice' })).toHaveCount(0);
     if (isPhone(info)) {
       await pass.click();
       await expect.poll(() => page.evaluate(() => (window as unknown as { shared?: string }).shared)).toBe(share);
@@ -489,25 +489,25 @@ test.describe('pinpoint', () => {
     await page.getByRole('button', { name: /^Pinpoint/ }).click();
     await expect(page).toHaveURL(/#\/pinpoint\/world\/easy\/all$/);
     // The setup is in the window before the round (WM, 13 Dec 2026).
-    await expect(page.getByRole('dialog', { name: 'How to play' }).getByRole('button', { name: 'Play', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Most', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Pinpoint Find countries on the map' }).getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'All but the smallest', exact: true }).click();
     await expect(page).toHaveURL(/#\/pinpoint\/world\/medium\/all$/);
-    await expect(page.locator('.setup-help')).toHaveText('175 countries, each over 1,000 km².');
+    await expect(page.getByRole('button', { name: 'All but the smallest', exact: true })).toHaveAccessibleDescription('175 countries, each over 1,000 km².');
     // The region isn't chosen here any more (WM, 23 Dec 2026).
-    await expect(page.locator('.intro-setup .results-label')).toHaveText(['Countries']);
+    await expect(page.locator('.intro-setup .results-label')).toHaveText(['Which countries?']);
     await expect(page.getByRole('dialog').getByRole('combobox')).toHaveCount(0);
     await expectNoAxeViolations(page, 'pinpoint setup');
     await shot(page, { path: `${PIN_SHOTS}/${info.project.name}-pinpoint-setup.png`, fullPage: true });
 
-    // From the Passport or a public page, one region: the window's first line says so, and the count is its own.
+    // From the Passport or a public page, one region: the window's title says so, and the count is its own.
     await page.goto('/#/pinpoint/world/medium/africa');
-    await expect(page.getByRole('dialog', { name: 'How to play' })).toContainText('Find each country in Africa on the map.');
-    await expect(page.locator('.setup-help')).toHaveText('51 countries, each over 1,000 km².');
+    await expect(page.getByRole('dialog', { name: 'Pinpoint Find countries in Africa' })).toContainText('Five countries, one at a time.');
+    await expect(page.getByRole('button', { name: 'All but the smallest', exact: true })).toHaveAccessibleDescription('51 countries, each over 1,000 km².');
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     const seen = await playFive(page);
     expect(seen).toEqual(['Location', 'Location', 'Location', 'Location', 'Location']);
     await expect(page.getByRole('heading', { name: /^Round complete: \d+ out of 50$/ })).toBeVisible();
-    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Pinpoint complete · Most');
+    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Pinpoint complete · All but the smallest');
     await expect(page.getByText(/Your best with this setup|New best for this setup/)).toBeVisible();
     await expectSummaryFits(page, 'pinpoint summary');
     await expectNoAxeViolations(page, 'pinpoint summary');
@@ -518,14 +518,14 @@ test.describe('pinpoint', () => {
     await expect(questionHeading(page)).toHaveText('Location');
   });
 
-  test('No borders: the flat map is land and sea until each answer is in; its round ends like any other, and China opens at a level of its own (WM, 24 Dec 2026)', async ({ page }) => {
+  test('Borders hidden: the flat map is land and sea until each answer is in; its round ends like any other, and China opens at a level of its own (WM, 24 Dec 2026)', async ({ page }) => {
     await page.addInitScript(() => {
       if (localStorage.length === 0)
         localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: { muted: true, surfaces: { pinpoint: 'flat' } } }));
     });
     await page.goto('/#/pinpoint/world/easy/all');
-    await page.getByRole('button', { name: 'No borders', exact: true }).click();
-    await expect(page.locator('.setup-help')).toHaveText('159 countries, their borders hidden.');
+    await page.getByRole('button', { name: 'Borders hidden', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Borders hidden', exact: true })).toHaveAccessibleDescription('The 159 countries joined to another.');
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     /** How many colours the countries and the grey land are filled and edged with, and how many small places are circled. */
     const drawn = () =>
@@ -543,19 +543,19 @@ test.describe('pinpoint', () => {
       await answerByKeyboard(page);
       await next(page);
     }
-    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Pinpoint complete · No borders');
+    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Pinpoint complete · Borders hidden');
     await page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /China/ }).click();
     await expect(page).toHaveURL(/#\/pinpoint\/china\/easy\/all$/);
     await page.goto('/#/pinpoint/china/borderless/all');
     await expect(page.getByRole('button', { name: 'English', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await page.goto('/#/');
     await page.getByRole('button', { name: /^Pinpoint/ }).click();
-    await expect(page.getByRole('button', { name: 'No borders', exact: true }), 'remembered for the World').toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: 'Borders hidden', exact: true }), 'remembered for the World').toHaveAttribute('aria-pressed', 'true');
   });
 
   test('a link’s small region gives a shorter round (China Northeast: three provinces); China asks in Chinese, by short names, or in English; an old Larger only link plays', async ({ page }) => {
     await page.goto('/#/pinpoint/china/hard/northeast');
-    await expect(page.getByRole('dialog', { name: 'How to play' })).toContainText('Find each place in the Northeast region on the map.');
+    await expect(page.getByRole('dialog', { name: 'Pinpoint Find places in the Northeast region' })).toContainText('Three places, one at a time.');
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     for (let i = 0; i < 3; i += 1) {
       // China's Short names asks in Chinese (WM, 11 Dec 2026).
@@ -579,7 +579,7 @@ test.describe('pinpoint', () => {
     await page.goto('/#/pinpoint/china/medium/all/play');
     await expect(page.locator('.prompt-chinese')).toHaveText(/(省|市|区)$/); // the full name
     await page.goto('/#/pinpoint/china/easy/larger');
-    await expect(page.getByRole('dialog', { name: 'How to play' })).toContainText('Find each of the larger provinces on the map.');
+    await expect(page.getByRole('dialog', { name: 'Pinpoint Find the larger provinces' })).toContainText('Five provinces, one at a time.');
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(page.locator('.prompt')).toHaveText(/^Drop your pin on [A-Z]/);
     await expect(page.locator('.prompt-chinese')).toHaveCount(0);
@@ -1436,7 +1436,7 @@ test.describe('passport', () => {
     // An unknown region lands on the one the intro offers first, and Play starts a round there.
     await page.goto('/#/pinpoint/world/easy/atlantis');
     await expect(page).toHaveURL(/#\/pinpoint\/world\/easy\/all(\/play)?$/);
-    await page.getByRole('dialog', { name: 'How to play' }).getByRole('button', { name: 'Play', exact: true }).click();
+    await page.getByRole('dialog', { name: /^Pinpoint Find countries on the (globe|map)$/ }).getByRole('button', { name: 'Play', exact: true }).click();
     await expect(page.locator('.round-bar')).toBeVisible({ timeout: 60_000 });
     // A link that starts the round straight away does too.
     await page.goto('/#/pinpoint/world/easy/atlantis/play');
@@ -1556,7 +1556,7 @@ test.describe('passport', () => {
     const sheet = page.getByRole('dialog', { name: 'Europe' });
     await expect(sheet).toContainText('France');
     await expect(sheet.locator('.passport-stamps')).toHaveText(['France', 'Germany']); // stamped, then started
-    await expect(sheet).toContainText('Found it on the map already? Free Play, the Daily and Silhouette ask other kinds.');
+    await expect(sheet).toContainText('Found it on the map already? Free Practice, the Daily and Silhouette ask other kinds.');
     await expect(sheet).toContainText('Gold medal: your last 10 answers here average 96% of full marks');
     await expectNoAxeViolations(page, 'passport region sheet');
     await sheet.getByRole('button', { name: 'Play Pinpoint: Europe' }).focus();
@@ -2335,7 +2335,7 @@ test.describe('phase 3c: play', () => {
     }).toPass({ timeout: 60_000 }); // a picture of the globe can take ten seconds on a busy machine
   });
 
-  test('globe: with No borders the land is blank until the answer is in, and again for the next question, which starts from the whole globe (WM, 24 Dec 2026)', async ({ page }) => {
+  test('globe: with Borders hidden the land is blank until the answer is in, and again for the next question, which starts from the whole globe (WM, 24 Dec 2026)', async ({ page }) => {
     test.setTimeout(180_000); // the 3D globe renders in software here: slow under parallel load
     await pinpointOn(page, 'MAR', 'Morocco', 'borderless');
     /**
@@ -2622,7 +2622,7 @@ test.describe('phase 3c: play', () => {
         expect(faults, `${hash} at ${width} px`).toEqual([]);
       }
     }
-    // Free Play's two sentences: side by side on every phone, the narrowest included, since the second became
+    // Free Practice's two sentences: side by side on every phone, the narrowest included, since the second became
     // "With hints." (WM, 23 Dec 2026; until then it was longer, and went under the first on the narrowest).
     const parts = page.locator('.mode-classic .mode-tile-sentence');
     const tops = () => parts.evaluateAll((all) => all.map((part) => Math.round(part.getBoundingClientRect().top)));
@@ -2682,38 +2682,39 @@ test.describe('phase 3c: play', () => {
   });
 
   test('Name It asks which countries in its own window; a round left under way comes back at its own level (WM, 23 Dec 2026)', async ({ page }) => {
-    const intro = page.getByRole('dialog', { name: 'How to play' });
+    const intro = page.getByRole('dialog', { name: 'Name It Name countries on the map' });
     await page.goto('/#/');
     await page.getByRole('button', { name: /^Name It/ }).click();
     await expect(page).toHaveURL(/#\/choice\/world\/all$/);
     // A new player starts with the well-known ones, as in Pinpoint; the smallest countries aren't offered: they'd be a dot.
-    await expect(intro.getByRole('button')).toHaveText(['Well-known', 'Most', 'Play']);
+    // Both levels are listed, each with what it asks.
+    await expect(intro.getByRole('button')).toHaveText(['Well-known', 'All but the smallest', 'Play']);
     await expect(intro.getByRole('button', { name: 'Well-known' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(intro.locator('.setup-help')).toHaveText('125 countries, each over 3 million people.');
-    await intro.getByRole('button', { name: 'Most' }).click();
-    await expect(intro.locator('.setup-help')).toHaveText('175 countries, each over 1,000 km².');
+    await expect(intro.locator('.level-asks')).toHaveText(['125 countries, each over 3 million people.', '175 countries, each over 1,000 km².']);
+    await intro.getByRole('button', { name: 'All but the smallest' }).click();
+    await expect(intro.getByRole('button', { name: 'All but the smallest' })).toHaveAttribute('aria-pressed', 'true');
     await intro.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(page.locator('.choice-option')).toHaveCount(4);
     await page.goto('/#/');
     await expect(page.locator('.mode-choice .mode-tile-paused')).toHaveText('Resume');
     await page.getByRole('button', { name: /^Name It/ }).click();
-    await expect(page.locator('.round-title')).toContainText('Most');
+    await expect(page.locator('.round-title')).toContainText('All but the smallest');
     // Ended, the next one starts at the level last played.
     await page.getByRole('button', { name: 'Leave this round' }).click();
     await page.getByRole('button', { name: 'Quit round' }).click();
     await page.getByRole('button', { name: /^Name It/ }).click();
-    await expect(intro.getByRole('button', { name: 'Most' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(intro.getByRole('button', { name: 'All but the smallest' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  test('Name It keeps a best for each level: someone who played before there were any goes on at Most, with theirs', async ({ page }) => {
+  test('Name It keeps a best for each level: someone who played before there were any goes on at All but the smallest, with theirs', async ({ page }) => {
     test.setTimeout(120_000);
     await page.addInitScript(() => {
       if (localStorage.length === 0)
         localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: {}, bests: { 'marks:nameit:world:all': 100 } }));
     });
-    const intro = page.getByRole('dialog', { name: 'How to play' });
+    const intro = page.getByRole('dialog', { name: 'Name It Name countries on the map' });
     await page.goto('/#/choice/world/all');
-    await expect(intro.getByRole('button', { name: 'Most' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(intro.getByRole('button', { name: 'All but the smallest' })).toHaveAttribute('aria-pressed', 'true');
     await intro.getByRole('button', { name: 'Well-known' }).click();
     await intro.getByRole('button', { name: 'Play', exact: true }).click();
     for (let i = 0; i < 10; i += 1) {
@@ -2726,7 +2727,7 @@ test.describe('phase 3c: play', () => {
     await expect(page.locator('.quiz-card .eyebrow').first()).toHaveText('Name It complete · Well-known · World');
     const round = Number(/(\d+) out of 100/.exec((await page.getByRole('heading', { name: /^Round complete/ }).innerText()).replace(/\s+/g, ' '))![1]);
     const bests = await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).bests as Record<string, number>);
-    expect(bests['marks:nameit:world:all'], 'the best at Most is left alone').toBe(100);
+    expect(bests['marks:nameit:world:all'], 'the best at All but the smallest is left alone').toBe(100);
     expect(bests['marks:nameit:world:all:easy'] ?? 0, 'and this round set its own').toBe(round);
     // The way to the other level: back to the window, where the one just played is chosen.
     await page.waitForTimeout(400); // the results' buttons ignore the second half of a double tap on See results
@@ -3211,7 +3212,7 @@ test.describe('the page pulled down by mistake (WM, 15 Dec 2026)', () => {
       ['#/characters/play', 'Characters'],
       ['#/pinpoint/world/easy/all/play', 'Pinpoint'],
       [`#/daily/world/${new Date().toISOString().slice(0, 10)}/play`, 'Daily'],
-      ['#/classic/world/play', 'Free Play'],
+      ['#/classic/world/play', 'Free Practice'],
     ] as const) {
       await page.goto(`/${hash}`);
       await expect(page.locator('.round-title')).toContainText(title);
@@ -3337,6 +3338,59 @@ test.describe('gate 3 fixes', () => {
     if (info.project.name === 'phone') await shot(page.locator('.spot-map'), { path: `${SPOT_SHOTS}/phone-spot-china-edge.png` });
   });
 
+  test('China’s four names in Name It are in Chinese alone, each on one line at 28 px on every phone; the World’s are as they were (WM, 26 Dec 2026)', async ({ page }) => {
+    const names = page.getByRole('group', { name: 'Four names: pick one' }).getByRole('button');
+    // The window says so before the clock starts; the World's doesn't.
+    await page.goto('/#/choice/china');
+    await expect(page.getByRole('dialog', { name: 'Name It Name provinces on the map' })).toContainText('Pick its name, in Chinese, from four choices');
+    await page.goto('/#/choice/world');
+    await expect(page.getByRole('dialog', { name: 'Name It Name countries on the map' })).toContainText('Pick its name from four choices');
+    for (const [width, height] of [[390, 664], [375, 548], [320, 568]]) {
+      await page.setViewportSize({ width, height });
+      await page.goto('/#/');
+      await page.evaluate(() => sessionStorage.clear());
+      await page.goto('/#/choice/china/all/play');
+      await expect(names).toHaveCount(4);
+      await expect(page.locator('.choice-option.waiting')).toHaveCount(0);
+      // The characters that stood under the English name, without it: two or three, marked as Chinese.
+      for (const said of await names.allInnerTexts()) expect(said.trim(), `at ${width} px`).toMatch(/^\p{Script=Han}{2,3}$/u);
+      await expect(names.locator('[lang="zh-Hans"]')).toHaveCount(4);
+      const fit = await names.evaluateAll((buttons) =>
+        buttons.map((button) => {
+          const text = button.querySelector('.cjk')!;
+          const range = document.createRange();
+          range.selectNodeContents(text);
+          const [ink, box] = [range.getBoundingClientRect(), button.getBoundingClientRect()];
+          return {
+            size: parseFloat(getComputedStyle(text).fontSize),
+            lines: range.getClientRects().length,
+            cut: button.scrollWidth > button.clientWidth || button.scrollHeight > button.clientHeight + 1,
+            room: Math.round(Math.min(ink.left - box.left, box.right - ink.right)),
+          };
+        }),
+      );
+      for (const name of fit) {
+        expect(name.lines, `one line at ${width} px`).toBe(1);
+        expect(name.cut, `whole at ${width} px`).toBe(false);
+        // WM's size: larger than the 17 px they were under the English name; at 45 px they looked comically large.
+        expect(name.size, `the size at ${width} px`).toBe(28);
+        expect(name.room, `clear of the edges at ${width} px`).toBeGreaterThanOrEqual(12);
+      }
+    }
+    // Once answered, the place is named in English with its characters, as before.
+    await page.waitForTimeout(450);
+    await page.keyboard.press('1');
+    await expect(page.locator('.spot-said strong')).toHaveText(/^[A-Z][A-Za-z ]+\s*\p{Script=Han}{2,3}$/u);
+    // The World's names have no Chinese.
+    await page.goto('/#/');
+    await page.evaluate(() => sessionStorage.clear());
+    await page.goto('/#/choice/world/all/play');
+    await expect(names).toHaveCount(4);
+    await expect(page.locator('.choice-option.waiting')).toHaveCount(0);
+    await expect(page.locator('.choice-option.chinese-alone')).toHaveCount(0);
+    for (const said of await names.allInnerTexts()) expect(said).not.toMatch(/\p{Script=Han}/u);
+  });
+
   test('R3-1: a Name It pick counts the moment it is made, so leaving the round can’t undo it', async ({ page }) => {
     await page.goto('/#/choice/world/all/play');
     await expect(page.locator('.choice-option')).toHaveCount(4);
@@ -3355,7 +3409,7 @@ test.describe('gate 3 fixes', () => {
 
   test('R1-2, R4-1: a Name It region round, from a link, says its region and has no choice to make; the map text names none', async ({ page }) => {
     await page.goto('/#/choice/world/europe');
-    await expect(page.getByRole('dialog', { name: 'How to play' })).toContainText('Name the place in Europe filled in on the map');
+    await expect(page.getByRole('dialog', { name: 'Name It Name countries in Europe' })).toContainText('Ten countries a round, against the clock.');
     await expect(page.locator('.intro-setup')).toHaveCount(0);
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     // (Which places come up is unit-tested.) The map's text never names a region (R4-1).

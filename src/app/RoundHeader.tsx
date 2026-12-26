@@ -8,7 +8,7 @@ import { RoundMarks } from './RoundMarks';
 
 type Props = {
   scope: GeoScope;
-  /** "Classic", "Daily #12 · 8 Dec", "Pinpoint · Most", "Review". */
+  /** "Classic", "Daily #12 · 8 Dec", "Pinpoint · Well-known", "Review". */
   title: string;
   isRetry: boolean;
   /** False on the summary ("Done"). */
@@ -23,6 +23,11 @@ type Props = {
   leave?: Leave;
   /** Where the ← leads, if not Games. */
   back?: Route;
+  /**
+   * A name of two words too long for a phone's bar beside a round's marks ("Free Practice", WM's name of 26 Dec 2026)
+   * stands there on two lines, whole, where it would be cut short ("Free Practi…").
+   */
+  stacks?: boolean;
 };
 
 /**
@@ -30,15 +35,15 @@ type Props = {
  * In a round that is one row of marks, a mark for each question (board A2; WM, 23 Dec 2026): "1/5" and the running
  * total are gone, and the summary still says "Done" with the round's marks.
  */
-export const RoundHeader = ({ scope, title, isRetry, inRound, index, total, liveRoundResults, help, leave, back }: Props) => {
+export const RoundHeader = ({ scope, title, isRetry, inRound, index, total, liveRoundResults, help, leave, back, stacks }: Props) => {
   const marks = marksOf(liveRoundResults.map((result) => result.finalScore));
   // Practising the misses is no longer that Daily or that game: the bar says so, where "Practice 1/5" did.
   const practising = isRetry && inRound;
   return (
     <header className="round-bar">
       <LeaveLink scope={scope} leave={leave} back={back} />
-      {/* A title with its own qualifier ("Pinpoint · Most") drops the scope on a phone, so it never changes mid-round. */}
-      <h1 className={!practising && title.includes('·') ? 'round-title qualified' : 'round-title'}>
+      {/* A title with its own qualifier ("Pinpoint · Well-known") drops the scope on a phone, so it never changes mid-round. */}
+      <h1 className={!practising && title.includes('·') ? 'round-title qualified' : stacks && !practising ? 'round-title stacks' : 'round-title'}>
         {practising ? (
           'Practice'
         ) : title.includes(' · ') ? (

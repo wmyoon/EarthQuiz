@@ -9,7 +9,7 @@ import { dailyLabel } from './share';
 import type { DailyRecord, HistoryEntry, PlayMode } from '../store/progress';
 
 export const MODE_LABEL: Record<PlayMode, string> = {
-  classic: 'Free Play',
+  classic: 'Free Practice',
   daily: 'Daily',
   pinpoint: 'Pinpoint',
   review: 'Review',
