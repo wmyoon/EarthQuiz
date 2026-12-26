@@ -120,6 +120,11 @@ export const TESTS: Test[] = [
           `${label} to open`,
           `return ${there} && document.querySelector('.tab-bar a[aria-current="page"] span')?.textContent === ${JSON.stringify(label)}`,
         );
+        // Learn opens behind a window that says how to use it (WM, 26 Dec 2026): Start puts it away, and Learn stays.
+        if (label === 'Learn') {
+          await context.session.press(await context.session.findText('button', 'Start', 20_000));
+          await context.session.waitFor('Learn’s window to go', `return !document.querySelector('dialog[open]') && location.hash.startsWith('#/learn')`);
+        }
       }
     },
   },

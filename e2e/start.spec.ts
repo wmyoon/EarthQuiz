@@ -3,6 +3,10 @@
 // for that game only. A ? in the game brings the window back. The window is named after the game and what it is
 // for, and lists every level with what it asks (WM, 26 Dec 2026).
 // A round left under way carries on from its tile, which says "Resume".
+//
+// Learn opens behind the same window (WM, 26 Dec 2026), shorter: what Learn is for and three things to do in it. It
+// comes up each time Learn is opened unless its box is ticked or Settings switches it off, and never over a place
+// opened from an answer or a link. Every other spec has it switched off (fixtures.ts).
 import { expect, Page, test } from './fixtures';
 
 /** A game's button on Play: Classic's card, or a tile. */
@@ -363,5 +367,131 @@ test.describe('how a game starts', () => {
       await expect(page.getByRole('button', { name: 'Next question →' })).toBeVisible();
       await page.evaluate(() => sessionStorage.clear());
     }
+  });
+});
+
+test.describe('Learn’s window', () => {
+  /** As a player has it: every other test has it switched off (fixtures.ts). */
+  const withWindow = (page: Page): Promise<void> =>
+    page.addInitScript(() => {
+      if (sessionStorage.getItem('seeded')) return;
+      sessionStorage.setItem('seeded', '1');
+      localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: { skipStart: { learn: false } } }));
+    });
+  const learnWindow = (page: Page) => page.getByRole('dialog', { name: /^Learn / });
+  const start = (page: Page) => learnWindow(page).getByRole('button', { name: 'Start', exact: true });
+  const box = (page: Page) => learnWindow(page).getByRole('checkbox', { name: 'Skip this screen next time' });
+  const tab = (page: Page, name: string) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name });
+  const map = (page: Page, name: RegExp) => page.getByRole('group', { name: 'World or China' }).getByRole('button', { name });
+  const search = (page: Page) => page.getByRole('searchbox', { name: /Search/ });
+
+  test('Learn opens behind a short window: its name, what it is for, three things to do, Start and the box, on every phone', async ({ page }) => {
+    await withWindow(page);
+    for (const size of [{ width: 390, height: 664 }, { width: 375, height: 548 }, { width: 320, height: 568 }]) {
+      await page.setViewportSize(size);
+      await page.goto('/#/');
+      await tab(page, 'Learn').click();
+      // The games' own window, with the title in the focus.
+      await expect(learnWindow(page)).toHaveClass(/glass-dialog/);
+      await expect(learnWindow(page)).toHaveClass(/game-intro-dialog/);
+      const title = learnWindow(page).locator('.glass-body > h2');
+      await expect(title).toBeFocused();
+      await expect(title).toHaveText('Learn Look up any country');
+      await expect(title.locator('.how-game')).toHaveText('Learn');
+      await expect(learnWindow(page).locator('.glass-body > h2 + p')).toHaveText('Its outline, capital, population, area and neighbours.');
+      await expect(learnWindow(page).locator('.how-steps > li')).toHaveText(['Tap a place on the map', 'Or search by name or capital', 'Tables lists every capital, area and population']);
+      await expect(learnWindow(page).getByRole('button')).toHaveText(['Start']);
+      await expect(box(page)).not.toBeChecked();
+      // Short: all of it is in view with nothing to scroll, and each line of it on one line but the last on the narrowest phone.
+      await expect(title).toBeInViewport({ ratio: 1 });
+      await expect(start(page)).toBeInViewport({ ratio: 1 });
+      await expect(box(page)).toBeInViewport({ ratio: 1 });
+      expect(await learnWindow(page).locator('.glass-body').evaluate((el) => el.scrollHeight - el.clientHeight), `${size.width} wide: the window scrolls`).toBeLessThanOrEqual(1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${size.width} wide: scrolls sideways`).toBeLessThanOrEqual(0);
+      // As in a game's, nothing about scoring.
+      await expect(learnWindow(page)).not.toContainText(/5,000|points|score|\bmarks?\b|medal/i);
+      // Learn itself is behind it, and stays when the window is put away: there is nothing to go back to.
+      await expect(search(page)).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(learnWindow(page)).toHaveCount(0);
+      await expect(page).toHaveURL(/#\/learn\/world$/);
+      await expect(page.getByRole('heading', { level: 1, name: 'World countries' })).toBeVisible();
+    }
+  });
+
+  test('it comes back each time Learn is opened, in the words of the map chosen; not for World or 中国 inside Learn, and never over a place', async ({ page }) => {
+    await withWindow(page);
+    await page.goto('/#/learn/world');
+    await start(page).click();
+    await expect(learnWindow(page)).toHaveCount(0);
+    // Moving about in Learn: a place, the tables, the other map.
+    await search(page).fill('Peru');
+    await page.locator('.place-option', { hasText: 'Peru' }).click();
+    await expect(page.getByRole('heading', { level: 2, name: /^Peru/ })).toBeVisible();
+    await page.getByRole('navigation', { name: 'Learn', exact: true }).getByRole('link', { name: 'Tables' }).click();
+    await expect(page).toHaveURL(/#\/learn\/world\/tables$/);
+    await map(page, /China/).click();
+    await expect(page).toHaveURL(/#\/learn\/china/);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // Left and opened again: it is back, about provinces.
+    await tab(page, 'Games').click();
+    await tab(page, 'Learn').click();
+    await expect(learnWindow(page).locator('.glass-body > h2')).toHaveText('Learn Look up any province');
+    await expect(box(page)).not.toBeChecked();
+    await start(page).click();
+    await expect(page).toHaveURL(/#\/learn\/china/);
+
+    // A place opened from an answer ("See France in Learn" is a link to this address) or from a link: the place, at once.
+    await tab(page, 'Games').click();
+    await page.evaluate(() => {
+      window.location.hash = '#/learn/world/FRA';
+    });
+    await expect(page.getByRole('heading', { level: 2, name: /^France/ })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // Nor when the Learn tab is pressed from there: Learn is already open.
+    await tab(page, 'Learn').click();
+    await expect(page).toHaveURL(/#\/learn\/world$/);
+    await expect(search(page)).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // A link opened from outside the app, the same.
+    await page.goto('/about');
+    await page.goto('/#/learn/china/CN-GD');
+    await expect(page.getByRole('heading', { level: 2, name: /Guangdong/ })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('its box switches it off, for Learn only, and Settings switches it back on', async ({ page }) => {
+    await withWindow(page);
+    await page.goto('/#/learn/world');
+    await box(page).check();
+    await start(page).click();
+    await tab(page, 'Games').click();
+    await tab(page, 'Learn').click();
+    await expect(search(page)).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // A game's window is its own.
+    await tab(page, 'Games').click();
+    await tile(page, 'Size Off').click();
+    await expect(play(page)).toBeVisible();
+    await expect(skipBox(page)).not.toBeChecked();
+    await page.keyboard.press('Escape');
+
+    // Settings: Learn is the last switch, after the games.
+    await page.goto('/#/settings/world');
+    const row = page.getByRole('button', { name: /^Instructions before a game/ });
+    await expect(row).toHaveText('Instructions before a gameOff for Learn');
+    await row.click();
+    const sheet = page.getByRole('dialog', { name: 'Instructions before a game' });
+    expect(await sheet.getByRole('switch').evaluateAll((all) => all.map((el) => el.getAttribute('aria-label')))).toEqual(['Free Practice', 'Pinpoint', 'Size Off', 'Quick Pick', 'Capital Flight', 'Silhouette', 'Characters', 'Review', 'Learn']);
+    const learn = sheet.getByRole('switch', { name: 'Learn', exact: true });
+    await expect(learn).toHaveAttribute('aria-checked', 'false');
+    await learn.click();
+    await expect(learn).toHaveAttribute('aria-checked', 'true');
+    await sheet.getByRole('button', { name: 'Close' }).click();
+    await expect(row).toHaveText('Instructions before a gameOn for every game');
+    await page.goto('/#/learn/world');
+    await expect(start(page)).toBeVisible();
+    await expect(box(page)).not.toBeChecked();
   });
 });
