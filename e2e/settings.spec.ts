@@ -215,6 +215,34 @@ test('About EarthQuiz opens in the app, and its arrow leads back to Settings (WM
   await page.context().setOffline(false);
 });
 
+// A guard for the next page added to Settings: the rows are read from the page, not listed here. A page left out of
+// the top bar's rules (ui/AppShell.tsx) or of the router's "where Settings was opened from" fails this.
+test('every page a row of Settings opens is in the app, with its arrow back to Settings, and Settings still leads back to where it was opened', async ({ page }) => {
+  await page.goto('/#/results/china');
+  await page.locator('.site-bar').getByRole('link', { name: 'Settings' }).click();
+  const title = page.locator('.site-bar .site-back');
+  await expect(title).toHaveAccessibleName('Settings, back to Results');
+  const links = page.locator('main.settings a.go-hit');
+  await expect.poll(() => links.count(), 'rows that open a page').toBeGreaterThanOrEqual(2);
+  const rows = await links.evaluateAll((all) => all.map((a) => a.getAttribute('href')!));
+  for (const href of rows) {
+    expect(href, 'an address of the app, not a page of the site').toMatch(/^#\//);
+    await page.locator(`main.settings a.go-hit[href="${href}"]`).click();
+    await expect(page.locator('main.settings'), `${href}: Settings has gone`).toHaveCount(0);
+    await expect(page.locator('main'), `${href}: one page`).toHaveCount(1);
+    expect(new URL(page.url()).hash, `${href}: its address`).toBe(href);
+    await expect(title, `${href}: its arrow`).toHaveAccessibleName(/, back to Settings$/);
+    await expect(page.locator('.site-bar').getByRole('link', { name: 'Settings' }), `${href}: no gear`).toHaveCount(0);
+    // Which tab is lit isn't checked here: the data policy lights Games, as it did before Settings was rearranged
+    // (About's own test checks that About lights none).
+    await title.click();
+    await expect(page).toHaveURL(/#\/settings\/china$/);
+    await expect(title, `after ${href}: where Settings was opened`).toHaveAccessibleName('Settings, back to Results');
+  }
+  await title.click();
+  await expect(page).toHaveURL(/#\/results\/china$/);
+});
+
 test('Settings after a while: the player’s name comes first, and Reset stands with Delete', async ({ page }) => {
   await seed(page, PLAYED);
   for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }]) {
