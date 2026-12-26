@@ -1,4 +1,4 @@
-// Name It (src/engine/choice.ts, src/lib/spotFrame.ts): fair options, map scenes, XP ledger, frames.
+// Quick Pick (src/engine/choice.ts, src/lib/spotFrame.ts): fair options, map scenes, XP ledger, frames.
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import type { QuestionResult } from '../../src/types.ts';
 import { reviewCard } from '../../src/engine/srs.ts';
@@ -13,7 +13,7 @@ import { TestCase, assertEqual, assert, realWorld, realChina } from './harness.t
 
 export const nameItTests: TestCase[] = [
   {
-    name: 'Name It (3g): fair fours (every knowledge-free rule at 25 ±2%), no repeats, uniform position; recognition never stamps',
+    name: 'Quick Pick (3g): fair fours (every knowledge-free rule at 25 ±2%), no repeats, uniform position; recognition never stamps',
     run: () => {
       // World at both its levels: Well-known has fewer countries to a four, and Oceania's go with Asia's.
       for (const [reg, level] of [[realWorld, 'medium'], [realWorld, 'easy'], [realChina, 'medium']] as const) {
@@ -75,7 +75,7 @@ export const nameItTests: TestCase[] = [
     },
   },
   {
-    name: 'Name It’s two levels are Pinpoint’s first two, and every country the window counts can come up (WM, 23 Dec 2026)',
+    name: 'Quick Pick’s two levels are Pinpoint’s first two, and every country the window counts can come up (WM, 23 Dec 2026)',
     run: () => {
       for (const level of CHOICE_LEVELS) {
         const pool = choicePool('world', realWorld.units, level);
@@ -95,7 +95,7 @@ export const nameItTests: TestCase[] = [
     },
   },
   {
-    name: 'Name It map (Gate 3 R1-1): no scene is drawn inside out; land points are land under the nonzero fill rule',
+    name: 'Quick Pick map (Gate 3 R1-1): no scene is drawn inside out; land points are land under the nonzero fill rule',
     run: () => {
       const rings = (d: string): Array<Array<[number, number]>> =>
         d
@@ -145,7 +145,7 @@ export const nameItTests: TestCase[] = [
     },
   },
   {
-    name: 'Name It XP ledger (Gate 3 R2-3): guessing earns almost nothing, even in 3-question rounds; knowing pays',
+    name: 'Quick Pick XP ledger (Gate 3 R2-3): guessing earns almost nothing, even in 3-question rounds; knowing pays',
     run: () => {
       let seed = 12345;
       const rand = (): number => {
@@ -186,7 +186,7 @@ export const nameItTests: TestCase[] = [
     },
   },
   {
-    name: 'Name It frames: every World place shows enough other land to place it (Bermuda, the Pacific)',
+    name: 'Quick Pick frames: every World place shows enough other land to place it (Bermuda, the Pacific)',
     run: () => {
       // WM, 7 Dec 2026: Bermuda's map was open sea, so the question couldn't be answered.
       const context = (realWorld.contextLand ?? []).map((c) => c.geometry);
@@ -212,7 +212,7 @@ export const nameItTests: TestCase[] = [
     },
   },
   {
-    name: 'Name It’s place stands in the middle of the part of the map in view, at the same size as on a map of just that part (WM, 23 Dec 2026)',
+    name: 'Quick Pick’s place stands in the middle of the part of the map in view, at the same size as on a map of just that part (WM, 23 Dec 2026)',
     run: () => {
       const chad = realWorld.units.find((u) => u.id === 'TCD')!;
       const [w, h] = [800, 1140];

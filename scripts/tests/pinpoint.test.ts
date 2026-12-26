@@ -131,8 +131,8 @@ export const pinpointTests: TestCase[] = [
       assertEqual(pinpointLead('china', 'northeast'), 'Find each place in the Northeast region on the map.', 'one of its regions');
       assertEqual(pinpointLead('china', 'hk-macau-taiwan'), 'Find each place in Hong Kong, Macau and Taiwan on the map.', 'not called provinces');
       assertEqual(pinpointLead('china', 'larger'), 'Find each of the larger provinces on the map.', 'an old link');
-      assertEqual(nameItLead('world', 'europe'), 'Name the place in Europe filled in on the map, against the clock.', 'Name It');
-      assertEqual(nameItLead('world', 'all'), 'Name the place filled in on the map, against the clock.', 'Name It, the whole World');
+      assertEqual(nameItLead('world', 'europe'), 'Name the place in Europe filled in on the map, against the clock.', 'Quick Pick');
+      assertEqual(nameItLead('world', 'all'), 'Name the place filled in on the map, against the clock.', 'Quick Pick, the whole World');
     },
   },
   {

@@ -758,7 +758,7 @@ html[data-keyboard] .sheet {
   line-height: 1.4;
   white-space: nowrap;
 }
-/* Game intros in their own screens (Silhouette, Bigger, Characters, Name It): same compact card. */
+/* Game intros in their own screens (Silhouette, Bigger, Characters, Quick Pick): same compact card. */
 main:not(.in-round) > .quiz-card {
   gap: var(--space-2);
 }
@@ -790,7 +790,7 @@ main:not(.in-round) > .quiz-card > p {
   margin-top: 0;
 }
 
-/* The other games' intros (Silhouette, Bigger or Smaller, Characters, Name It) and the loading screen:
+/* The other games' intros (Silhouette, Bigger or Smaller, Characters, Quick Pick) and the loading screen:
    the same frame as the mode intros above, so a card starts at the same height on every intro and the
    page doesn't jump when a screen arrives (WM, 8 Dec 2026). */
 .game-intro.app-shell,
@@ -1430,7 +1430,7 @@ html[data-keyboard] .learn-results {
   from { transform: rotate(-16deg) translate(calc(var(--pitch) * -0.12), calc(var(--pitch) * -0.04)); }
 }
 /* Every game but Size Off: a row each. Rows give up height before anything leaves the screen, and
-   a round of ten (Name It, Characters, a Review) then scrolls inside its own list, so the buttons stay put. */
+   a round of ten (Quick Pick, Characters, a Review) then scrolls inside its own list, so the buttons stay put. */
 .round-summary .quiz-card > .answer-rows {
   flex: 0 1 auto;
   min-height: 5.25rem;
@@ -1617,7 +1617,7 @@ html[data-keyboard] .learn-results {
     display: none;
   }
 }
-/* A round of ten (Name It, Characters, a Review) on a short screen: the line under the level and some of the gaps
+/* A round of ten (Quick Pick, Characters, a Review) on a short screen: the line under the level and some of the gaps
    give way to the rows; where there are just two buttons they share a line, the main one on the right. */
 @media (max-height: 800px) {
   .app-shell.in-round.round-summary .quiz-card:has(> .answer-rows > :nth-child(8)) {
@@ -2383,7 +2383,7 @@ html:has(dialog.game-intro-dialog[open]) {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }
-/* Name It before its clock runs: the map covered (behind the window that says how to play), or "Ready" for a
+/* Quick Pick before its clock runs: the map covered (behind the window that says how to play), or "Ready" for a
    beat when that window is skipped. */
 .spot-ready {
   position: absolute;

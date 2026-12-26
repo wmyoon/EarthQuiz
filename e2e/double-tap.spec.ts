@@ -1,5 +1,5 @@
 // "See results" ends a round, and the results come up under the finger. A quick second tap there used to press what
-// they brought: Play again (Silhouette, Characters), the tab bar (Name It, Size Off) or a row (Capital Flight).
+// they brought: Play again (Silhouette, Characters), the tab bar (Quick Pick, Size Off) or a row (Capital Flight).
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { openSaved } from './saved';
@@ -46,7 +46,7 @@ const GAMES: Record<string, (page: Page) => Promise<void>> = {
       await page.mouse.click(box.x + 6, box.y + box.height - 6); // open sea
     }
   },
-  'Name It': (page) => byKeyboard(page, '/#/choice/china/all/play'),
+  'Quick Pick': (page) => byKeyboard(page, '/#/choice/china/all/play'),
   'Capital Flight': (page) => byKeyboard(page, '/#/flight/world/play'),
 };
 

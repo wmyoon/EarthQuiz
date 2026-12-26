@@ -11,7 +11,7 @@ import { NEAR_MISS_SCORE } from './silhouette';
 /** "10, 9, 7, 6, 4, then 3". */
 const inOrder = (marks: readonly number[]): string => `${marks.slice(0, -1).join(', ')}, then ${marks[marks.length - 1]}`;
 
-/** Name It: by the clock. */
+/** Quick Pick: by the clock. */
 export const nameItScoring = (): string[] => [
   `A correct pick scores ${MARK_MAX} in the first ${SPOT_FULL_SECONDS === 1 ? 'second' : `${SPOT_FULL_SECONDS} seconds`}, and one less for each second after it. It never scores less than ${markOf(timedPoints(Infinity))}.`,
   `A wrong pick, or none in ${SPOT_SECONDS} seconds, scores 0.`,

@@ -11,7 +11,7 @@
 //   #/review/world[/play]                             #/review/china
 //   #/characters[/play|/resume]                        (China only)
 //   #/passport/world                                  #/passport/china
-//   #/choice/world/all[/play]                          Name It (#/choice/world/europe: one region)
+//   #/choice/world/all[/play]                          Quick Pick (#/choice/world/europe: one region)
 //   #/results/world[/level|/streak]                   Results (opened at the level or streak part)
 //   #/settings/world                                  Settings (#/results/world/beta, an old link, opens it too)
 //   #/beta                                             The data policy

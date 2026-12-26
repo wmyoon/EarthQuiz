@@ -21,7 +21,7 @@ The scope switch in the top bar changes every screen at once.
   plus Chinese name for China (six). Resumes after a refresh.
 - **Daily**: one shared puzzle per scope per UTC day, one attempt, with a spoiler-free share card.
 - **Pinpoint**: drop a pin on the named place; choose Well-known, Most or All countries, or No borders (159 of them, on a map that shows no borders until you answer); 中国 asks in English, in Chinese, or by short names too.
-- **Name It**: a place is highlighted; pick its name from four.
+- **Quick Pick**: a place is highlighted; pick its name from four.
 - **Silhouette**: name the outline in six guesses, with distance and direction clues; outlines are upright, or each is
   rotated by a random amount.
 - **Capital Flight**: given a capital, pick which of four capitals is furthest from it; five questions, getting harder.
@@ -190,7 +190,7 @@ runs in a straight line.
 - **The other games** are totalled in the same marks, and their results, bars and bests show them:
   - **Silhouette:** 10, 9, 7, 6, 4, 3 by the guess it took (1 for a neighbour found, World only). Five outlines: out
     of 50.
-  - **Name It:** 10 in the first second and one less each second after, never under 1 for a right pick. Ten questions
+  - **Quick Pick:** 10 in the first second and one less each second after, never under 1 for a right pick. Ten questions
     in World (out of 100), eight in 中国 (out of 80), fewer in a small region.
   - **Characters:** 10 on the first try, 5 on the second. Ten places: out of 100.
   - **Capital Flight:** out of 100 on both maps (`LEVEL_MARKS` in `src/engine/flight.ts`). World asks two easy, two
@@ -207,7 +207,7 @@ runs in a straight line.
 - **XP, Daily:** (600 + score ÷ 40) × the streak multiplier, which grows by 0.25 for every 7 days of streak, up
   to ×2 from day 28.
 - **XP, practice:** per answer, gold 4, silver 2, bronze 1, no medal 0. Size Off pays 4 a right answer plus a bonus for
-  a record chain, Name It 4 for each right pick beyond guessing, and Review 18 a round. After 600 XP of practice in a UTC
+  a record chain, Quick Pick 4 for each right pick beyond guessing, and Review 18 a round. After 600 XP of practice in a UTC
   day, a quarter.
 - **Levels:** level 2 costs 125 XP, and each level after costs 850 more than the one before.
 

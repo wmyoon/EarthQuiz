@@ -1,4 +1,4 @@
-// Name It's window (WM chose this layout on 23 Dec 2026): the four names over the map's foot, then the answer and Next in
+// Quick Pick's window (WM chose this layout on 23 Dec 2026): the four names over the map's foot, then the answer and Next in
 // the same window, and Capital Flight's four capitals in the same panel. Phone only, unless a test sets its own size.
 import { expect, Page, test } from './fixtures';
 

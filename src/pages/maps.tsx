@@ -1,4 +1,4 @@
-// The pictures on the public pages: the app's own maps (Name It's, and Passport's of China) and outlines, standing
+// The pictures on the public pages: the app's own maps (Quick Pick's, and Passport's of China) and outlines, standing
 // still. Same projections, shapes and colours, and the same plain grey for land that isn't asked about, which is
 // never named. Coordinates are whole numbers, ten to the pixel, to keep the pages small.
 import { geometryToFittedPath, localScene, outlineSpan } from '../lib/geo';
@@ -65,7 +65,7 @@ export const RegionMap = ({ data, places, frame, label }: { data: ScopeData; pla
   );
 };
 
-/** The ring round a place too small to see, as Name It draws it (components/SpotMap.tsx). */
+/** The ring round a place too small to see, as Quick Pick draws it (components/SpotMap.tsx). */
 const Ring = ({ at: [x, y] }: { at: [number, number] }) =>
   ['map-ring-edge', 'map-ring'].map((name) => <circle key={name} className={name} cx={Math.round(x)} cy={Math.round(y)} r={26 * PX} />);
 
@@ -85,7 +85,7 @@ const isSpeck = (path: string): boolean => {
   return !xs.length || across(xs) < 28 * PX || across(ys) < 28 * PX || area < 600 * PX * PX;
 };
 
-/** One of the world's places, filled in, and the land around it: as much of it as Name It shows. */
+/** One of the world's places, filled in, and the land around it: as much of it as Quick Pick shows. */
 export const PlaceMap = ({ data, unit, label }: { data: ScopeData; unit: GeoUnitRecord; label: string }) => {
   const around = data.units.filter((other) => other !== unit).map((other) => other.geometry);
   const start = Math.min(0.9, Math.max(0.12, outlineSpan(unit.outlineGeometry ?? unit.geometry) * 1.5));

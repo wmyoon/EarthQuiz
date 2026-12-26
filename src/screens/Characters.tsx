@@ -515,7 +515,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
             <p className="sr-only" role="status">
               {mapFeedback}
             </p>
-            {/* As in Name It, the answer lies over the map, so nothing moves or scrolls when it appears (visual
+            {/* As in Quick Pick, the answer lies over the map, so nothing moves or scrolls when it appears (visual
                 consistency, 12 Dec 2026). */}
             <div className="characters-stage">
             <WorldMapPicker

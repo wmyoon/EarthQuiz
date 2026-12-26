@@ -172,7 +172,7 @@ export const Passport = ({ scope, onNavigate }: Props) => {
             there, as a share of full marks: {MEDALS.map((m) => `${MEDAL_LABEL[m.medal].toLowerCase()} for ${MEDAL_PERCENT[m.medal]}% or more`).join(', ')}. It
             follows your recent answers, so it can go up or down.
           </p>
-          <p>Free Play, the Daily, Pinpoint, Review and Silhouette all count. Name It doesn’t: picking from four is easier than recalling.</p>
+          <p>Free Play, the Daily, Pinpoint, Review and Silhouette all count. Quick Pick doesn’t: picking from four is easier than recalling.</p>
         </SheetButton>
       </header>
 

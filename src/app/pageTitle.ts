@@ -24,7 +24,7 @@ const SCREEN_TITLE: Record<Route['name'], string> = {
   bigger: 'Size Off',
   flight: 'Capital Flight',
   characters: 'Characters',
-  choice: 'Name It',
+  choice: 'Quick Pick',
   learn: 'Learn',
   passport: 'Passport',
   results: 'Results',

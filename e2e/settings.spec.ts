@@ -90,7 +90,7 @@ test('each choice holds after a reload, and a game’s instructions are switched
   await option(page, 'Measurements', 'Imperial').click();
   // The row says how things stand, and opens a switch for each game with a start screen (WM, 26 Dec 2026).
   const row = page.getByRole('button', { name: /^Instructions before a game/ });
-  await expect(row).toHaveText('Instructions before a gameOff for Free Play and Name It');
+  await expect(row).toHaveText('Instructions before a gameOff for Free Play and Quick Pick');
   await row.click();
   const sheet = page.getByRole('dialog', { name: 'Instructions before a game' });
   await expect(sheet).toContainText('Each game starts with a screen that says how to play it. Switch it off for a game to go straight in.');
@@ -98,14 +98,14 @@ test('each choice holds after a reload, and a game’s instructions are switched
   expect(await games.evaluateAll((all) => all.map((el) => `${el.getAttribute('aria-label')} ${el.getAttribute('aria-checked') === 'true' ? 'on' : 'off'}`))).toEqual([
     'Free Play off',
     'Pinpoint on',
-    'Name It off',
+    'Quick Pick off',
     'Size Off on',
     'Capital Flight on',
     'Silhouette on',
     'Characters on',
     'Review on',
   ]);
-  expect(await games.evaluateAll((all) => all.map((el) => el.parentElement!.textContent))).toEqual(['Free Play', 'Pinpoint', 'Name It', 'Size Off', 'Capital Flight', 'Silhouette', 'Characters', 'Review']);
+  expect(await games.evaluateAll((all) => all.map((el) => el.parentElement!.textContent))).toEqual(['Free Play', 'Pinpoint', 'Quick Pick', 'Size Off', 'Capital Flight', 'Silhouette', 'Characters', 'Review']);
   await expectNoAxeViolations(page, 'Instructions before a game');
   await onOff(page, 'Free Play').click();
   await onOff(page, 'Silhouette').click();
@@ -114,13 +114,13 @@ test('each choice holds after a reload, and a game’s instructions are switched
   await sheet.getByRole('button', { name: 'Close' }).click();
   await expect(sheet).toHaveCount(0);
   await expect(row).toBeFocused();
-  await expect(row).toHaveText('Instructions before a gameOff for Name It and Silhouette');
+  await expect(row).toHaveText('Instructions before a gameOff for Quick Pick and Silhouette');
   await page.reload();
   await expect(sound).toHaveAttribute('aria-checked', 'false');
   await expect(option(page, 'Measurements', 'Imperial')).toHaveAttribute('aria-pressed', 'true');
-  await expect(row).toHaveText('Instructions before a gameOff for Name It and Silhouette');
+  await expect(row).toHaveText('Instructions before a gameOff for Quick Pick and Silhouette');
   await row.click();
-  await onOff(page, 'Name It').click();
+  await onOff(page, 'Quick Pick').click();
   await onOff(page, 'Silhouette').click();
   await sheet.getByRole('button', { name: 'Close' }).click();
   await expect(row).toHaveText('Instructions before a gameOn for every game');

@@ -593,7 +593,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
               <button type="button" className="button primary" onClick={() => start(level)}>
                 Play again
               </button>
-              {/* Back to the window, whether or not its box says to skip it: the way to the other level, as in Name It. */}
+              {/* Back to the window, whether or not its box says to skip it: the way to the other level, as in Quick Pick. */}
               <button
                 type="button"
                 className="button secondary"

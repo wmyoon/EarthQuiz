@@ -1,5 +1,5 @@
 // Size Off's pair (WM, 24 Dec 2026): two outlines side by side on the maps' sea, and their names in a window over its
-// foot, as Name It's. Each half is one button, from the outline down to its name. Before the answer each outline fills
+// foot, as Quick Pick's. Each half is one button, from the outline down to its name. Before the answer each outline fills
 // its half (not to scale), full of people if that is the question. The answer shrinks both to true relative scale, the
 // bigger place in the maps' claret, and the window then holds what came of it and Next, at the same size. The names
 // come up under the outlines, into room kept for them from the start, so nothing else moves.

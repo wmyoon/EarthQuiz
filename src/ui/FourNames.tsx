@@ -1,4 +1,4 @@
-// Four names to pick one from: Name It's places and Capital Flight's capitals (WM, 23 Dec 2026). One panel in four parts,
+// Four names to pick one from: Quick Pick's places and Capital Flight's capitals (WM, 23 Dec 2026). One panel in four parts,
 // each name in the middle of its own and all of them one size. Two by two on a phone, one row where there is room.
 import { RefObject } from 'react';
 import { onPress } from './press';
@@ -8,7 +8,7 @@ type Props = {
   options: { id: string; name: string; chinese?: string }[];
   /** The first name, which takes the focus when a question appears. */
   firstRef: RefObject<HTMLButtonElement | null>;
-  /** Not yet: the names are hidden and none can be picked (Name It, before its clock runs). */
+  /** Not yet: the names are hidden and none can be picked (Quick Pick, before its clock runs). */
   waiting?: boolean;
   /** Must ignore a second press for the same question. */
   onPick: (id: string) => void;

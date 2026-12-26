@@ -1,4 +1,4 @@
-// What a round asks, chosen in the window before it (WM, 23 Dec 2026: Pinpoint, Name It, Characters, Silhouette): a small
+// What a round asks, chosen in the window before it (WM, 23 Dec 2026: Pinpoint, Quick Pick, Characters, Silhouette): a small
 // heading, the app's own switch as wide as Play, and one line on what the choice holds. The line is kept to one line at
 // every width, so the window and its Play button stay where they are when the choice changes (e2e/start.spec.ts).
 import { Segmented } from './Segmented';

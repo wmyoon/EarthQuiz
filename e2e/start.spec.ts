@@ -13,7 +13,7 @@ const skipBox = (page: Page) => intro(page).getByRole('checkbox', { name: 'Skip 
 const roundBar = (page: Page) => page.locator('.round-bar');
 const help = (page: Page) => roundBar(page).getByRole('button', { name: 'How to play' });
 /** What a game's window has to choose from, where it asks. */
-const LEVELS: Record<string, string[]> = { Pinpoint: ['Well-known', 'Most', 'All', 'No borders'], 'Name It': ['Well-known', 'Most'], Silhouette: ['Upright', 'Rotated'] };
+const LEVELS: Record<string, string[]> = { Pinpoint: ['Well-known', 'Most', 'All', 'No borders'], 'Quick Pick': ['Well-known', 'Most'], Silhouette: ['Upright', 'Rotated'] };
 
 test.describe('how a game starts', () => {
   test('every game opens behind the same window: how to play, Play, and nothing about scoring; put away, nothing has begun', async ({ page }) => {
@@ -21,7 +21,7 @@ test.describe('how a game starts', () => {
     for (const [name, says] of [
       ['Free Play', ''],
       ['Pinpoint', ''],
-      ['Name It', ''],
+      ['Quick Pick', ''],
       ['Size Off', 'Each correct answer builds your chain'],
       ['Silhouette', 'Each wrong guess gives a clue'],
     ]) {
@@ -85,7 +85,7 @@ test.describe('how a game starts', () => {
 
   test('on the smallest iPhone, Play and the box under it are in view in a window with a setup', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 548 });
-    for (const [home, name] of [['/#/', 'Pinpoint'], ['/#/', 'Name It'], ['/#/', 'Silhouette'], ['/#/china', 'Silhouette'], ['/#/china', 'Characters']]) {
+    for (const [home, name] of [['/#/', 'Pinpoint'], ['/#/', 'Quick Pick'], ['/#/', 'Silhouette'], ['/#/china', 'Silhouette'], ['/#/china', 'Characters']]) {
       await page.goto(home);
       await tile(page, name).click();
       await expect(play(page)).toBeInViewport({ ratio: 1 });
@@ -132,9 +132,9 @@ test.describe('how a game starts', () => {
     }
   });
 
-  test('Name It gives nothing away behind the window: map covered, names hidden, clock still', async ({ page }) => {
+  test('Quick Pick gives nothing away behind the window: map covered, names hidden, clock still', async ({ page }) => {
     await page.goto('/#/');
-    await tile(page, 'Name It').click();
+    await tile(page, 'Quick Pick').click();
     await expect(play(page)).toBeVisible();
     await expect(page.locator('.spot-ready')).toBeVisible();
     await expect(page.locator('.choice-option').first()).toHaveCSS('color', 'rgba(0, 0, 0, 0)');
@@ -146,14 +146,14 @@ test.describe('how a game starts', () => {
     await expect(page.locator('.spot-timer-seconds')).toHaveText(/^(10|9)/);
   });
 
-  test('the box skips that game only, and Name It then starts with a Ready beat', async ({ page }) => {
+  test('the box skips that game only, and Quick Pick then starts with a Ready beat', async ({ page }) => {
     await page.goto('/#/');
-    await tile(page, 'Name It').click();
+    await tile(page, 'Quick Pick').click();
     await skipBox(page).check();
     await page.keyboard.press('Escape');
     await expect(page).toHaveURL(/#\/$/);
 
-    await tile(page, 'Name It').click();
+    await tile(page, 'Quick Pick').click();
     // Straight in: no clock runs behind "Ready", and no name can be picked yet.
     await expect(page.locator('.spot-ready')).toHaveText('Ready');
     await expect(page.locator('.spot-timer-seconds')).toHaveText(/^10/);
@@ -270,11 +270,11 @@ test.describe('how a game starts', () => {
     await expect(intro(page).getByRole('button', { name: 'Short names', exact: true })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  test('Name It keeps a round left under way, and a question left counts as time’s up', async ({ page }) => {
+  test('Quick Pick keeps a round left under way, and a question left counts as time’s up', async ({ page }) => {
     for (const home of ['/#/', '/#/china']) {
       await page.goto(home);
       await expect(page.locator('.mode-tile-paused')).toHaveCount(0);
-      await tile(page, 'Name It').click();
+      await tile(page, 'Quick Pick').click();
       await play(page).click();
       await expect(page.locator('.choice-option')).toHaveCount(4);
       await page.waitForTimeout(450);
@@ -286,7 +286,7 @@ test.describe('how a game starts', () => {
       await page.getByRole('button', { name: 'Save and leave' }).click();
 
       // Marked on its tile, and read out; the tile goes straight back in.
-      const nameIt = tile(page, 'Name It');
+      const nameIt = tile(page, 'Quick Pick');
       await expect(nameIt.locator('.mode-tile-paused')).toHaveText('Resume');
       await expect(nameIt).toContainText('In progress');
       await nameIt.click();

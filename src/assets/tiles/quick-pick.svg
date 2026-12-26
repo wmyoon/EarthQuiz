@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192">
+  <!-- Quick Pick's tile: a stopwatch, in the colours of the other games' pictures. Drawn for 192 px, shown at 48. -->
+  <rect width="192" height="192" fill="#fde8cb"/>
+  <ellipse cx="96" cy="171" rx="50" ry="6" fill="#dcc8a6"/>
+  <!-- the button on its shoulder -->
+  <g transform="rotate(42 96 104)">
+    <rect x="88" y="33" width="16" height="18" rx="3" fill="#1b2f47"/>
+    <rect x="84" y="26" width="24" height="12" rx="4" fill="#1b2f47"/>
+  </g>
+  <!-- the crown -->
+  <rect x="88" y="26" width="16" height="22" fill="#1b2f47"/>
+  <rect x="76" y="12" width="40" height="18" rx="6" fill="#1b2f47"/>
+  <!-- the case and the face -->
+  <circle cx="96" cy="104" r="62" fill="#1b2f47"/>
+  <circle cx="96" cy="104" r="48" fill="#f7e0bd"/>
+  <!-- the time gone: a third of the way round -->
+  <path d="M96 104 L96 56 A48 48 0 0 1 137.57 128 Z" fill="#8b1538"/>
+  <!-- the quarters -->
+  <g stroke="#1b2f47" stroke-width="6" stroke-linecap="round">
+    <path d="M96 62 v8"/>
+    <path d="M138 104 h-8"/>
+    <path d="M96 146 v-8"/>
+    <path d="M54 104 h8"/>
+  </g>
+  <!-- the hand -->
+  <path d="M96 104 L130.6 124" stroke="#1b2f47" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="96" cy="104" r="8" fill="#1b2f47"/>
+</svg>

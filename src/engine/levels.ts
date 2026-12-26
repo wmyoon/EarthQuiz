@@ -9,7 +9,7 @@
 //   2026; it had no cap, and a broken year's streak fell from ×14 to ×1). Freezes work as before.
 // - Practice (every other mode): each answer pays by its band: great 4, good 2, close 1, miss 0 (WM,
 //   11 Dec 2026; was 18 XP for any round that earned points, so a quick loss paid as well as a perfect
-//   round). Size Off pays 4 a link; Name It pays 4 a pick beyond what guessing would get (choice.ts);
+//   round). Size Off pays 4 a link; Quick Pick pays 4 a pick beyond what guessing would get (choice.ts);
 //   Review stays at 18 a round, because it asks the places the player finds hardest.
 //   Full rate up to 600 XP a UTC day, then 25%.
 // - Chain records (Size Off, each scope): every new best chain earns 5 × n² XP for each link n

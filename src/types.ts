@@ -73,7 +73,7 @@ export type QuestionResult = {
   feedback: string;
   detail?: string;
   /**
-   * Picked from options (Name It) rather than recalled: weaker evidence. Schedules as Good at most in
+   * Picked from options (Quick Pick) rather than recalled: weaker evidence. Schedules as Good at most in
    * Review and never counts towards a Passport stamp or medal (Phase 3g).
    */
   recognition?: boolean;

@@ -257,7 +257,7 @@ export const scoringTests: TestCase[] = [
       assertEqual(
         nameItScoring().join(' | '),
         'A correct pick scores 10 in the first second, and one less for each second after it. It never scores less than 1. | A wrong pick, or none in 10 seconds, scores 0.',
-        'Name It',
+        'Quick Pick',
       );
       assertEqual(
         silhouetteScoring('world').join(' | '),

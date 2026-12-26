@@ -17,7 +17,7 @@ export const MODE_LABEL: Record<PlayMode, string> = {
   bigger: 'Size Off',
   flight: 'Capital Flight',
   characters: 'Characters',
-  choice: 'Name It',
+  choice: 'Quick Pick',
 };
 
 const dayIndex = (day: string): number => Math.round(Date.parse(`${day}T00:00:00Z`) / DAY_MS);
@@ -46,7 +46,7 @@ export const combinedHistory = (history: HistoryEntry[], dailies: Record<string,
 /**
  * A round's score in the list of rounds, in the scale it was played in (WM, 22 Dec 2026: nothing old is converted).
  * A round finished since the games went over to marks says "30 out of 50"; an older one keeps its points,
- * "15,000 / 25,000". Size Off is a chain, and an older Name It round is its picks.
+ * "15,000 / 25,000". Size Off is a chain, and an older Quick Pick round is its picks.
  */
 export const historyScore = (h: HistoryEntry): string => {
   if (h.mode === 'bigger') return h.note ?? formatNumber(h.score);

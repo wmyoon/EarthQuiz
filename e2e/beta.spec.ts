@@ -1045,7 +1045,7 @@ test.describe('beta', () => {
     expect(answer.level).toBeUndefined();
   });
 
-  test('totals: Name It’s picks go with its round: right or wrong, how fast, and the wrong place picked', async ({ page }) => {
+  test('totals: Quick Pick’s picks go with its round: right or wrong, how fast, and the wrong place picked', async ({ page }) => {
     test.setTimeout(120_000);
     await seedJoined(page);
     const api = await mockApi(page);

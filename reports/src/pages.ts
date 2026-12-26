@@ -12,11 +12,11 @@ import { daysBack, DELETE_UNSEEN_DAYS, FEWEST_LISTED, middleBand, times, TOTALS_
 import { html, Raw, type Content } from './html';
 import { placeFact, placeName } from './places';
 
-// The games are the app's own list (GAME_NAMES): this site had one of its own, which called Name It `choice` when its
+// The games are the app's own list (GAME_NAMES): this site had one of its own, which called Quick Pick `choice` when its
 // rounds say `nameit`, and never heard of Capital Flight. A game's "?" is its How to play; the other help pages
 // are named here, and one added to the app's HELP_PAGES without a name here doesn't compile.
 const OTHER_HELP: Record<Exclude<HelpPage, GameMode>, string> = {
-  policy: 'Data policy', 'nameit-xp': 'Why? (Name It XP)', passport: 'How it works (Passport)', progress: 'Progress and data', learn: 'About the data (Learn)', globe: 'How to use the globe',
+  policy: 'Data policy', 'nameit-xp': 'Why? (Quick Pick XP)', passport: 'How it works (Passport)', progress: 'Progress and data', learn: 'About the data (Learn)', globe: 'How to use the globe',
 };
 /** Where a Data policy was opened from, as the app says it (src/beta/policy.ts): `awards` is Settings, by the name it had on Results. */
 const POLICY_FROM: Record<string, string> = { welcome: 'the join window', changed: 'the beta update window', awards: 'Settings', link: 'a link or its own address' };
@@ -67,7 +67,7 @@ const setupWords = (mode: string, scope: string, setup: string | undefined): str
   const map = scope === 'china' ? 'china' : 'world';
   const levels: Record<string, string> = mode === 'characters' ? CHARACTER_LEVELS : mode === 'silhouette' ? OUTLINE_LEVEL_LABEL : mode === 'pinpoint' || mode === 'nameit' ? TIER_LABEL[map] : {};
   const [first, region] = setup.split(':');
-  // Name It asked about one region has no level: the region is all there is.
+  // Quick Pick asked about one region has no level: the region is all there is.
   const level = Object.hasOwn(levels, first) ? levels[first] : mode === 'nameit' ? regionLabel(first, map) : first;
   return region ? `${level}, ${regionLabel(region, map)}` : level;
 };

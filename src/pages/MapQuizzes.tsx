@@ -44,7 +44,7 @@ const REGIONS: Record<string, Region> = {
 const PlayButtons = ({ scope, region }: { scope: GeoScope; region: string }) => (
   <p className="page-buttons">
     <a className="button secondary" href={`/${routeHash({ name: 'choice', scope, region })}`}>
-      Play Name It
+      Play Quick Pick
     </a>
     <a className="button primary" href={`/${routeHash({ name: 'pinpoint', scope, tier: 'easy', region })}`}>
       Play Pinpoint
@@ -59,7 +59,7 @@ const HowItPlays = ({ scope, units, region, levels }: { scope: GeoScope; units: 
       A round is {inWords(PINPOINT_ROUND)} places. {levels}
     </p>
     <p>
-      <strong>Name It</strong> fills in one place on the map, and you pick its name from four. You have {SPOT_SECONDS} seconds for each, and
+      <strong>Quick Pick</strong> fills in one place on the map, and you pick its name from four. You have {SPOT_SECONDS} seconds for each, and
       a round is {inWords(choiceRoundSize(scope, units, region))} questions.
       {scope === 'world' && region === ALL_REGIONS ? ` Choose ${TIER_LABEL.world.easy} or ${TIER_LABEL.world.medium}.` : ''}
     </p>

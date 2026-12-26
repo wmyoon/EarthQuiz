@@ -2681,10 +2681,10 @@ test.describe('phase 3c: play', () => {
     expect(tall).toEqual({ list: 0, page: 0, title: 36 });
   });
 
-  test('Name It asks which countries in its own window; a round left under way comes back at its own level (WM, 23 Dec 2026)', async ({ page }) => {
+  test('Quick Pick asks which countries in its own window; a round left under way comes back at its own level (WM, 23 Dec 2026)', async ({ page }) => {
     const intro = page.getByRole('dialog', { name: 'How to play' });
     await page.goto('/#/');
-    await page.getByRole('button', { name: /^Name It/ }).click();
+    await page.getByRole('button', { name: /^Quick Pick/ }).click();
     await expect(page).toHaveURL(/#\/choice\/world\/all$/);
     // A new player starts with the well-known ones, as in Pinpoint; the smallest countries aren't offered: they'd be a dot.
     await expect(intro.getByRole('button')).toHaveText(['Well-known', 'Most', 'Play']);
@@ -2696,16 +2696,16 @@ test.describe('phase 3c: play', () => {
     await expect(page.locator('.choice-option')).toHaveCount(4);
     await page.goto('/#/');
     await expect(page.locator('.mode-choice .mode-tile-paused')).toHaveText('Resume');
-    await page.getByRole('button', { name: /^Name It/ }).click();
+    await page.getByRole('button', { name: /^Quick Pick/ }).click();
     await expect(page.locator('.round-title')).toContainText('Most');
     // Ended, the next one starts at the level last played.
     await page.getByRole('button', { name: 'Leave this round' }).click();
     await page.getByRole('button', { name: 'Quit round' }).click();
-    await page.getByRole('button', { name: /^Name It/ }).click();
+    await page.getByRole('button', { name: /^Quick Pick/ }).click();
     await expect(intro.getByRole('button', { name: 'Most' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  test('Name It keeps a best for each level: someone who played before there were any goes on at Most, with theirs', async ({ page }) => {
+  test('Quick Pick keeps a best for each level: someone who played before there were any goes on at Most, with theirs', async ({ page }) => {
     test.setTimeout(120_000);
     await page.addInitScript(() => {
       if (localStorage.length === 0)
@@ -2723,7 +2723,7 @@ test.describe('phase 3c: play', () => {
       await page.waitForTimeout(400); // past the double-tap guard on Next
       await page.keyboard.press('Enter');
     }
-    await expect(page.locator('.quiz-card .eyebrow').first()).toHaveText('Name It complete · Well-known · World');
+    await expect(page.locator('.quiz-card .eyebrow').first()).toHaveText('Quick Pick complete · Well-known · World');
     const round = Number(/(\d+) out of 100/.exec((await page.getByRole('heading', { name: /^Round complete/ }).innerText()).replace(/\s+/g, ' '))![1]);
     const bests = await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).bests as Record<string, number>);
     expect(bests['marks:nameit:world:all'], 'the best at Most is left alone').toBe(100);
@@ -2996,11 +2996,11 @@ test.describe('phase 3f: Bigger or Smaller E3', () => {
 
 const SPOT_SHOTS = 'docs/screenshots/phase3g';
 
-test.describe('phase 3g: Name It', () => {
+test.describe('phase 3g: Quick Pick', () => {
   test('from Play: a highlighted place, four names, keys 1–4; no name on the map; summary without stamps', { tag: '@desktop' }, async ({ page }, info) => {
     test.setTimeout(120_000);
     await page.goto('/#/');
-    await page.getByRole('button', { name: /^Name It/ }).click();
+    await page.getByRole('button', { name: /^Quick Pick/ }).click();
     await page.getByRole('button', { name: 'Play', exact: true }).click(); // its start screen first (13 Dec 2026)
     await expect(page).toHaveURL(/#\/choice\/world\/all$/);
     for (let i = 0; i < 10; i += 1) {
@@ -3034,7 +3034,7 @@ test.describe('phase 3g: Name It', () => {
   });
 });
 
-test.describe('Name It countdown', () => {
+test.describe('Quick Pick countdown', () => {
   test('10 seconds a question: the bar runs down, running out is a miss, and nothing moves', async ({ page }) => {
     await page.clock.install();
     await page.goto('/#/choice/world/all/play');
@@ -3088,7 +3088,7 @@ test.describe('Name It countdown', () => {
 });
 
 test.describe('one press, one count (audit C-03, 13 Dec 2026)', () => {
-  test('two clicks on See results in one moment record the Name It round once', async ({ page }) => {
+  test('two clicks on See results in one moment record the Quick Pick round once', async ({ page }) => {
     await page.clock.install();
     await page.goto('/#/choice/world/all/play');
     await expect(page.locator('.spot-timer-track')).toBeVisible();
@@ -3118,7 +3118,7 @@ test.describe('one press, one count (audit C-03, 13 Dec 2026)', () => {
       seen.observe(document.body, { childList: true, subtree: true });
     });
     await expect(page.locator('html')).toHaveAttribute('data-pressed', 'yes');
-    await expect(page.getByText(/^Name It complete/)).toBeVisible();
+    await expect(page.getByText(/^Quick Pick complete/)).toBeVisible();
     expect(await history()).toBe(before + 1);
     // Meant this time.
     await page.clock.runFor(400);
@@ -3127,7 +3127,7 @@ test.describe('one press, one count (audit C-03, 13 Dec 2026)', () => {
   });
 });
 
-test.describe('a light tap on a Name It button (WM, 15 Dec 2026)', () => {
+test.describe('a light tap on a Quick Pick button (WM, 15 Dec 2026)', () => {
   type Point = { x: number; y: number };
   /** A real touch, for Chromium: the finger lands at one point, slides to another and lifts. */
   const slide = async (page: Page, from: Point, to: Point): Promise<void> => {
@@ -3205,7 +3205,7 @@ test.describe('the page pulled down by mistake (WM, 15 Dec 2026)', () => {
     const held = (what: string) =>
       expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY), { message: what });
     for (const [hash, title] of [
-      ['#/choice/world/all/play', 'Name It'],
+      ['#/choice/world/all/play', 'Quick Pick'],
       ['#/bigger/world/play', 'Size Off'],
       ['#/silhouette/world/play', 'Silhouette'],
       ['#/characters/play', 'Characters'],
@@ -3306,7 +3306,7 @@ test.describe('gate 3 fixes', () => {
     await expect(page.locator('.characters-name')).toHaveText('山东省');
   });
 
-  test('R1-5: at 375×667 Name It and Silhouette fit without scrolling; the Characters map stays put after a miss', async ({ page }, info) => {
+  test('R1-5: at 375×667 Quick Pick and Silhouette fit without scrolling; the Characters map stays put after a miss', async ({ page }, info) => {
     test.skip(!isPhone(info), 'phone layout');
     test.setTimeout(120_000);
     await page.setViewportSize({ width: 375, height: 667 });
@@ -3330,14 +3330,14 @@ test.describe('gate 3 fixes', () => {
     expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1);
   });
 
-  test('China’s map in Name It: the chosen province’s edge is fine (WM, 11 Dec 2026)', async ({ page }, info) => {
+  test('China’s map in Quick Pick: the chosen province’s edge is fine (WM, 11 Dec 2026)', async ({ page }, info) => {
     await page.goto('/#/choice/china/all/play');
     await expect(page.locator('.choice-option')).toHaveCount(4);
     expect(await page.locator('.spot-target').evaluate((el) => getComputedStyle(el).strokeWidth)).toBe('0.6px');
     if (info.project.name === 'phone') await shot(page.locator('.spot-map'), { path: `${SPOT_SHOTS}/phone-spot-china-edge.png` });
   });
 
-  test('R3-1: a Name It pick counts the moment it is made, so leaving the round can’t undo it', async ({ page }) => {
+  test('R3-1: a Quick Pick pick counts the moment it is made, so leaving the round can’t undo it', async ({ page }) => {
     await page.goto('/#/choice/world/all/play');
     await expect(page.locator('.choice-option')).toHaveCount(4);
     await page.waitForTimeout(450);
@@ -3353,7 +3353,7 @@ test.describe('gate 3 fixes', () => {
     expect(after.world?.balance).toBe(ledger.world?.balance);
   });
 
-  test('R1-2, R4-1: a Name It region round, from a link, says its region and has no choice to make; the map text names none', async ({ page }) => {
+  test('R1-2, R4-1: a Quick Pick region round, from a link, says its region and has no choice to make; the map text names none', async ({ page }) => {
     await page.goto('/#/choice/world/europe');
     await expect(page.getByRole('dialog', { name: 'How to play' })).toContainText('Name the place in Europe filled in on the map');
     await expect(page.locator('.intro-setup')).toHaveCount(0);
@@ -3537,7 +3537,7 @@ test.describe('Skip', () => {
 
 // Every answer shows at once, and a tap opens what was said and the answer (WM, 15 Dec 2026).
 test.describe('a round’s answers as rows', () => {
-  test('Name It: ten rows, all on screen on an iPhone; on the smallest the list scrolls, the buttons staying put', async ({ page }) => {
+  test('Quick Pick: ten rows, all on screen on an iPhone; on the smallest the list scrolls, the buttons staying put', async ({ page }) => {
     test.setTimeout(120_000);
     // Far behind on XP, so the summary has the line about it: its fullest.
     await page.addInitScript(() => localStorage.setItem('geofusion-spot-ledger-v1', JSON.stringify({ world: { balance: 0, best: 20, pending: 0 } })));

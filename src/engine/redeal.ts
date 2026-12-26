@@ -2,7 +2,7 @@
 // Save and leave, or after the page was hidden for AWAY_MS or more. So leaving can't be used to look an answer up.
 // Answered questions and their scores stay. What replaces it in each game is here; a place dropped this way doesn't
 // come back in the same round. Not the Daily (the same five for everyone); Size Off draws a new pair in its own
-// engine, and Name It counts the question as time's up (screens/Choice.tsx).
+// engine, and Quick Pick counts the question as time's up (screens/Choice.tsx).
 import { mulberry32 } from '../lib/random';
 import { GeoScope, GeoUnitRecord, UnitProgress } from '../types';
 import { abbreviationFor, characterPlaceIds, CharacterLevel } from './characters';
