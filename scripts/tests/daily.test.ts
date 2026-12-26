@@ -1,7 +1,7 @@
 // The Daily (src/engine/daily.ts, src/engine/share.ts): numbering, determinism, share text, countdown.
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import { buildDailyQuestions, dailyNumber, formatCountdown, msUntilNextDaily, utcDay } from '../../src/engine/daily.ts';
-import { DAILY_MARKS, dailySeconds, perfectLine, resultName, stopwatch } from '../../src/engine/dailyResult.ts';
+import { DAILY_MARKS, dailySeconds, isBestDaily, perfectLine, resultName, stopwatch } from '../../src/engine/dailyResult.ts';
 import { dailyLabel, shareText } from '../../src/engine/share.ts';
 import { lightUnitsFromFacts } from '../../src/lib/registry.ts';
 import { TestCase, assertEqual, assert, realWorld, realChina, factsFile, GOLDEN_WORLD_DAILY_1 } from './harness.ts';
@@ -23,6 +23,25 @@ export const dailyTests: TestCase[] = [
       assertEqual(Math.round(dailySeconds({ scores, answers })!), 102, 'each answer’s own time, added');
       assertEqual(dailySeconds({ scores }), null, 'a Daily from before the answers were kept');
       assertEqual(dailySeconds({ scores, answers: answers.slice(0, 4) }), null, 'or one not kept whole');
+    },
+  },
+  {
+    name: 'The banner’s “New best” is for the day a map’s best Daily was beaten: never a first Daily, an equalled best, or another map’s',
+    run: () => {
+      // Marks of 27, 41 and 50, as the scores that earn them.
+      const scored = { 27: [5000, 4200, 3100, 1700, 0], 41: [5000, 5000, 5000, 4200, 1700], 50: [5000, 5000, 5000, 5000, 5000] };
+      const day = (scope: string, date: string, marks: keyof typeof scored) => ({ [`${scope}:${date}`]: { scope, day: date, scores: scored[marks] } });
+      const earlier = { ...day('world', '2026-12-20', 27), ...day('world', '2026-12-22', 27) };
+      assert(isBestDaily({ ...earlier, ...day('world', '2026-12-25', 41) }, 'world', '2026-12-25', 41), 'more marks than every earlier Daily, and the best kept is this day’s');
+      assert(!isBestDaily({ ...earlier, ...day('world', '2026-12-25', 27) }, 'world', '2026-12-25', 27), 'a best that is only equalled is not a new one');
+      assert(!isBestDaily({ ...earlier, ...day('world', '2026-12-25', 27) }, 'world', '2026-12-25', 41), 'a day that scored less than the best');
+      assert(!isBestDaily(day('world', '2026-12-25', 50), 'world', '2026-12-25', 50), 'a first Daily sets the best quietly, as its result does');
+      assert(!isBestDaily({ ...day('china', '2026-12-20', 27), ...day('world', '2026-12-25', 41) }, 'world', '2026-12-25', 41), 'another map’s Dailies are not this map’s');
+      assert(!isBestDaily({ ...earlier, ...day('world', '2026-12-25', 41) }, 'world', '2026-12-25', null), 'no best kept: nothing to have beaten');
+      assert(!isBestDaily(earlier, 'world', '2026-12-25', 27), 'a day not played');
+      assert(!isBestDaily({ ...day('world', '2026-12-26', 27), ...day('world', '2026-12-25', 41) }, 'world', '2026-12-25', 41), 'only earlier days count: a later one is not what it beat');
+      // Yesterday's, finished after today's with more marks, takes the best: today's is then not the best.
+      assert(!isBestDaily({ ...earlier, ...day('world', '2026-12-24', 50), ...day('world', '2026-12-25', 41) }, 'world', '2026-12-25', 50), 'the best is another day’s');
     },
   },
   {

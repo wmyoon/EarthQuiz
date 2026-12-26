@@ -141,10 +141,10 @@ export const pageTests: TestCase[] = [
         '#/china': 'Games: China · EarthQuiz',
         '#/home': SITE_TITLE,
         '#/home/china': 'Home: China · EarthQuiz',
-        '#/classic/world': 'Free Play: World · EarthQuiz',
+        '#/classic/world': 'Free Practice: World · EarthQuiz',
         '#/daily/world': 'Daily: World · EarthQuiz',
         '#/pinpoint/china': 'Pinpoint: China · EarthQuiz',
-        '#/choice/world/europe': 'Name It: World · EarthQuiz',
+        '#/choice/world/europe': 'Quick Pick: World · EarthQuiz',
         '#/bigger/world': 'Size Off: World · EarthQuiz',
         '#/silhouette/china': 'Silhouette: China · EarthQuiz',
         '#/characters': 'Characters: China · EarthQuiz',
@@ -154,6 +154,7 @@ export const pageTests: TestCase[] = [
         '#/passport/world': 'Passport: World · EarthQuiz',
         '#/results/china/streak': 'Results: China · EarthQuiz',
         '#/settings/china': 'Settings · EarthQuiz',
+        '#/about/china': 'About EarthQuiz · EarthQuiz',
         '#/beta': 'Data policy · EarthQuiz',
         '#/boards/world': `${boardWords().title} · EarthQuiz`,
         '#/league/world/K7QX2M': 'League · EarthQuiz',
@@ -170,7 +171,7 @@ export const pageTests: TestCase[] = [
   {
     name: 'Titles: each game is called the same on its own screen as in the list its rounds are recorded by, which the reports site reads',
     run: () => {
-      // A screen is named by its address. Name It's is #/choice, and its rounds say `nameit`: the reports site once
+      // A screen is named by its address. Quick Pick's is #/choice, and its rounds say `nameit`: the reports site once
       // went by the address, and found none of them.
       const screens: Record<GameMode, string> = {
         classic: '#/classic/world', daily: '#/daily/world', pinpoint: '#/pinpoint/world', review: '#/review/world', nameit: '#/choice/world',

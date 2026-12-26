@@ -175,10 +175,10 @@ export const storeTests: TestCase[] = [
       assertEqual(mapChoice('pinpoint'), 'auto', 'then Pinpoint changes alone');
       assertEqual(mapChoice('classic'), 'flat', 'Classic keeps it');
       assertEqual(loadSettings().surface, undefined, 'the old field is gone once saved');
-      // Name It's level (WM, 23 Dec 2026): two of them, and anything else is dropped.
+      // Quick Pick's level (WM, 23 Dec 2026): two of them, and anything else is dropped.
       saveSettings({ nameLevel: 'easy' });
       saveSettings({ nameLevel: 'hard' } as never);
-      assertEqual(loadSettings().nameLevel, 'easy', 'Name It’s level is kept');
+      assertEqual(loadSettings().nameLevel, 'easy', 'Quick Pick’s level is kept');
       // Silhouette's (WM, 24 Dec 2026): the same.
       saveSettings({ outlineLevel: 'rotated' });
       saveSettings({ outlineLevel: 'hard' } as never);
@@ -372,12 +372,12 @@ export const storeTests: TestCase[] = [
       assertEqual(loadBest('marks:daily:world'), 24, 'kept in marks');
       assertEqual(JSON.stringify(play('daily', [5000, 0, 0, 0, 0], '2026-12-22')), JSON.stringify({ best: 24, isNew: false }), 'a lower day leaves it');
       assertEqual(JSON.stringify(play('daily', [5000, 5000, 5000, 0, 0], '2026-12-23')), JSON.stringify({ best: 30, isNew: true }), 'a higher day is a new best');
-      assertEqual(JSON.stringify(play('classic', [5000, 5000, 0, 0, 0], '2026-12-23')), JSON.stringify({ best: 20, isNew: false }), 'Free Play has its own, apart from the Daily’s');
+      assertEqual(JSON.stringify(play('classic', [5000, 5000, 0, 0, 0], '2026-12-23')), JSON.stringify({ best: 20, isNew: false }), 'Free Practice has its own, apart from the Daily’s');
       assertEqual([loadBest('marks:daily:world'), loadBest('marks:classic:world'), loadBest('classic:world')].join(' '), '30 20 21400', 'and the old best in points is untouched');
     },
   },
   {
-    name: 'PERF-2: Name It / Silhouette rounds (recordScoredRound) are saved in one write; nothing is written if a step throws',
+    name: 'PERF-2: Quick Pick / Silhouette rounds (recordScoredRound) are saved in one write; nothing is written if a step throws',
     run: () => {
       memoryStorage();
       awardPracticeXp(18);

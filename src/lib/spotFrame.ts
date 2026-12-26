@@ -1,4 +1,4 @@
-// How far Name It's map reaches (WM, 7 Dec 2026: "When Bermuda is the question it is effectively
+// How far Quick Pick's map reaches (WM, 7 Dec 2026: "When Bermuda is the question it is effectively
 // invisible, and because one cannot zoom out to see context, the question is impossible").
 //
 // The map is framed on the place, at least ~750 km either side of it. For a remote island that frame
@@ -143,3 +143,18 @@ export const aboveFoot = (width: number, height: number, foot: number, halfSpan:
   halfSpan: (halfSpan * Math.min(width, height + foot)) / Math.min(width, height - foot),
   shift: foot ? -foot : 0,
 });
+
+/** How much more of the world the map's button shows (WM, 26 Dec 2026): up to three times as much each way. */
+export const WIDEST_SPOT = 3;
+
+/**
+ * How large the place is on the map from further off, as a share of how it opens: a third at least, and never so small
+ * that the edge of the half of the world a map can show (Lambert's 90° circle, √2 from its centre) comes into the part
+ * in view. `reach` is from the place to the furthest corner of the part in view and `perRadian` the map's scale, both in
+ * the drawing's units. 1 for a map that opens as wide as a map can be (a remote island's).
+ */
+export const smallestSpot = (reach: number, perRadian: number): number => Math.min(1, Math.max(1 / WIDEST_SPOT, reach / (Math.SQRT2 * perRadian)));
+
+/** A map that would show the place at more than four fifths of the size it opens at has no button: nothing more would
+ * come into view to place it by. */
+export const FAR_WORTH = 0.8;

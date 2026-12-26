@@ -107,18 +107,6 @@
   font-size: var(--text-lg);
   color: var(--color-ink-soft);
 }
-.daily-squares {
-  display: flex;
-  gap: var(--space-1);
-  margin: var(--space-1) 0 var(--space-2);
-}
-.daily-squares .score-chip {
-  /* Five in a row: no wider than their share of it, or they run off the tile on a phone. */
-  width: auto;
-  height: auto;
-  min-width: 28px;
-  text-align: center;
-}
 
 /* The page fits between the bars: the list takes the height that is left, and nothing else stretches. */
 .play.screen-fit > * {
@@ -491,9 +479,50 @@
   display: flex;
   flex-direction: column;
 }
-/* A new version is ready (UpdateNotice.tsx): a slim bar over the top of the list, so nothing moves. */
+/* A new version is ready (UpdateNotice.tsx): a slim bar over the top of the stage, so nothing moves. */
 .games-stage {
   position: relative;
+  /* Its own width and height are what the space under the Daily is worked out from (.games-space). */
+  container-type: size;
+  /* On a screen too short for every game even with no space left over them (a very small phone), the games scroll
+     inside the stage; the page never does. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.games-stage::-webkit-scrollbar {
+  display: none;
+}
+/* The white space under the Daily (WM, 25 Dec 2026). It is the white space over Home's globe on the same screen, so
+   the two pages open alike, and never more than the Daily's own banner is tall (on a tall screen Home's space, 118 px,
+   was too much here). Home's globe stands in the middle of the room it has (Front.tsx, HeroGlobe.tsx), which is this
+   stage's less what is under the globe there; the disc is 95% of its box, and the rim's band is 4.5 px outside the
+   disc. A straight edge looks nearer than a round one at the same distance, so the title's capitals, 3 px into its
+   box, start 8 px lower than the top of the rim.
+   The space gives way before a game's row gets shorter than 40 px: the card under it shrinks a thousand times more
+   readily (flex-shrink: 1000 against 1), so the space shrinks only once the card can shrink no more. (Both factors are whole numbers on purpose: factors that add up to less than 1 take up only that share of
+   what is missing, and the rest would spill.)
+   A browser test holds the space to Home's in each state (e2e/home.spec.ts). */
+.games-space {
+  /* What is under Home's globe: nothing. */
+  --under-globe: 0px;
+  /* The banner's height, and the gap the page leaves under it. */
+  --daily-h: 73px;
+  --daily-gap: var(--space-2);
+  --globe-room: calc(100cqh - var(--under-globe));
+  --globe: max(100px, min(100cqw, var(--globe-room), 400px));
+  --globe-top: calc((var(--globe-room) - var(--globe)) / 2 + var(--globe) * 0.025 - 4.5px);
+  flex: 0 1 min(calc(var(--globe-top) + 5px), calc(var(--daily-h) - var(--daily-gap) - 3px));
+  min-height: 0;
+}
+/* Under the globe once today's Daily is played: the line that names a place (.front-says). */
+.play[data-under-globe='places'] .games-space {
+  --under-globe: calc(var(--space-1) + 1.4 * var(--text-sm));
+}
+/* Until today's Daily is begun, on the World's Home: the warm-up (.warm-up: its three lines and its padding), which
+   has most of the page's own foot as well (.front-warms). */
+.play[data-under-globe='warm-up'] .games-space {
+  --under-globe: calc(5.4375rem + 14px - (clamp(1rem, 1.6vw, 1.4rem) - 2px));
 }
 .update-status {
   position: absolute; /* out of the column, so it takes no room (not even a gap) while empty */
@@ -554,8 +583,7 @@
   font-size: var(--text-md);
   line-height: 1.25;
 }
-.daily-strip .meta,
-.daily-strip .daily-squares {
+.daily-strip .meta {
   margin: 0;
   font-size: var(--text-sm);
 }
@@ -580,8 +608,7 @@
   color: var(--color-ink);
   cursor: pointer;
 }
-/* Two columns: the small line runs the whole width, above the name and its button; so the day's five marks, at the
-   line's right end, never run into the button. */
+/* Two columns: the small line runs the whole width, above the name and its button. */
 .feature-tile.daily-band {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -608,31 +635,6 @@
   grid-column: 1 / -1;
   grid-row: 3;
 }
-/* The day's five marks stand over the button, exactly as wide as it is, so the two are one block with its edges in
-   line (WM, 23 Dec 2026: at the small line's right end, narrower than the button under them, they looked
-   unbalanced). Each is a true square, whatever the phone's own width for the sign inside it. Nothing else is put
-   beside the score: that room is kept for a perfect day's time (the Daily plan). */
-.daily-band .daily-squares {
-  grid-column: 2;
-  grid-row: 1;
-  justify-self: stretch;
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 3px;
-  margin: 0 0 3px;
-}
-.daily-band .score-chip {
-  width: auto;
-  height: auto;
-  min-width: 0;
-  padding: 0;
-  aspect-ratio: 1;
-  display: grid;
-  place-items: center;
-  font-size: 0.7rem;
-  line-height: 1;
-}
 .feature-title {
   grid-column: 1;
   grid-row: 2;
@@ -642,7 +644,9 @@
   grid-column: 2;
   grid-row: 2;
 }
-/* One line of small capitals: "New · 2:02:30 left", or "Daily #22 · next in 2:02:30" with the day's five marks. */
+/* One line of small capitals: "New" on its tab and "2:02:30 left"; once played, what the day earned and the wait for
+   the next one, "5-day streak · Next Daily in 2:02:30" (WM, 25 Dec 2026). Nothing else is put beside the score: that
+   room is kept for a perfect day's time (the Daily plan). */
 .daily-line {
   min-height: 16px;
   font-size: var(--text-xs);
@@ -653,13 +657,48 @@
   white-space: nowrap;
   color: var(--color-ink-soft);
 }
+/* "New", until today's Daily is played: a label, not part of the title (WM, 25 Dec 2026). A tab that hangs from the
+   banner's rule, up through the banner's own padding; it reaches no lower than the line it is on, so the banner is
+   no taller for it. */
 .daily-new {
-  color: var(--color-accent);
+  display: inline-block;
+  vertical-align: top;
+  margin: -6px 8px -2px 0;
+  padding: 5px 7px 3px;
+  background: var(--color-fill);
+  color: var(--color-fill-ink);
+  line-height: 1.25;
 }
-.daily-new::after {
-  content: ' · ';
-  content: ' · ' / '';
-  white-space: pre;
+/* Once played the line is cut short with an ellipsis before it could leave the banner (very large text). Sideways
+   only: the gold label stands a little taller than the line. */
+.daily-done .daily-line {
+  overflow-x: clip;
+  text-overflow: ellipsis;
+}
+/* A phone under 360 px wide has no room for a new best, the streak and the clock: that day the streak is read out and
+   not shown (it is on Results). */
+@media (max-width: 359px) {
+  .daily-streak-too {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+/* What the day earned is in ink; the wait for the next Daily stays soft. */
+.daily-streak {
+  color: var(--color-ink);
+}
+/* The day a best is beaten, in the gold of the result's own "New best!". */
+.daily-best {
+  display: inline-block;
+  margin: -2px 0;
+  padding: 2px 6px;
+  border-radius: var(--radius-md);
+  background: var(--color-band-great);
+  color: var(--color-band-great-ink);
 }
 /* Unfinished: a claret "Resume · Q3 of 5" (WM, 10 Dec 2026). */
 .daily-resume {
@@ -682,6 +721,12 @@
   font-weight: inherit;
   font-variant-numeric: tabular-nums;
 }
+/* The score is the largest thing on the banner, by a quarter (WM, 25 Dec 2026: "the score most prominent"). Its line
+   is set tight, so the banner is no taller for it. */
+.daily-result strong:not(.daily-perfect) {
+  font-size: 1.25em;
+  line-height: 0.8;
+}
 /* A perfect day's line is longer than any figure ("Perfect in 1:42", and a slow one "Perfect in 12:34"), so it is set
    a size down where the figure is at its largest: it must end clear of the button beside it on a 390 px phone. */
 .daily-result .daily-perfect {
@@ -699,7 +744,7 @@
   line-height: 1.35;
   white-space: nowrap;
 }
-/* Drawn as the main button, on the right; Answers, once played, as a plain one. */
+/* Drawn as the main button, on the right; Scorecard, once played, as a plain one. */
 .daily-go {
   flex: none;
   display: inline-flex;
@@ -721,27 +766,27 @@
 }
 
 /* The games: a list, every game in view (WM, 22 Dec 2026; a row of tiles that scrolled sideways from 21 Dec). Each
-   row is its picture, its name and one line; the rows share the height the page has left. */
+   row is its picture, its name and one line. The list is on a card, narrower than the page, so that the Daily over it
+   stands out (WM, 25 Dec 2026: layout B). Its rows are 64 px tall where the page has the room (--rows: how many; the
+   card's own padding and edges are 6 px), and share what there is where it hasn't, down to 40 px each. Both heights
+   are written out: left to work the least one out from the rows, Safari kept every row at 64 px and the games
+   scrolled (seen in Playwright's WebKit, 25 Dec 2026). */
 .mode-tiles {
-  flex: 1;
-  min-height: 0;
+  flex: 0 1000 calc(var(--rows, 6) * 64px + 6px);
+  min-height: calc(var(--rows, 6) * 40px + 6px);
   display: flex;
   flex-direction: column;
-  /* On a screen too short for every game (a very small phone, or the smallest iPhone with eight rows), the list
-     scrolls inside itself; the page never does. The side padding keeps a picture's New from being cut off by that. */
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
-  padding-inline: 5px;
-  margin-inline: -5px;
+  margin-inline: 10px;
+  padding: 2px 12px;
+  border: var(--line-w) solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
 }
-.mode-tiles::-webkit-scrollbar {
-  display: none;
-}
+/* Over the card, in line with the pictures on it: the card's margin, edge and padding. */
 .games-head {
   flex: none;
-  margin: var(--space-1) 0 0;
-  padding-bottom: 3px;
+  margin: 0 23px;
+  padding-bottom: 6px;
   font-family: var(--font-body);
   font-size: 0.65625rem;
   font-weight: var(--weight-strong);
@@ -751,12 +796,12 @@
   color: var(--color-ink-soft);
 }
 .mode-tile {
-  /* The rows share the height there is, and none shrinks below its words: the picture takes what the row has. At the
-     tallest, six of them fill the largest iPhone's screen. */
-  --pic: 48px;
-  flex: 1 0 auto;
-  min-height: 44px;
-  max-height: 85px;
+  /* The rows share the card's height evenly, from 64 px down to 40: the picture takes what the row has. A game's
+     name and its line are 36 px together on a short phone and 40 on a taller one, where no row gets that short. */
+  --pic: 44px;
+  flex: 1 1 0;
+  min-height: 40px;
+  max-height: 64px;
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -767,9 +812,12 @@
   color: var(--color-ink);
   background: none;
   border: 0;
-  border-top: var(--line-w) solid var(--color-line);
   border-radius: 0;
   cursor: pointer;
+}
+/* A rule between two games, as wide as the list, and none over the first or under the last. */
+.mode-tile + .mode-tile {
+  border-top: var(--line-w) solid var(--color-line);
 }
 /* With a mouse only: on a phone the last row touched would stay underlined (seen in the iPhone Simulator, 22 Dec 2026). */
 @media (hover: hover) {
@@ -830,10 +878,17 @@
   bottom: -4px;
   transform: translateX(50%);
 }
-/* A new game: top left, as the Daily's New (WM, 21 Dec 2026). */
+/* A new game: top left, a small flag of the same make as the Daily's New (WM, 21 and 25 Dec 2026). */
 .mode-tile-new {
+  top: -3px;
   right: auto;
-  left: -4px;
+  left: -3px;
+  padding: 0 5px;
+  border-radius: 0;
+  font-size: 0.6rem;
+  letter-spacing: var(--tracking-label);
+  line-height: 16px;
+  text-transform: uppercase;
 }
 .mode-tile-text {
   flex: 1;
@@ -849,9 +904,9 @@
   line-height: 1.2;
   white-space: nowrap;
 }
-/* 13.5 px: chosen when Free Play's line was the longest, to fit beside the picture on a 390 px phone. */
+/* 13 px: Free Play's line, the longest, fits beside the picture on the card on a 390 px phone. */
 .mode-tile-line {
-  font-size: 0.84375rem;
+  font-size: 0.8125rem;
   line-height: 1.3;
   color: var(--color-ink-soft);
 }
@@ -859,56 +914,91 @@
 .mode-tile-sentence {
   white-space: nowrap;
 }
-@media (max-width: 380px) {
+/* A narrow phone: the card is nearly as wide as the page, and its pictures a little smaller. Every game's line stays
+   on one line down to the narrowest phone there is, 320 px (the longest is 中国's Quick Pick). */
+@media (max-width: 389px) {
+  .mode-tiles {
+    margin-inline: 2px;
+    padding-inline: 10px;
+  }
+  .games-head {
+    margin-inline: 13px;
+  }
+  .mode-tile {
+    --pic: 38px;
+    gap: 10px;
+  }
   .mode-tile-line {
     font-size: 0.78125rem;
   }
 }
+/* The narrowest: the card is as wide as the page's column. */
+@media (max-width: 359px) {
+  .mode-tiles {
+    margin-inline: 0;
+    padding-inline: 5px;
+  }
+  .games-head {
+    margin-inline: 6px;
+  }
+  .mode-tile {
+    --pic: 32px;
+    gap: var(--space-2);
+  }
+  .mode-tile-line {
+    font-size: 0.75rem;
+  }
+}
 
-/* A short phone (the smallest iPhone, 375×548, up to an iPhone mini, 375×629): a smaller headline and smaller
-   pictures, so every game stays on the screen. An iPhone 16's Safari is 659 px tall and keeps the full headline. */
+/* A short phone (the smallest iPhone, 375×548, up to an iPhone mini, 375×629): a smaller headline, so every game
+   stays on the screen. An iPhone 16's Safari is 659 px tall and keeps the full headline. */
 @media (max-height: 640px) {
   .play.screen-fit {
     padding-block: 6px 2px;
     gap: 6px;
   }
-  .games-head {
-    margin-top: 0;
+  /* The banner is shorter here, and so is the gap under it; the warm-up has no more of the page's foot than the games do. */
+  .games-space {
+    --daily-h: 51px;
+    --daily-gap: 6px;
   }
-  /* The button beside the small line and the name, not under the line. Once the Daily is played it is under the
-     day's marks, as on a taller phone, and shorter for it: the whole banner is what is pressed. */
+  .play[data-under-globe='places'] .games-space {
+    --daily-h: 55px;
+  }
+  .play[data-under-globe='warm-up'] .games-space {
+    --under-globe: calc(5.4375rem + 14px);
+  }
+  /* The button beside the small line and the name, not under the line. Once the Daily is played the small line runs
+     the whole width, as on a taller phone, and the button is beside the score and shorter for it: the whole banner is
+     what is pressed. */
   .feature-tile.daily-band {
     padding: 4px 0 0;
   }
   .daily-line {
     grid-column: 1;
   }
+  .daily-done .daily-line {
+    grid-column: 1 / -1;
+  }
+  .daily-new {
+    margin-top: -4px;
+    padding-top: 3px;
+  }
   .daily-go {
     grid-row: 1 / span 2;
     min-width: 5.25rem;
     min-height: 40px;
   }
-  /* Narrower sides, so "Answers" is no wider than "Play" here: the five marks over it are as wide as it is, and on
-     a 320 px phone a wider row of them would touch the small line's words. */
+  /* Narrower sides, so "Scorecard" is hardly wider than "Play" here. */
   .daily-go-done {
     grid-row: 2;
     min-height: 30px;
     padding: 0 var(--space-2);
   }
-  .daily-band .daily-squares {
-    margin-bottom: 1px;
-  }
-  /* The discs are smaller here: a "10" still stands clear of its rim. */
-  .daily-band .score-chip {
-    font-size: 0.6rem;
-    letter-spacing: -0.03em;
-  }
   .feature-title {
     font-size: 1.5rem;
   }
   .mode-tile {
-    --pic: 40px;
-    min-height: 38px;
     padding: 1px 0;
   }
   .mode-tile-title {

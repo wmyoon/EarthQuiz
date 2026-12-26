@@ -4,10 +4,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { isFirstDaily } from '../app/frontDoor';
 import { Route } from '../app/router';
 import { dailyNumber, formatCountdown, msUntilNextDaily, utcDay } from '../engine/daily';
-import { dailySeconds, perfectLine } from '../engine/dailyResult';
-import { MARK_MAX, markOf, marksOf, markText, scoreBand } from '../engine/scoring';
+import { dailySeconds, isBestDaily, perfectLine } from '../engine/dailyResult';
+import { MARK_MAX, marksBestKey, marksOf, markText } from '../engine/scoring';
 import { dailyLabel } from '../engine/share';
-import { loadDaily, loadDailyProgress } from '../store/progress';
+import { loadBest, loadDaily, loadDailyProgress, loadDayStreak, loadResultsData } from '../store/progress';
 import { GeoScope } from '../types';
 
 /**
@@ -51,11 +51,11 @@ export const useFresh = (): [number, () => void] => {
 };
 
 /**
- * Time left to play today's Daily, to the second (WM, 9 Dec 2026), or until the next one once it is played. Ticks
- * on its own, so Home doesn't re-render every second. Shown, not read out each second: screen readers get
- * a fixed line instead.
+ * Time left to play today's Daily, to the second (WM, 9 Dec 2026), or until the next one once it is played (`next`;
+ * `brief`: in fewer words). Ticks on its own, so Home doesn't re-render every second. Shown, not read out each second:
+ * screen readers get a fixed line instead.
  */
-const DailyCountdown = ({ next = false }: { next?: boolean }) => {
+const DailyCountdown = ({ next = false, brief = false }: { next?: boolean; brief?: boolean }) => {
   const [left, setLeft] = useState(() => msUntilNextDaily());
   useEffect(() => {
     const id = window.setInterval(() => setLeft(msUntilNextDaily()), 1000);
@@ -64,7 +64,7 @@ const DailyCountdown = ({ next = false }: { next?: boolean }) => {
   return (
     <>
       <span className="daily-countdown" aria-hidden="true">
-        {next ? `next in ${formatCountdown(left)}` : `${formatCountdown(left)} left`}
+        {next ? `${brief ? 'Next in' : 'Next Daily in'} ${formatCountdown(left)}` : `${formatCountdown(left)} left`}
       </span>
       {next ? null : <span className="sr-only">Ends at midnight UTC</span>}
     </>
@@ -84,6 +84,13 @@ export const DailyBanner = ({ scope, tick, again, onNavigate }: { scope: GeoScop
   const dailyInProgress = useMemo(() => (dailyDone ? null : loadDailyProgress(scope, today)), [dailyDone, scope, today, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   // Until a first Daily is finished on this phone, the banner says what a Daily is (the audit's first-visit finding).
   const firstDaily = useMemo(() => isFirstDaily(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Once played, what the day earned, in the small line (WM, 25 Dec 2026): the streak it kept going, from its second
+  // day (one day is not yet a streak), and "New best" on the day this map's best was beaten.
+  const streak = useMemo(() => (dailyDone ? loadDayStreak(today) : 0), [dailyDone, today, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const newBest = useMemo(
+    () => Boolean(dailyDone) && isBestDaily(loadResultsData().dailies, scope, today, loadBest(marksBestKey(`daily:${scope}`))),
+    [dailyDone, scope, today, tick], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const playDaily = (): void => {
     // The day when tapped, not when the banner was drawn (a tab left open past 00:00 UTC).
     const now = utcDay();
@@ -102,22 +109,32 @@ export const DailyBanner = ({ scope, tick, again, onNavigate }: { scope: GeoScop
     onClick={dailyDone ? () => onNavigate({ name: 'daily', scope, day: today }) : playDaily}
   >
     <span className="feature-text">
-      <span className="sr-only">{dailyDone ? 'See answers and share: ' : dailyInProgress ? 'Resume today’s challenge: ' : 'Play today’s challenge: '}</span>
+      <span className="sr-only">{dailyDone ? 'Scorecard. See answers and share: ' : dailyInProgress ? 'Resume today’s challenge: ' : 'Play today’s challenge: '}</span>
       {dailyDone ? (
         <>
+          {/* The score, and the wait for the next Daily: the small line says what the day earned, then counts down to
+              tomorrow's (WM, 25 Dec 2026). The day's number and its five marks are on the scorecard a tap opens; both
+              are still read out. */}
           <span className="daily-line">
-            Daily {dailyLabel(dailyNo, today)}
-            <span aria-hidden="true"> · </span>
-            <DailyCountdown next />
-            <span className="sr-only">. </span>
-          </span>
-          {/* The day's five marks, each in its medal's colour: over the button, or beside the result on a short phone. */}
-          <span className="daily-squares" aria-hidden="true">
-            {dailyDone.scores.map((v, i) => (
-              <span key={i} className={`score-chip mark-disc ${scoreBand(v)}`}>
-                {markOf(v)}
+            <span className="sr-only">Daily {dailyLabel(dailyNo, today)}. </span>
+            {newBest ? (
+              <>
+                <span className="daily-best">New best</span>
+                <span aria-hidden="true"> · </span>
+                <span className="sr-only">. </span>
+              </>
+            ) : null}
+            {streak > 1 ? (
+              <span className={newBest ? 'daily-streak-too' : undefined}>
+                <span className="daily-streak">{streak}-day streak</span>
+                <span aria-hidden="true"> · </span>
+                <span className="sr-only">. </span>
               </span>
-            ))}
+            ) : null}
+            {/* With a new best the line has three things to say, and the clock's words are the ones that give ("Next
+                in", as the banner said until 25 Dec 2026): the line then fits a 360 px phone on the thousandth day of a
+                streak. On a narrower one the streak is read out and not shown that day (home.css). */}
+            <DailyCountdown next brief={newBest} />
           </span>
           {/* "17 out of 50", the last words smaller than the figure; a perfect day says so, with its time (WM, 23 Dec 2026). */}
           <span className="feature-title daily-result">
@@ -157,8 +174,9 @@ export const DailyBanner = ({ scope, tick, again, onNavigate }: { scope: GeoScop
     </span>
     {/* What a tap does, drawn as the screen's main button; the whole banner is the button, and its name already says it. */}
     <span className={dailyDone ? 'daily-go daily-go-done' : 'daily-go'} aria-hidden="true">
-      {/* Answers, not Result (WM, 23 Dec 2026): the result is already here, and a tap opens the day's five answers. */}
-      {dailyDone ? 'Answers' : dailyInProgress ? 'Resume' : 'Play'}
+      {/* Scorecard (WM, 25 Dec 2026; "Answers, not Result" from 23 Dec): the result is already here, and a tap opens
+          the day's five answers with the marks each won. */}
+      {dailyDone ? 'Scorecard' : dailyInProgress ? 'Resume' : 'Play'}
     </span>
   </button>
   );

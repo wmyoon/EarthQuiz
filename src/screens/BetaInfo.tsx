@@ -116,7 +116,7 @@ export const BetaInfo = () => {
       <section aria-labelledby="beta-leave">
         <h2 id="beta-leave">Delete it all, at once</h2>
         <p>
-          Go to Settings → Leave the beta test. Everything EarthQuiz keeps about you is deleted straight away, and so is your progress on this device.
+          Go to Settings → Delete everything. Everything EarthQuiz keeps about you is deleted straight away, and so is your progress on this device.
           There’s no form to fill in. The web host’s automatic backup clears within 7&nbsp;days.
         </p>
         {/* Sooner: the reports site's Delete account (WM's wording, 19 Dec 2026). */}

@@ -6,7 +6,7 @@ const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese name)$/;
 const questionHeading = (page: Page) => page.locator('.quiz-card h2').first();
 
 test.describe('round screens load on demand', () => {
-  test('Games shows its list before the round screens are fetched, then a tap on Free Play needs no Loading…', async ({ page }) => {
+  test('Games shows its list before the round screens are fetched, then a tap on Free Practice needs no Loading…', async ({ page }) => {
     // Note when the list of games is first in the page (by the page's own clock), and any Loading… screen.
     await page.addInitScript(() => {
       const w = window as unknown as { globeDrawnAt?: number; loadingSeen?: boolean };

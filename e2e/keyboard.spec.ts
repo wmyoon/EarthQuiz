@@ -78,8 +78,8 @@ for (const phone of PHONES) {
       for (const [screen, opener, title, label, buttons] of [
         ['results', 'Start a league', 'Start a league', 'League name', ['Start', 'Close']],
         ['results', 'Join a league', 'Join a league', 'Code', ['Join', 'Close']],
-        ['settings', 'Change name', 'Change your name', 'Player name', ['Suggest another', 'Save', 'Cancel']],
-        ['settings', 'Write', 'Feedback', 'What works, and what doesn’t?', ['Send', 'Cancel', 'Close']],
+        ['settings', 'Player name', 'Change your name', 'Player name', ['Suggest another', 'Save', 'Cancel']],
+        ['settings', 'Feedback', 'Feedback', 'What works, and what doesn’t?', ['Send', 'Cancel', 'Close']],
       ] as const) {
         await page.goto(`/#/${screen}/world`);
         await page.getByRole('button', { name: opener }).click();
@@ -94,6 +94,28 @@ for (const phone of PHONES) {
         await page.keyboard.press('Escape');
         await expect(sheet).toHaveCount(0);
       }
+    });
+
+    test('the name’s window lists the player’s leagues over the name, which stays above the keyboard with its buttons (WM, 26 Dec 2026)', async ({ page }) => {
+      // More than three leagues, so the list is as tall as it gets: it scrolls in place, the fourth row half showing.
+      const leagues = ['Friday quiz', 'The family', 'Third floor geographers and friends of maps', 'Class of 2009', 'Map club'].map((name, i) => ({ code: `LEAG0${i}`, name, members: i + 2 }));
+      await page.route('**/api/leagues/me', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ leagues }) }));
+      await page.goto('/#/settings/world');
+      await page.getByRole('button', { name: 'Player name' }).click();
+      const sheet = page.getByRole('dialog', { name: 'Change your name' });
+      const list = sheet.getByRole('list', { name: 'Your leagues' });
+      await expect(list.getByRole('listitem')).toHaveCount(5);
+      const [box, rows] = [(await list.boundingBox())!, await list.getByRole('link').evaluateAll((all) => all.map((el) => el.getBoundingClientRect().height))];
+      expect(new Set(rows.map(Math.round)).size, 'each row one line high, the long name cut short').toBe(1);
+      expect(rows[0], 'a finger’s height').toBeGreaterThanOrEqual(44);
+      expect(box.height / rows[0], 'three and a half rows').toBeGreaterThan(3.3);
+      expect(box.height / rows[0], 'three and a half rows').toBeLessThan(3.8);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'scrolls sideways').toBeLessThanOrEqual(0);
+      await checkWindow(page, phone, 'the name, under five leagues', sheet.getByRole('textbox', { name: 'Player name' }), {
+        'Suggest another': sheet.getByRole('button', { name: 'Suggest another' }),
+        Save: sheet.getByRole('button', { name: 'Save', exact: true }),
+        Cancel: sheet.getByRole('button', { name: 'Cancel', exact: true }),
+      });
     });
 
     test('a first league: the player’s name, asked for in the same window, stays above the keyboard with the rest', async ({ page }) => {
@@ -131,12 +153,14 @@ for (const phone of PHONES) {
           : route.fallback(),
       );
       await page.goto('/#/settings/world');
-      await page.getByRole('button', { name: 'Change name' }).click();
+      await page.getByRole('button', { name: 'Player name' }).click();
       const sheet = page.getByRole('dialog', { name: 'Change your name' });
       const field = sheet.getByRole('textbox', { name: 'Player name' });
       await field.fill('Mei');
       await raiseKeyboard(page, phone.covered, phone.ios);
-      await sheet.getByRole('button', { name: 'Save' }).click();
+      // Sent with the keyboard's own key, which leaves it up. A tap on Save takes the focus from the field, and the
+      // keyboard goes with it (the iPhone 16 Simulator, iOS 18.6, 25 Dec 2026).
+      await field.press('Enter');
       await expect(sheet.getByRole('alert')).toBeVisible();
       await inView(phone, 0, 'a message', { field, Save: sheet.getByRole('button', { name: 'Save' }) });
       await tappable(field);

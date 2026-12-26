@@ -1,38 +1,48 @@
 // How a game starts (WM, 13 Dec 2026): Play opens the game with the Daily's see-through "How to play" window
 // over it and one button, Play. Under Play, "Skip this screen next time", in every game (WM, 19 Dec 2026), and
-// for that game only. A ? in the game brings the window back.
+// for that game only. A ? in the game brings the window back. The window is named after the game and what it is
+// for, and lists every level with what it asks (WM, 26 Dec 2026).
 // A round left under way carries on from its tile, which says "Resume".
 import { expect, Page, test } from './fixtures';
 
 /** A game's button on Play: Classic's card, or a tile. */
 const tile = (page: Page, name: string) => page.locator('main').getByRole('button', { name: new RegExp(`^${name}`) }).first();
-// Free Play's window has its own title (WM, 21 Dec 2026).
-const intro = (page: Page) => page.getByRole('dialog', { name: /^(How to play|Practise the Daily)$/ });
+// A game's window is named after the game, then what the game is for; the Daily's is "How to play".
+const intro = (page: Page) => page.getByRole('dialog', { name: /^(How to play$|(Free Practice|Pinpoint|Quick Pick|Size Off|Silhouette|Capital Flight|Characters|Review) )/ });
 const play = (page: Page) => intro(page).getByRole('button', { name: 'Play', exact: true });
 const skipBox = (page: Page) => intro(page).getByRole('checkbox', { name: 'Skip this screen next time' });
 const roundBar = (page: Page) => page.locator('.round-bar');
 const help = (page: Page) => roundBar(page).getByRole('button', { name: 'How to play' });
 /** What a game's window has to choose from, where it asks. */
-const LEVELS: Record<string, string[]> = { Pinpoint: ['Well-known', 'Most', 'All', 'No borders'], 'Name It': ['Well-known', 'Most'], Silhouette: ['Upright', 'Rotated'] };
+const LEVELS: Record<string, string[]> = { Pinpoint: ['Well-known', 'All but the smallest', 'All', 'Borders hidden'], 'Quick Pick': ['Well-known', 'All but the smallest'], Silhouette: ['Upright', 'Rotated'] };
+/** A window's buttons: one for each level, which says the level's name and no more, then Play. */
+const expectLevels = (page: Page, levels: string[]): Promise<void> => expect(intro(page).getByRole('button')).toHaveText([...levels, 'Play']);
 
 test.describe('how a game starts', () => {
-  test('every game opens behind the same window: how to play, Play, and nothing about scoring; put away, nothing has begun', async ({ page }) => {
+  test('every game opens behind the same window: the game’s name, what it is for, how to play, Play, and nothing about scoring; put away, nothing has begun', async ({ page }) => {
     await page.goto('/#/');
-    for (const [name, says] of [
-      ['Free Play', ''],
-      ['Pinpoint', ''],
-      ['Name It', ''],
-      ['Size Off', 'Each correct answer builds your chain'],
-      ['Silhouette', 'Each wrong guess gives a clue'],
+    // The games in their order: Size Off before Quick Pick (WM, 26 Dec 2026).
+    await expect(page.locator('nav.mode-tiles .mode-tile-title')).toHaveText(['Free Practice', 'Pinpoint', 'Size Off', 'Quick Pick', 'Capital Flight', 'Silhouette']);
+    for (const [name, aim, round, says] of [
+      ['Free Practice', 'Practise the Daily', 'five questions, each about a different country.', ''],
+      ['Pinpoint', 'Find countries on the globe', 'Five countries, one at a time.', 'You’re given the name of a country'],
+      ['Quick Pick', 'Name countries on the map', 'Ten countries a round, against the clock.', ''],
+      ['Size Off', 'Pick the bigger country', 'A round lasts until your first wrong answer.', 'Each correct answer builds your chain'],
+      ['Silhouette', 'Name countries by outline', 'Five outlines, six guesses for each.', 'Each wrong guess gives a clue'],
     ]) {
       await tile(page, name).click();
       await expect(intro(page)).toHaveClass(/glass-dialog/);
       await expect(intro(page)).toHaveClass(/daily-intro/);
       await expect(intro(page).locator('.how-steps > li').first()).toBeVisible();
-      // The title has the focus: on an iPhone the text under it was outlined in blue.
-      await expect(intro(page).locator('.glass-body > h2')).toBeFocused();
+      // The title has the focus: on an iPhone the text under it was outlined in blue. It says which game this is,
+      // in small letters, then what the game is for; the line under it says what a round is.
+      const title = intro(page).locator('.glass-body > h2');
+      await expect(title).toBeFocused();
+      await expect(title).toHaveText(`${name} ${aim}`);
+      await expect(title.locator('.how-game')).toHaveText(name);
+      await expect(intro(page).locator('.glass-body > h2 + p')).toContainText(round);
       await expect(intro(page)).toContainText(says);
-      await expect(intro(page).getByRole('button')).toHaveText([...(LEVELS[name] ?? []), 'Play']);
+      await expectLevels(page, LEVELS[name] ?? []);
       await expect(intro(page)).not.toContainText(/5,000|points|score|\bmarks?\b|medal/i);
       // The game itself is behind it.
       await expect(roundBar(page)).toBeVisible();
@@ -45,8 +55,9 @@ test.describe('how a game starts', () => {
     }
     await page.goto('/#/china');
     await tile(page, 'Characters').click();
+    await expect(intro(page).locator('.glass-body > h2')).toHaveText('Characters Read place names in Chinese');
     await expect(intro(page)).toContainText('You get two tries.');
-    await expect(intro(page).getByRole('button')).toHaveText(['Full names', 'Short names', 'Play']);
+    await expectLevels(page, ['Full names', 'Short names']);
     await expect(skipBox(page)).not.toBeChecked();
   });
 
@@ -85,7 +96,7 @@ test.describe('how a game starts', () => {
 
   test('on the smallest iPhone, Play and the box under it are in view in a window with a setup', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 548 });
-    for (const [home, name] of [['/#/', 'Pinpoint'], ['/#/', 'Name It'], ['/#/', 'Silhouette'], ['/#/china', 'Silhouette'], ['/#/china', 'Characters']]) {
+    for (const [home, name] of [['/#/', 'Pinpoint'], ['/#/', 'Quick Pick'], ['/#/', 'Silhouette'], ['/#/china', 'Silhouette'], ['/#/china', 'Characters']]) {
       await page.goto(home);
       await tile(page, name).click();
       await expect(play(page)).toBeInViewport({ ratio: 1 });
@@ -94,47 +105,103 @@ test.describe('how a game starts', () => {
     }
   });
 
-  test('what a round asks is chosen the same way in every game: its line stays on one line, and nothing in the window moves', async ({ page }) => {
-    for (const [width, height] of [[390, 664], [375, 548], [320, 568]]) {
+  // One test for each size: on GitHub, where the globe behind Pinpoint's window is drawn without a graphics chip, all
+  // three in one test ran to the test's time limit.
+  for (const [width, height] of [[390, 664], [375, 548], [320, 568]]) {
+    test(`what a round asks is chosen the same way in every game: every level is listed with what it asks, each on one line, and choosing one moves nothing, at ${width} × ${height}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
-      for (const [hash, label, levels] of [
-        ['#/pinpoint/world/easy/all', 'Countries', 4],
-        ['#/pinpoint/china/easy/all', 'Names', 3],
-        ['#/choice/world/all', 'Countries', 2],
-        ['#/characters', 'Names', 2],
-        ['#/silhouette/world', 'Outlines', 2],
-        ['#/silhouette/china', 'Outlines', 2],
-      ] as const) {
+      for (const [hash, label, asks, press] of [
+        ['#/pinpoint/world/easy/all', 'Which countries?', ['125 countries, each over 3 million people.', '175 countries, each over 1,000 km².', 'All 212 countries and territories.', 'The 159 countries joined to another.']],
+        // One region: its own counts; territories are named only where there are some; and the longest title over four levels,
+        // which takes two lines on the smaller phones. (Its window as it opens: each level pressed is one more globe to draw.)
+        ['#/pinpoint/world/easy/north-america', 'Which countries?', ['10 countries, each over 3 million people.', '18 countries, each over 1,000 km².', 'All 34 countries and territories.', 'The 14 countries joined to another.'], 'first'],
+        ['#/pinpoint/world/easy/south-america', 'Which countries?', ['10 countries, each over 3 million people.', '12 countries, each over 1,000 km².', 'All 12 countries.', 'The 12 countries joined to another.'], 'first'],
+        ['#/pinpoint/china/easy/all', 'Which names?', ['In English: Jilin.', 'In Chinese, in full: 吉林省.', 'In Chinese, in full (吉林省) or short (吉).']],
+        ['#/choice/world/all', 'Which countries?', ['125 countries, each over 3 million people.', '175 countries, each over 1,000 km².']],
+        ['#/characters', 'Which names?', ['In full: 吉林省.', 'One character: 吉.']],
+        ['#/silhouette/world', 'Which outlines?', ['North is at the top.', 'Each is rotated by a random amount.']],
+        ['#/silhouette/china', 'Which outlines?', ['North is at the top.', 'Each is rotated by a random amount.']],
+        // Capital Flight's levels are how hard its five questions are (WM, 26 Dec 2026). 中国 has no easy one. Normal
+        // has no line under its name, and its row is as tall as the others.
+        ['#/flight/world', 'How hard?', ['One capital is furthest by a long way.', '', 'One capital is only just furthest.']],
+        ['#/flight/china', 'How hard?', ['', 'One capital is only just furthest.']],
+      ] as ReadonlyArray<readonly [string, string, readonly string[], 'first'?]>) {
         // (A Characters round behind its window carries on after a reload: start each one afresh.)
         await page.goto('/#/');
         await page.evaluate(() => sessionStorage.clear());
         await page.goto(`/${hash}`);
+        // The heading asks; each level under it is a button that says its name, and is described by what it asks.
         const choice = intro(page).getByRole('group', { name: label });
-        await expect(choice.getByRole('button')).toHaveCount(levels);
+        await expect(choice.getByRole('button')).toHaveCount(asks.length);
+        await expect(choice.locator('.level-asks')).toHaveText(asks.filter(Boolean));
         const seen: string[] = [];
-        for (let i = 0; i < levels; i += 1) {
+        for (let i = 0; i < (press === 'first' ? 1 : asks.length); i += 1) {
           await choice.getByRole('button').nth(i).click();
           await expect(choice.getByRole('button').nth(i)).toHaveAttribute('aria-pressed', 'true');
+          await expect(choice.getByRole('button', { pressed: true })).toHaveCount(1);
+          await expect(choice.getByRole('button').nth(i)).toHaveAccessibleDescription(asks[i]);
           seen.push(
             await intro(page).evaluate((dialog) => {
-              const line = dialog.querySelector('.setup-help')!;
               const box = [...dialog.querySelectorAll('button')].at(-1)!.getBoundingClientRect(); // Play
-              const lines = Math.round(line.getBoundingClientRect().height / parseFloat(getComputedStyle(line).lineHeight));
-              // (A switch wider than the window cuts its last name, though each has all its room.)
-              const cut = [...dialog.querySelectorAll('.seg, .seg > button')].some((el) => el.scrollWidth > el.clientWidth);
-              return `${lines} line, Play at ${Math.round(box.top)}, ${cut ? 'a name cut' : 'names whole'}, ${[dialog, dialog.querySelector('.glass-body')!].some((el) => el.scrollHeight > el.clientHeight + 1) ? 'scrolls' : 'no scroll'}`;
+              const texts = [...dialog.querySelectorAll('.level-name, .level-asks')];
+              const lines = Math.max(...texts.map((text) => Math.round(text.getBoundingClientRect().height / parseFloat(getComputedStyle(text).lineHeight))));
+              const cut = [...dialog.querySelectorAll('.level-list, .level-row'), ...texts].some((el) => el.scrollWidth > el.clientWidth);
+              // A press on a level's line is a press on its button: the button reaches over its whole row. (A level
+              // with no line: a press under its name.)
+              const rows = [...dialog.querySelectorAll('.level-row')].every((row) => {
+                const [box, line] = [row.getBoundingClientRect(), (row.querySelector('.level-asks') ?? row.querySelector('button')!).getBoundingClientRect()];
+                return document.elementFromPoint(line.left + line.width / 2, line.top + line.height / 2) === row.querySelector('button') && document.elementFromPoint(box.right - 4, box.bottom - 4) === row.querySelector('button');
+              });
+              if (!rows) return 'a row is not its button’s';
+              // No level is taller than another, with a line under its name or without.
+              if (new Set([...dialog.querySelectorAll('.level-row')].map((row) => Math.round(row.getBoundingClientRect().height))).size > 1) return 'the rows differ in height';
+              return `${lines} line, Play at ${Math.round(box.top)}, ${cut ? 'a level cut' : 'levels whole'}, ${[dialog, dialog.querySelector('.glass-body')!].some((el) => el.scrollHeight > el.clientHeight + 1) ? 'scrolls' : 'no scroll'}`;
             }),
           );
         }
         expect(new Set(seen).size, `${hash} at ${width} × ${height}: ${seen.join(' / ')}`).toBe(1);
-        expect(seen[0]).toMatch(/^1 line, .+ names whole, no scroll$/);
+        expect(seen[0], `${hash} at ${width} × ${height}`).toMatch(/^1 line, .+ levels whole, no scroll$/);
       }
+    });
+  }
+
+  test('Pinpoint’s window says where the pins go and how one is dropped: on the globe, or on the flat map where the device or the player has that', { tag: ['@desktop', '@fallback'] }, async ({ page }, info) => {
+    // A browser that can't draw the globe (the no-webgl run) is on the flat map from the start. A finger has the globe's
+    // crosshair and taps the flat map; a mouse clicks either.
+    const [noGlobe, mouse] = [info.project.name === 'no-webgl', !info.project.name.startsWith('phone')];
+    const title = (page: Page) => intro(page).locator('.glass-body > h2');
+    const drop = (page: Page) => intro(page).locator('.how-steps > li').last().locator('p');
+    const onGlobe = mouse ? 'Click the country on the globe, then press Submit.' : 'Turn the globe until the country is under the crosshair, then press Drop pin.';
+    const onMap = (place: string): string => `${mouse ? 'Click' : 'Tap'} the ${place} on the map, then press Submit.`;
+    await page.goto('/#/pinpoint/world/easy/all');
+    await expect(title(page)).toHaveText(noGlobe ? 'Pinpoint Find countries on the map' : 'Pinpoint Find countries on the globe');
+    await expect(intro(page).locator('.how-steps > li > h2')).toHaveText(['You’re given the name of a country', 'Drop your pin on it']);
+    await expect(drop(page)).toHaveText(noGlobe ? onMap('country') : onGlobe);
+    if (!noGlobe) {
+      // The player's own choice of the flat map (Map options): the ? says so at once, and so does the next round's window.
+      await play(page).click();
+      await page.getByRole('button', { name: 'Map options' }).click({ timeout: 60_000 });
+      await page.getByRole('dialog', { name: 'Map options' }).getByRole('button', { name: 'Flat map', exact: true }).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await help(page).click();
+      await expect(title(page)).toHaveText('Pinpoint Find countries on the map');
+      await expect(drop(page)).toHaveText(onMap('country'));
+      await page.keyboard.press('Escape');
+      await page.evaluate(() => sessionStorage.clear());
+      await page.goto('/#/');
+      await page.goto('/#/pinpoint/world/easy/all');
+      await expect(title(page)).toHaveText('Pinpoint Find countries on the map');
+      await expect(drop(page)).toHaveText(onMap('country'));
     }
+    // China has one map, a flat one.
+    await page.goto('/#/pinpoint/china/easy/all');
+    await expect(title(page)).toHaveText('Pinpoint Find provinces on the map');
+    await expect(drop(page)).toHaveText(onMap('province'));
   });
 
-  test('Name It gives nothing away behind the window: map covered, names hidden, clock still', async ({ page }) => {
+  test('Quick Pick gives nothing away behind the window: map covered, names hidden, clock still', async ({ page }) => {
     await page.goto('/#/');
-    await tile(page, 'Name It').click();
+    await tile(page, 'Quick Pick').click();
     await expect(play(page)).toBeVisible();
     await expect(page.locator('.spot-ready')).toBeVisible();
     await expect(page.locator('.choice-option').first()).toHaveCSS('color', 'rgba(0, 0, 0, 0)');
@@ -146,14 +213,14 @@ test.describe('how a game starts', () => {
     await expect(page.locator('.spot-timer-seconds')).toHaveText(/^(10|9)/);
   });
 
-  test('the box skips that game only, and Name It then starts with a Ready beat', async ({ page }) => {
+  test('the box skips that game only, and Quick Pick then starts with a Ready beat', async ({ page }) => {
     await page.goto('/#/');
-    await tile(page, 'Name It').click();
+    await tile(page, 'Quick Pick').click();
     await skipBox(page).check();
     await page.keyboard.press('Escape');
     await expect(page).toHaveURL(/#\/$/);
 
-    await tile(page, 'Name It').click();
+    await tile(page, 'Quick Pick').click();
     // Straight in: no clock runs behind "Ready", and no name can be picked yet.
     await expect(page.locator('.spot-ready')).toHaveText('Ready');
     await expect(page.locator('.spot-timer-seconds')).toHaveText(/^10/);
@@ -270,11 +337,11 @@ test.describe('how a game starts', () => {
     await expect(intro(page).getByRole('button', { name: 'Short names', exact: true })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  test('Name It keeps a round left under way, and a question left counts as time’s up', async ({ page }) => {
+  test('Quick Pick keeps a round left under way, and a question left counts as time’s up', async ({ page }) => {
     for (const home of ['/#/', '/#/china']) {
       await page.goto(home);
       await expect(page.locator('.mode-tile-paused')).toHaveCount(0);
-      await tile(page, 'Name It').click();
+      await tile(page, 'Quick Pick').click();
       await play(page).click();
       await expect(page.locator('.choice-option')).toHaveCount(4);
       await page.waitForTimeout(450);
@@ -286,7 +353,7 @@ test.describe('how a game starts', () => {
       await page.getByRole('button', { name: 'Save and leave' }).click();
 
       // Marked on its tile, and read out; the tile goes straight back in.
-      const nameIt = tile(page, 'Name It');
+      const nameIt = tile(page, 'Quick Pick');
       await expect(nameIt.locator('.mode-tile-paused')).toHaveText('Resume');
       await expect(nameIt).toContainText('In progress');
       await nameIt.click();

@@ -479,11 +479,11 @@ test.describe('beta', () => {
       'It’s all kept under a random ID number, and under your player name once you choose one, to run leagues, fix problems and make the games better.',
       'Each answer also adds to a total for that place, such as how many players found France on the map. The total isn’t kept under your ID number or your player name.',
       'Only people in your leagues can see your player name, your score for each of the Daily’s five answers, and your time when it’s a perfect day or settles a tie. There’s no need to use your real name.',
-      'Go to Settings → Leave the beta test. Everything EarthQuiz keeps about you is deleted straight away, and so is your progress on this device.',
+      'Go to Settings → Delete everything. Everything EarthQuiz keeps about you is deleted straight away, and so is your progress on this device.',
       'The web host’s automatic backup clears within 7 days.',
       'If you just stop playing, it’s all deleted after 12 months. An account that hasn’t been used for 30 days, or a duplicate, may be deleted sooner.',
       'The totals for each place stay: nothing in them says which answers were yours.',
-      'Last updated 25 December 2026.',
+      'Last updated 26 December 2026.',
     ]) {
       await expect(detail).toContainText(text);
     }
@@ -581,7 +581,7 @@ test.describe('beta', () => {
     await page.goto('/#/results/china');
     await page.getByRole('link', { name: 'Settings' }).click();
     for (const way of [back, page.getByRole('button', { name: 'Data policy, back to Settings' })]) {
-      await page.getByRole('region', { name: 'Delete' }).getByRole('link', { name: 'Data policy' }).click();
+      await page.getByRole('region', { name: 'Help and about' }).getByRole('link', { name: 'Data policy' }).click();
       await expect(heading).toBeVisible();
       if (way !== back) await expect(way).toBeInViewport({ ratio: 1 });
       await way.click();
@@ -641,7 +641,7 @@ test.describe('beta', () => {
     expect(api.stored.some((e) => e.kind === 'round')).toBe(false);
     // The second says it was taken up again, and each what kind of question was on screen. Never the answers.
     expect(api.stored.filter((e) => e.kind === 'start').map((e) => e.back ?? 0)).toEqual([0, 1]);
-    // (Free Play asks its five kinds in an order of its own each round: when the second is a place to find, its progress
+    // (Free Practice asks its five kinds in an order of its own each round: when the second is a place to find, its progress
     // also says on which map, the globe or the flat one. That isn't an answer either.)
     const fields = new Set(api.play().flatMap((e) => Object.keys(e)));
     fields.delete('map');
@@ -834,7 +834,7 @@ test.describe('beta', () => {
       await mockApi(page);
       await page.goto(`/${hash}`);
       await joinFromPrompt(page);
-      const how = page.getByRole('dialog', { name: /^(How to play|Practise the Daily)$/ });
+      const how = page.getByRole('dialog', { name: /^(Free Practice Practise the Daily|Quick Pick Name countries on the map)$/ });
       await expect(how).toBeVisible();
       await expect(page).toHaveURL(new RegExp(`${hash.replace(/\/(play|resume)$/, '')}$`));
       await page.waitForTimeout(500); // at human speed: taps just after joining are ignored (Root.tsx)
@@ -968,7 +968,7 @@ test.describe('beta', () => {
     await page.goto('/#/settings/world');
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
     await expect(page.getByText('Player name')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Change name' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Player name' })).toHaveCount(0);
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
     await page.goto('/#/classic/world/play');
@@ -1045,7 +1045,7 @@ test.describe('beta', () => {
     expect(answer.level).toBeUndefined();
   });
 
-  test('totals: Name It’s picks go with its round: right or wrong, how fast, and the wrong place picked', async ({ page }) => {
+  test('totals: Quick Pick’s picks go with its round: right or wrong, how fast, and the wrong place picked', async ({ page }) => {
     test.setTimeout(120_000);
     await seedJoined(page);
     const api = await mockApi(page);
@@ -1354,7 +1354,7 @@ test.describe('beta', () => {
     const pass = page.getByRole('button', { name: canShare ? 'Share' : 'Copy result', exact: true });
     await expect(pass).toHaveClass(/\bprimary\b/);
     await expect(page.getByRole('button', { name: canShare ? 'Copy result' : 'Share', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Play Free Play' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Play Free Practice' })).toHaveCount(0);
     await expectMainOnRight(pass, page.getByRole('button', { name: /^Practise \d again \(unscored\)$/ }));
     await expect(page.locator('.round-summary .button.primary:visible')).toHaveCount(1);
     // Where the XP came from, shown with the league part in place too (WM, 15 Dec 2026).
@@ -1477,7 +1477,7 @@ test.describe('beta', () => {
     expect((api.bodies('POST', `/api/daily/world/${TODAY}`) as Array<{ startId: string | null }>).map((post) => post.startId)).toEqual([null]);
   });
 
-  test('no clock anywhere, and Hint only outside the Daily: today’s Daily, an old one, and Free Play', async ({ page }) => {
+  test('no clock anywhere, and Hint only outside the Daily: today’s Daily, an old one, and Free Practice', async ({ page }) => {
     await seedJoined(page);
     await mockApi(page, { leagues: [FRIDAY] });
     for (const [path, hint] of [[`/#/daily/china/${TODAY}/play`, 0], ['/#/daily/china/2026-12-02/play', 0], ['/#/classic/china/play', 1]] as const) {
@@ -1659,8 +1659,11 @@ test.describe('beta', () => {
     const size = page.viewportSize()!;
     for (const [width, height] of [[390, 664], [375, 548]]) {
       await page.setViewportSize({ width, height });
-      // On one screen with the question and its button, and "You get one go." in one piece.
-      expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), `${width} × ${height}`).toBeLessThanOrEqual(0);
+      // On one screen with the question and its button, and "You get one go." in one piece. On a day whose first
+      // question is a Location one, the app measures the map's height itself (surfaces/fitScreen.ts), a frame or two
+      // after the window changes size: the page is given that long to settle. Read at once, it was 76 px too tall in
+      // half the runs (26 Dec 2026). One that stays too tall still fails.
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), `${width} × ${height}`).toBeLessThanOrEqual(0);
       expect(await rule.locator('strong').evaluate((el) => el.getClientRects().length), `${width} × ${height}: one piece`).toBe(1);
     }
     await page.setViewportSize(size);
@@ -2220,10 +2223,10 @@ test.describe('beta', () => {
     await expect(page).toHaveURL(/#\/league\/world\/FRND42\/welcome$/);
     await expect(page.getByRole('heading', { level: 2, name: 'You’re in!' })).toBeVisible();
     expect(api.count('PATCH', '/api/player')).toBe(2);
-    // And Settings shows the name, with Change name.
+    // And Settings shows the name, on the row that opens its window.
     await page.goto('/#/settings/world');
     await expect(page.locator('.setting').filter({ hasText: 'Player name' })).toContainText('Mei');
-    await expect(page.getByRole('button', { name: 'Change name' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Player name' })).toBeVisible();
   });
 
   test('joining a first league, by its code or its invitation: the name is asked for first (WM, 20 Dec 2026)', async ({ page }) => {
@@ -2355,12 +2358,25 @@ test.describe('beta', () => {
 
   test('Settings: the tester’s name and changing it; the server’s rules are shown on error', async ({ page }) => {
     await seedJoined(page);
-    const api = await mockApi(page);
+    const api = await mockApi(page, { leagues: [FRIDAY, OFFICE] });
     await page.goto('/#/settings/world');
     const setting = page.locator('.setting').filter({ hasText: 'Player name' });
     await expect(setting).toContainText('Amber Heron 27');
-    await setting.getByRole('button', { name: 'Change name' }).click();
+    // The row is pressed whole (WM, 26 Dec 2026): there is no Change button on it.
+    await expect(setting.locator('.mini-button')).toHaveCount(0);
+    const row = setting.getByRole('button', { name: 'Player name' });
+    await expect(row).toHaveText('Player nameAmber Heron 27');
+    await row.click();
     const sheet = page.getByRole('dialog', { name: 'Change your name' });
+    // The player's leagues, each with how many play in it (WM, 26 Dec 2026): they are who sees the name. Over the name,
+    // in Results' own rows.
+    const leagues = sheet.getByRole('list', { name: 'Your leagues' });
+    await expect(leagues.getByRole('listitem')).toHaveText(['Friday quiz4 players ›', 'Office2 players ›']);
+    expect((await leagues.boundingBox())!.y, 'over the name').toBeLessThan((await sheet.getByRole('textbox', { name: 'Player name' }).boundingBox())!.y);
+    expect(await axeViolations(page)).toEqual([]);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    expect(await axeViolations(page), 'dark').toEqual([]);
+    await page.emulateMedia({ colorScheme: 'light' });
     // WM, 16 Dec 2026: the first change is free (server/api/membership.ts), and the rule is said up front.
     await expect(sheet).toContainText('You can change your name once a day. The first change after you join doesn’t count.');
     await expectMainOnRight(sheet.getByRole('button', { name: 'Save' }), sheet.getByRole('button', { name: 'Cancel' }));
@@ -2379,6 +2395,53 @@ test.describe('beta', () => {
     expect(api.bodies('PATCH', '/api/player').at(-1)).toEqual({ name: 'Mei', nameKind: 'own' });
   });
 
+  test('Settings: each league in the name’s window opens that league, on the map Settings was opened from (WM, 26 Dec 2026)', async ({ page }) => {
+    await seedJoined(page);
+    const api = await mockApi(page, { leagues: [FRIDAY, OFFICE] });
+    for (const scope of ['world', 'china']) {
+      await page.goto(`/#/results/${scope}`);
+      await page.locator('.site-bar').getByRole('link', { name: 'Settings' }).click();
+      await page.getByRole('button', { name: 'Player name' }).click();
+      const sheet = page.getByRole('dialog', { name: 'Change your name' });
+      const rows = sheet.getByRole('list', { name: 'Your leagues' }).getByRole('link');
+      await expect(rows).toHaveText(['Friday quiz4 players ›', 'Office2 players ›']);
+      for (const row of await rows.all()) expect((await row.boundingBox())!.height, 'a finger’s height').toBeGreaterThanOrEqual(44);
+      // A name typed and not saved is left behind, unsent, with the window.
+      await sheet.getByRole('textbox', { name: 'Player name' }).fill('Mei');
+      await rows.nth(1).click();
+      await expect(page).toHaveURL(new RegExp(`#/league/${scope}/K7QX2M$`));
+      await expect(page.getByRole('heading', { level: 2, name: 'Office' })).toBeVisible();
+      // The window went with Settings, and left nothing over the league's page: its own arrow can be pressed.
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await page.locator('.site-back').click();
+      await expect(page).toHaveURL(new RegExp(`#/results/${scope}$`));
+      // The browser's Back, twice, is Settings again: with no window open, and the name as it was.
+      await page.goBack();
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp(`#/settings/${scope}$`));
+      await expect(page.getByRole('button', { name: 'Player name' })).toHaveText('Player nameAmber Heron 27');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
+    expect(api.count('PATCH', '/api/player'), 'no name was sent').toBe(0);
+  });
+
+  test('Settings: the name’s window says so when the player is in no league, or the leagues can’t be read', async ({ page }) => {
+    await seedJoined(page);
+    const options: MockOptions = { leagues: [], leaguesOffline: true };
+    await mockApi(page, options);
+    await page.goto('/#/settings/world');
+    await page.getByRole('button', { name: 'Player name' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Change your name' });
+    const leagues = sheet.getByRole('region', { name: 'Your leagues' });
+    // Not read: it says so, so that it doesn't look as if they have none. The name can still be changed.
+    await expect(leagues.getByRole('alert')).toContainText('Couldn’t reach EarthQuiz. Check your connection and try again.');
+    await expect(sheet.getByRole('textbox', { name: 'Player name' })).toHaveValue('Amber Heron 27');
+    options.leaguesOffline = false;
+    await leagues.getByRole('button', { name: 'Try again' }).click();
+    await expect(leagues).toHaveText('Your leaguesYou aren’t in a league.');
+    await expect(leagues.getByRole('alert')).toHaveCount(0);
+  });
+
   // ---- What a tester sends in their own words (WM, 24 Dec 2026): src/ui/TesterNote.tsx ----------------------------
 
   /** The phones of e2e/keyboard.spec.ts: what each one's keyboard covers. */
@@ -2387,10 +2450,12 @@ test.describe('beta', () => {
     { width: 375, height: 548, ios: 17, covered: 227 },
   ] as const;
 
-  /** With the keyboard up, each is wholly on show above it, and a tap on its middle reaches it. */
-  const aboveKeyboard = async (page: Page, what: string, items: Record<string, ReturnType<Page['locator']>>): Promise<void> => {
+  /** With the keyboard up, each is wholly on show above it, and a tap on its middle reaches it. The keyboard is up for the
+      box, which has the focus: after a press of Send, the player has tapped the box again. */
+  const aboveKeyboard = async (page: Page, what: string, items: Record<string, ReturnType<Page['locator']>> & { box: ReturnType<Page['locator']> }): Promise<void> => {
     for (const phone of KEYBOARDS) {
       await page.setViewportSize({ width: phone.width, height: phone.height });
+      await items.box.focus();
       await raiseKeyboard(page, phone.covered, phone.ios);
       for (const [name, item] of Object.entries(items)) {
         const at = `${what}, ${phone.width}×${phone.height}: ${name}`;
@@ -2411,14 +2476,17 @@ test.describe('beta', () => {
       el.dispatchEvent(new Event('input', { bubbles: true }));
     }, 'x'.repeat(length));
 
-  test('feedback: a box in Settings; what’s typed is sent once, as typed, and the row says Sent; with no connection it says so and keeps the text', async ({ page }) => {
+  test('feedback: a box in Settings; what’s typed is sent once, as typed, and the row says Sent.; with no connection it says so and keeps the text', async ({ page }) => {
     await seedJoined(page);
     const options: MockOptions = { notes: 'offline' };
     const api = await mockApi(page, options);
     await page.goto('/#/settings/world');
     const row = page.locator('.setting').filter({ hasText: 'Feedback' });
-    await expect(row.locator('.meta')).toHaveText('Say what you think of EarthQuiz');
-    const write = row.getByRole('button', { name: 'Write', exact: true });
+    await expect(row.locator('.meta')).toHaveText('Report a problem, or say what you think of EarthQuiz');
+    // The whole row is pressed (WM, 26 Dec 2026): it has an arrow, and no button of its own.
+    const write = row.getByRole('button', { name: /^Feedback/ });
+    await expect(write).toHaveText('FeedbackReport a problem, or say what you think of EarthQuiz');
+    expect((await write.boundingBox())!.width).toBeGreaterThanOrEqual((await row.boundingBox())!.width - 1);
     await write.click();
     const sheet = page.getByRole('dialog', { name: 'Feedback' });
     const box = sheet.getByRole('textbox', { name: 'What works, and what doesn’t?' });
@@ -2465,16 +2533,18 @@ test.describe('beta', () => {
     await expect(box).toHaveValue(typed);
     options.release!();
     await expect(sheet).toHaveCount(0);
-    await expect(row.getByRole('status')).toHaveText('Sent');
+    await expect(row.getByRole('status')).toHaveText('Sent.');
+    await expect(row.locator('.setting-done')).toHaveText('Sent.'); // in the row, for the eye
     await shoot(page, 'feedback-sent');
     const sent = api.bodies('POST', '/api/feedback') as Array<Record<string, unknown>>;
     expect(sent.map((body) => body.text)).toEqual([typed, typed]); // the try without a connection, then the one that arrived
     expect(Object.keys(sent[1]).sort()).toEqual(['appVersion', 'device', 'text']); // and nothing else: not the screen, not a name
     expect(api.calls.filter((c) => c.path === '/api/feedback').every((c) => c.auth === `Device ${KEY}`)).toBe(true);
-    // Another one starts empty, and "Sent" goes as the box opens.
+    // Another one starts empty, and "Sent." goes as the box opens.
     await write.click();
     await expect(box).toHaveValue('');
     await expect(row.getByRole('status')).toHaveText('');
+    await expect(row.locator('.setting-done')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(sheet).toHaveCount(0);
     await expect(write).toBeFocused();
@@ -2593,7 +2663,7 @@ test.describe('beta', () => {
     await mark.click();
     await expect(page).toHaveURL(/#\/settings\/world$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeFocused();
-    await expect(page.getByRole('button', { name: 'Leave the beta test' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Delete everything' })).toBeVisible();
     // Not on any other screen, Settings included.
     await expect(page.locator('.beta-mark')).toHaveCount(0);
     await page.goto('/#/learn/world');
@@ -2621,7 +2691,9 @@ test.describe('beta', () => {
     const api = await mockApi(page);
     const visits = await fakeWikipedia(page);
     await page.goto('/#/settings/world');
-    await page.getByRole('button', { name: 'Leave the beta test', exact: true }).click();
+    // In Settings it is "Delete everything", with the button Delete (WM, 26 Dec 2026); its window is as it was.
+    await expect(page.getByRole('button', { name: 'Delete everything', exact: true })).toHaveText('Delete');
+    await page.getByRole('button', { name: 'Delete everything', exact: true }).click();
     const confirm = page.getByRole('alertdialog', { name: 'Leave the beta test?' });
     await expect(confirm).toContainText(
       'This deletes everything: your scores, name, leagues and records of play on the server, and all your progress on this device. You’ll start again from the beginning. This can’t be undone.',
@@ -2690,7 +2762,9 @@ test.describe('beta', () => {
     const api = await mockApi(page, { leave: 'offline' });
     await page.goto('/#/settings/world');
     const before = await page.evaluate(() => localStorage.getItem('geofusion-v3'));
-    await page.getByRole('button', { name: 'Leave the beta test', exact: true }).click();
+    // In Settings it is "Delete everything", with the button Delete (WM, 26 Dec 2026); its window is as it was.
+    await expect(page.getByRole('button', { name: 'Delete everything', exact: true })).toHaveText('Delete');
+    await page.getByRole('button', { name: 'Delete everything', exact: true }).click();
     const confirm = page.getByRole('alertdialog', { name: 'Leave the beta test?' });
     await confirm.getByRole('button', { name: 'Leave and delete everything' }).click();
     await expect(confirm.getByRole('alert')).toHaveText('Couldn’t reach EarthQuiz. Nothing has been deleted; try again when you’re online.');
@@ -2721,6 +2795,10 @@ test.describe('beta', () => {
     );
     await expect(dialog.locator('.welcome-text')).toContainText('It’s kept for up to 12 months.'); // sooner if unused (WM, 19 Dec 2026)
     await expect(page.getByRole('button', { name: 'Leave the beta' })).toBeVisible();
+    // Two answers, to leave or to stay: it can't be put off with "Not now", which was confusing (WM, 26 Dec 2026).
+    await expect(dialog.getByRole('button')).toHaveText(['Leave the beta', 'Stay in the beta']);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
     expect(await axeViolations(page)).toEqual([]);
     // Longer than the smallest phone shows: the buttons stay, and the rest of the text is reached from the keyboard too.
     const before = page.viewportSize()!;
@@ -2884,19 +2962,24 @@ test.describe('beta', () => {
     await expect(card).toBeVisible();
     // Why a copy is worth having (WM, 17 Dec 2026).
     await expect(card).toContainText(
-      'Some browsers, such as Safari, can delete your progress after 7 days without a visit. EarthQuiz’s data policy is not to ask who you are or keep a copy, so export one now and then to be safe.',
+      'Some browsers, such as Safari, can delete your progress after 7 days without a visit. EarthQuiz’s data policy is not to ask who you are or keep a copy of your progress, so export one now and then to be safe.',
     );
+    // Two rows, each with one button (WM, 26 Dec 2026): what a row last said stands in that row.
+    const [exportRow, importRow] = [card.locator('.setting').filter({ hasText: 'Export progress' }), card.locator('.setting').filter({ hasText: 'Import progress' })];
+    await expect(exportRow).toHaveText('Export progressSave a copy, or move it to another device.Export');
+    await expect(importRow).toHaveText('Import progressReplaces the progress on this device.Import');
     // The file holds the beta key, and says so (audit S-02, 13 Dec 2026).
     await expect(card.locator('.file-key')).toHaveText('The file also holds your beta key, which lets anyone with it play as you. Keep it to yourself.');
     // Export: the file holds this device's progress.
     const [download] = await Promise.all([page.waitForEvent('download'), card.getByRole('button', { name: 'Export progress' }).click()]);
     expect(download.suggestedFilename()).toMatch(/^earthquiz-progress-\d{4}-\d\d-\d\d\.json$/);
     const saved = JSON.parse(await readFile((await download.path())!, 'utf8'));
-    await expect(card.getByRole('status')).toHaveText('Progress exported.');
+    await expect(exportRow.getByRole('status')).toHaveText('Progress exported.');
     // A file that isn't one of ours: says so, and nothing changes.
     const choose = (text: string) => card.locator('input[type="file"]').setInputFiles({ name: 'p.json', mimeType: 'application/json', buffer: Buffer.from(text) });
     await choose('{}');
-    await expect(card.getByRole('status')).toHaveText('That isn’t an EarthQuiz progress file.');
+    await expect(importRow.getByRole('status')).toHaveText('That isn’t an EarthQuiz progress file.');
+    await expect(card.getByRole('status')).toHaveCount(1); // one answer at a time: Export's has gone
     // Import: the choices in the file are on the page straight away, and its progress is on Results.
     const xpOnResults = async (): Promise<string> => {
       await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Results' }).click();
@@ -2908,7 +2991,8 @@ test.describe('beta', () => {
     expect(await xpOnResults()).not.toBe('4,321');
     await choose(JSON.stringify({ ...saved, xp: 4321, settings: { ...saved.settings, measure: 'imperial', sound: 'off' } }));
     await expect(card.getByRole('status')).toHaveText('Progress imported.');
-    for (const name of ['Imperial', 'Off']) await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: 'Imperial', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('switch', { name: 'Sound' })).toHaveAttribute('aria-checked', 'false');
     expect(await xpOnResults()).toBe('4,321');
     expect(await axeViolations(page)).toEqual([]);
     // Recorded: that it was done, never the file. (The one that isn't ours wasn't an import.)
@@ -2921,12 +3005,14 @@ test.describe('beta', () => {
     const account = () => page.evaluate(() => { const { key, name } = JSON.parse(localStorage.getItem('geofusion-v3')!).beta; return [key, name]; });
     const older = (xp: number, name = 'Older Name') => JSON.stringify({ ...saved, xp, beta: { ...saved.beta, key: OLD_KEY, name } });
     await choose(older(5555));
-    const ask = card.getByRole('group', { name: 'Import this file?' });
+    // It asks in a window, as every other question is asked (WM, 26 Dec 2026).
+    const ask = page.getByRole('alertdialog', { name: 'Import this file?' });
     // Its name now, not when the file was made.
     await expect(ask).toContainText('This file is for the beta account Old Name 10. This device will switch to it and keep the leagues of both. Amber Heron 27 and its posted scores will be deleted.');
     await expect(ask).not.toContainText('more progress'); // the file has more than this device
     expect(await axeViolations(page)).toEqual([]);
     await expectMainOnRight(ask.getByRole('button', { name: 'Import', exact: true }), ask.getByRole('button', { name: 'Cancel' }));
+    await expect(ask.getByRole('button', { name: 'Cancel' })).toBeFocused(); // the one that changes nothing
     await ask.getByRole('button', { name: 'Cancel' }).click();
     await expect(ask).toHaveCount(0);
     expect(await account()).toEqual([KEY, 'Amber Heron 27']);
@@ -2954,7 +3040,7 @@ test.describe('beta', () => {
     const file = (xp: number) => JSON.stringify({ app: 'earthquiz', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp, xpCurve: 2, beta: { key: OLD_KEY, playerId: '9', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION, acceptedAt: '2026-12-01T00:00:00Z' } });
     const choose = (xp: number) => card.locator('input[type="file"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(file(xp)) });
     const now = () => page.evaluate(() => { const { beta, xp } = JSON.parse(localStorage.getItem('geofusion-v3')!); return [beta?.key, beta?.name, xp ?? 0]; });
-    const ask = card.getByRole('group', { name: 'Import this file?' });
+    const ask = page.getByRole('alertdialog', { name: 'Import this file?' });
     // Another account under the same name, with more progress: one player to anyone who looks, so nothing is asked.
     await choose(20000);
     await expect(card.getByRole('status')).toHaveText('Progress imported.');
@@ -2964,7 +3050,7 @@ test.describe('beta', () => {
     expect(api.calls.filter((c) => c.method === 'DELETE' && c.path === '/api/player').map((c) => c.auth)).toEqual([`Device ${KEY}`]);
     // A file with less progress than this device: it says so, and Cancel keeps what's here.
     await choose(100);
-    await expect(ask).toHaveText(/^This device has more progress than this file \(20,000 XP here, 100 XP in the file\)\./);
+    await expect(ask).toHaveText(/^Import this file\?This device has more progress than this file \(20,000 XP here, 100 XP in the file\)\./);
     expect(await axeViolations(page)).toEqual([]);
     await ask.getByRole('button', { name: 'Cancel' }).click();
     expect((await now())[2]).toBe(20000);
@@ -3057,7 +3143,7 @@ test.describe('beta', () => {
     const file = (xp: number, name: string) => JSON.stringify({ app: 'geofusion', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp, xpCurve: 2, beta: { key: OLD_KEY, playerId: '9', name, nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION, acceptedAt: '2026-12-01T00:00:00Z' } });
     const choose = (xp: number, name = 'Old Name 10') => card.locator('input[type="file"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(file(xp, name)) });
     const now = () => page.evaluate(() => { const { beta, xp } = JSON.parse(localStorage.getItem('geofusion-v3')!); return [beta?.key, beta?.name, xp ?? 0]; });
-    const which = card.getByRole('group', { name: 'Which player name should this device use?' });
+    const which = page.getByRole('alertdialog', { name: 'Which player name should this device use?' });
     // Cancel leaves the device as it was.
     await choose(1111);
     await expect(which).toContainText('EarthQuiz can’t find the beta account in this file, but you can still use its name. This device: Amber Heron 27 · File: Old Name 10');
@@ -3079,7 +3165,7 @@ test.describe('beta', () => {
     // The name is refused: it says why, nothing has changed, and Keep still works.
     await choose(4444, 'Tomorrow 10');
     await which.getByRole('button', { name: 'Use Tomorrow 10' }).click();
-    await expect(card.getByRole('alert')).toHaveText('You can change your name once a day. Try again tomorrow.');
+    await expect(which.getByRole('alert')).toHaveText('You can change your name once a day. Try again tomorrow.'); // in the window, which stays
     expect((await now())[2]).toBe(3333);
     await which.getByRole('button', { name: /^Keep / }).click();
     await expect(card.getByRole('status')).toHaveText('Progress imported.');

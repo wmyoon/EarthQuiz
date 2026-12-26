@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 /** A row of buttons, one pressed: the site's own switch (shell.css). */
 export const Segmented = <T extends string>({
   label,
@@ -8,7 +10,7 @@ export const Segmented = <T extends string>({
 }: {
   label: string;
   value: T;
-  options: Array<[T, string]>;
+  options: Array<[T, ReactNode]>;
   onChange: (value: T) => void;
   className?: string;
 }) => (

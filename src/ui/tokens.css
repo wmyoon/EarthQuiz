@@ -55,7 +55,7 @@
   --color-band-close-ink: #1a0e05;
   /* A right answer (correct guess rows, right options): teal, not gold, so it reads on paper. */
   --color-correct: var(--teal);
-  /* Name It's clock, running down: time to spare, then half gone, then the last quarter (WM, 23 Dec 2026). The seconds
+  /* Quick Pick's clock, running down: time to spare, then half gone, then the last quarter (WM, 23 Dec 2026). The seconds
      are written beside it, so colour is never the only signal. */
   --color-clock-plenty: var(--color-correct);
   --color-clock-low: var(--amber);

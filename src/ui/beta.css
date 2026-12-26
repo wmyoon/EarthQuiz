@@ -819,11 +819,6 @@ button.league-sent:hover {
 html[data-keyboard] .sheet .note-form > .actions-row {
   clip-path: inset(calc(-1 * var(--space-1)) calc(-1 * var(--space-2)) calc(-1 * var(--space-2)));
 }
-/* "Sent", beside the button that opens the feedback box. */
-.note-sent {
-  color: var(--color-ink-soft);
-  font-size: var(--text-sm);
-}
 /* A mistake in a question, in an answer's window: its link, its form in the answer's place, and what's said after. */
 .answer-detail .mistake-link {
   justify-self: start;
@@ -1207,15 +1202,4 @@ dialog.glass-dialog::backdrop {
 .leagues-box .league-list:has(> li:nth-child(4)) a {
   min-height: var(--league-row);
   box-sizing: border-box;
-}
-
-/* Settings' Import, asking first: Cancel and Import side by side on every width, Import on the right. */
-.actions-row.file-confirm {
-  margin-top: var(--space-2);
-  flex-direction: row;
-  align-items: stretch;
-}
-.actions-row.file-confirm .button {
-  flex: 1 1 0;
-  width: auto;
 }

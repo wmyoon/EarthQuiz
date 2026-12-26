@@ -20,7 +20,7 @@ const tile = (page: Page, name: string) => page.locator('main').getByRole('butto
 test.describe('offline', () => {
   test('after one visit, EarthQuiz reloads and opens every screen with no connection', async ({ page, context }) => {
     await page.goto('/#/');
-    await expect(tile(page, 'Free Play')).toBeVisible();
+    await expect(tile(page, 'Free Practice')).toBeVisible();
     await waitForOfflineCopy(page);
 
     // Anything but the beta's API that fails offline is a file missing from the copy.
@@ -31,19 +31,20 @@ test.describe('offline', () => {
 
     await context.setOffline(true);
     await page.reload();
-    await expect(tile(page, 'Free Play')).toBeVisible();
+    await expect(tile(page, 'Free Practice')).toBeVisible();
     // Served by the worker, not the browser's own cache.
     expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
 
     // A game starts (World data, the question screens' code).
-    await tile(page, 'Free Play').click();
+    await tile(page, 'Free Practice').click();
     const intro = page.getByRole('dialog', { name: 'Practise the Daily' });
     await intro.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(intro).toBeHidden();
     await expect(page.locator('.round-bar')).toBeVisible();
 
     // Every other screen, each its own lazily loaded file, in both scopes (China's data too).
-    for (const hash of ['#/china', '#/learn/world', '#/learn/china/tables', '#/passport/world', '#/results/world', '#/silhouette/china', '#/bigger/world']) {
+    // Settings and About too: About is the app's own page now, where the site's needed a connection (WM, 26 Dec 2026).
+    for (const hash of ['#/china', '#/learn/world', '#/learn/china/tables', '#/passport/world', '#/results/world', '#/silhouette/china', '#/bigger/world', '#/settings/world', '#/about/world']) {
       await page.goto(`/${hash}`);
       // Loaded: the loading placeholder has gone and one screen is showing.
       await expect(page.locator('main.screen-loading')).toHaveCount(0);

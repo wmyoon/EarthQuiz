@@ -23,3 +23,19 @@ export const lowerKeyboard = (page: Page): Promise<void> =>
     Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => full });
     window.visualViewport!.dispatchEvent(new Event('resize'));
   });
+
+/** The page zoomed with two fingers. Chromium zooms it; WebKit can't, so the page is told what Safari would say. */
+export const zoomPage = async (page: Page, scale: number): Promise<void> => {
+  if (page.context().browser()?.browserType().name() === 'chromium') {
+    const session = await page.context().newCDPSession(page);
+    await session.send('Emulation.setPageScaleFactor', { pageScaleFactor: scale });
+    await session.detach();
+    return;
+  }
+  await page.evaluate((by) => {
+    const part = document.documentElement.clientHeight / by;
+    Object.defineProperty(window.visualViewport!, 'scale', { configurable: true, get: () => by });
+    Object.defineProperty(window.visualViewport!, 'height', { configurable: true, get: () => part });
+    window.visualViewport!.dispatchEvent(new Event('resize'));
+  }, scale);
+};

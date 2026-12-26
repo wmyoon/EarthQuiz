@@ -407,11 +407,11 @@ export const reportsTests = [
       round('tomorrow', 3); // a game this site hasn't heard of yet: shown as it came
       const page = async (more = ''): Promise<string> => (await get(`/account/${ann}${more}`, site(db))).text();
       const all = await page();
-      for (const name of ['Name It', 'Capital Flight', 'Free Play', 'Daily', 'tomorrow']) check(all.includes(`<strong>${name}</strong> · World`), `${name}, in the history`);
+      for (const name of ['Quick Pick', 'Capital Flight', 'Free Practice', 'Daily', 'tomorrow']) check(all.includes(`<strong>${name}</strong> · World`), `${name}, in the history`);
       for (const [mode, name] of Object.entries(GAME_NAMES)) check(all.includes(`<option value="${mode}">${name}</option>`), `${name}, in the filter`);
-      check(!all.includes('value="choice"'), 'Name It isn’t looked for by the name of its address');
+      check(!all.includes('value="choice"'), 'Quick Pick isn’t looked for by the name of its address');
       const only = await page('?game=nameit');
-      check(only.includes('<strong>Name It</strong>') && !only.includes('<strong>Capital Flight</strong>') && !only.includes('<strong>Free Play</strong>'), 'the filter finds Name It’s rounds, and only those');
+      check(only.includes('<strong>Quick Pick</strong>') && !only.includes('<strong>Capital Flight</strong>') && !only.includes('<strong>Free Practice</strong>'), 'the filter finds Quick Pick’s rounds, and only those');
       check((await page('?game=flight')).includes('<strong>Capital Flight</strong> · World'), 'and Capital Flight’s');
 
       const open = (what: string, screen: string): void =>
@@ -426,7 +426,7 @@ export const reportsTests = [
         'Opened <strong>Data policy</strong> <span class="meta">from Settings</span>',
         'Opened <strong>Data policy</strong> <span class="meta">from the join window</span>',
         'Opened <strong>How to play (Capital Flight)</strong> <span class="meta">from #/flight/world</span>',
-        'Opened <strong>How to play (Free Play)</strong> <span class="meta">from #/classic/world</span>',
+        'Opened <strong>How to play (Free Practice)</strong> <span class="meta">from #/classic/world</span>',
         'Opened <strong>How to use the globe</strong> <span class="meta">from #/pinpoint/world</span>',
       ]) check(opens.includes(text), text);
       check(!opens.includes('awards'), 'Settings’ old name is nowhere');
@@ -448,7 +448,7 @@ export const reportsTests = [
       equal(await played('round', round), '<strong>Pinpoint</strong> · World: 41 of 50 <span class="meta">5 questions, 1 min 35 s</span> <span class="meta">small phone · v1</span>', 'as it always was');
       equal(
         await played('round', { ...round, setup: 'medium:north-america', map: 'globe', medals: [3, 0, 1], hints: 1, skips: 2, hour: 23, back: 2, again: true, shared: true }),
-        '<strong>Pinpoint</strong> · Most, North America · World: 41 of 50 <span class="meta">5 questions, 1 min 35 s</span> <span class="meta">small phone · v1</span>' +
+        '<strong>Pinpoint</strong> · All but the smallest, North America · World: 41 of 50 <span class="meta">5 questions, 1 min 35 s</span> <span class="meta">small phone · v1</span>' +
           '<div class="meta">3 gold, 1 bronze · 1 hint · 2 skipped · on the globe · taken up again twice · their clock: 23:00 to 00:00 · then played again, shared</div>',
         'everything known of it',
       );
@@ -458,8 +458,8 @@ export const reportsTests = [
       for (const what of NEXT_STEPS) equal(await detail({ [what]: true }), next[what], what);
       for (const [mode, scope, setup, words] of [
         ['pinpoint', 'world', 'easy', 'Well-known · World'], ['pinpoint', 'china', 'hard', 'Short names · 中国'], ['pinpoint', 'china', 'easy:hk-macau-taiwan', 'English, Hong Kong, Macau and Taiwan · 中国'],
-        ['nameit', 'world', 'medium', 'Most · World'], ['nameit', 'world', 'north-america', 'North America · World'],
-        ['pinpoint', 'world', 'borderless', 'No borders · World'], ['silhouette', 'world', 'rotated', 'Rotated · World'], ['silhouette', 'china', 'upright', 'Upright · 中国'],
+        ['nameit', 'world', 'medium', 'All but the smallest · World'], ['nameit', 'world', 'north-america', 'North America · World'],
+        ['pinpoint', 'world', 'borderless', 'Borders hidden · World'], ['silhouette', 'world', 'rotated', 'Rotated · World'], ['silhouette', 'china', 'upright', 'Upright · 中国'],
         ['characters', 'china', 'advanced', 'Short names · 中国'], ['characters', 'china', 'easy', 'Full names · 中国'], ['tomorrow', 'world', 'constructor', 'constructor · World'],
       ]) check((await played('round', { ...round, mode, scope, setup })).startsWith(`<strong>${mode in GAME_NAMES ? GAME_NAMES[mode as keyof typeof GAME_NAMES] : mode}</strong> · ${words}: `), `${mode}, ${setup}`);
 
@@ -475,7 +475,7 @@ export const reportsTests = [
       // A round that isn't finished: the question it stands at, and how it was left.
       const left = async (data: string): Promise<string> => {
         db.sqlite.prepare("INSERT OR REPLACE INTO unfinished_rounds VALUES (?, 'u1', 'classic', 'world', 5, 2, '2027-01-20T09:00:00.000Z', '2027-01-20T09:01:00.000Z', 'phone', 'v1', ?)").run(bob, data);
-        return /<strong>Free Play<\/strong>.*?<\/li>/s.exec(await (await get(`/account/${bob}?type=unfinished`, site(db))).text())![0];
+        return /<strong>Free Practice<\/strong>.*?<\/li>/s.exec(await (await get(`/account/${bob}?type=unfinished`, site(db))).text())![0];
       };
       check((await left('{"asking":"location","map":"flat","left":"saved","back":1}')).includes('<div class="meta">last question: Location · pressed Save and leave · on the flat map · taken up again once</div>'), 'saved');
       check((await left('{"left":"quit"}')).includes('<div class="meta">pressed Quit round</div>'), 'quit');
@@ -503,10 +503,10 @@ export const reportsTests = [
       const visits = await page('?type=visit');
       for (const text of [
         '<strong>Visit</strong>: 12 min 30 s on screen <span class="meta">from the Home Screen · by a league’s invitation · without a connection for some of it · small phone · v1</span> <span class="tag warn">2 problems</span>',
-        '<p><strong>Screens:</strong> Games 30 s, Name It 10 min 20 s, a league 1 min 40 s</p>',
+        '<p><strong>Screens:</strong> Games 30 s, Quick Pick 10 min 20 s, a league 1 min 40 s</p>',
         '<p><strong>Problems:</strong> the globe was too slow (once), a request was refused (events: rate limited) (3 times)</p>',
         '<p><strong>Loading:</strong> EarthQuiz 0.9 s, the maps 1.2 s, the globe 0.1 s</p>',
-        '<p><strong>Settings:</strong> sound off; miles; the flat map in Daily, Pinpoint; no start window in Name It</p>',
+        '<p><strong>Settings:</strong> sound off; miles; the flat map in Daily, Pinpoint; no start window in Quick Pick</p>',
         '<p><strong>Language:</strong> Chinese</p>',
         // One with less to say, and words this site doesn't know yet, as they came.
         '<strong>Visit</strong>: 0 s on screen <span class="meta">small phone · v1</span> <span class="tag warn">1 problem</span>',
@@ -552,7 +552,7 @@ export const reportsTests = [
       for (const text of [
         '<strong>2 accounts</strong> · 3 times',
         '<p class="meta">On <code>#/learn</code> · phone, small phone · Android, iPhone or iPad · app v1, v2</p>',
-        '<p class="meta">In Daily, Name It · twice with no connection</p>',
+        '<p class="meta">In Daily, Quick Pick · twice with no connection</p>',
         '<p class="meta">In the code: <code>App-new.js:7:8</code></p>',
         'Met by people not in the beta. Only the message is counted, each day, with nothing about who.',
         '<p class="reach">4 times · last seen yesterday</p><p><code>Failed to fetch</code></p>',
@@ -848,7 +848,7 @@ export const reportsTests = [
       equal([most.length, most, most[0] > 0, most.at(-1)], [9, [...most].sort((a, b) => b - a), true, 0], 'sorted by active days, the most first');
       check((await list('?mine=1')).includes('<strong>7</strong> of 10 accounts seen in the last 7 days'), 'WM’s own is counted only when it’s shown');
 
-      // Ann takes up Pinpoint today, after Free Play and the Daily, and plays it more than either.
+      // Ann takes up Pinpoint today, after Free Practice and the Daily, and plays it more than either.
       [300, 100, 200].forEach((score, i) => run("INSERT INTO events (player_id, at, received_at, kind, app_version, data) VALUES (?,?,?,'round','v1',?)", 'a'.repeat(16), `2027-01-20T10:0${i}:00.000Z`, `2027-01-20T10:0${i}:00.000Z`, JSON.stringify({ mode: 'pinpoint', scope: 'world', score, max: 5000, questions: 5, seconds: 30, device: 'phone' })));
       const ann = await (await get(`/account/${'a'.repeat(16)}`, site(db))).text();
       for (const text of [
@@ -859,10 +859,10 @@ export const reportsTests = [
         '<div><dt>Errors</dt><dd><span class="figure">1</span></dd></div>',
         // A row for each game: rounds, the latest score, the best, and what it's out of.
         '<tr><th scope="row">Pinpoint · World</th><td class="n">3</td><td class="n">200</td><td class="n">300</td><td class="n">5,000</td>',
-        '<tr><th scope="row">Free Play · World</th><td class="n">2</td><td class="n">10</td><td class="n">10</td><td class="n">50</td>',
+        '<tr><th scope="row">Free Practice · World</th><td class="n">2</td><td class="n">10</td><td class="n">10</td><td class="n">50</td>',
         '<tr><th scope="row">Daily · World</th><td class="n">1</td><td class="n">10</td><td class="n">10</td><td class="n">50</td>',
       ]) check(ann.includes(text), text);
-      equal(['Pinpoint', 'Free Play', 'Daily'].map((name) => ann.indexOf(`${name} · World</th>`)).every((at, i, all) => at > 0 && (i === 0 || at > all[i - 1])), true, 'the game played most comes first, whenever it was taken up');
+      equal(['Pinpoint', 'Free Practice', 'Daily'].map((name) => ann.indexOf(`${name} · World</th>`)).every((at, i, all) => at > 0 && (i === 0 || at > all[i - 1])), true, 'the game played most comes first, whenever it was taken up');
       check((await (await get(`/account/${'c'.repeat(16)}`, site(db))).text()).includes('<span class="figure">2</span> <span class="meta">of 2 since joining</span>'), 'never on more days than there were');
 
       const errors = await (await get('/errors', site(db))).text();
@@ -1061,7 +1061,7 @@ export const reportsTests = [
       const ofCapital = await (await get('/questions?game=review&kind=capital', fresh)).text();
       check(!ofCapital.includes('The same day') && ofCapital.includes('2 to 3 days'), 'Review, one kind');
       const flight = await (await get('/questions?game=flight&scope=china', fresh)).text();
-      for (const shown of ['<option value="china" selected>中国</option>', '>Worth 14</a>', '>Worth 29</a>', '>later</a>']) check(flight.includes(shown), shown);
+      for (const shown of ['<option value="china" selected>中国</option>', '>Normal</a>', '>Hard</a>', '>later</a>']) check(flight.includes(shown), shown);
       // Characters is played on 中国 only; a game with nothing counted says so, and so does a game this site doesn't know.
       check((await (await get('/questions?game=characters&scope=world', fresh)).text()).includes('No answers have been counted for Characters, 中国 yet.'), 'Characters');
       check((await (await get('/questions?game=bigger', fresh)).text()).includes('No answers have been counted for Size Off, World yet.'), 'nothing yet');

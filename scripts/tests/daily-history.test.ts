@@ -66,7 +66,7 @@ export const dailyHistoryTests: TestCase[] = [
       recordDaily(daily(shiftDay(today, -1), [5000]), shiftDay(today, -1)); // a streak of one, still alive
       const before = loadResultsData().streakDays.join();
       const past = finish(shiftDay(today, -9), [5000, 5000, 2500, 1500, 0], today);
-      assertEqual(past.xp.gained, ANSWER_XP.great * 2 + ANSWER_XP.good + ANSWER_XP.close, 'as Free Play pays');
+      assertEqual(past.xp.gained, ANSWER_XP.great * 2 + ANSWER_XP.good + ANSWER_XP.close, 'as Free Practice pays');
       assertEqual(/gold/.test(past.xp.note) && !/playing|streak/.test(past.xp.note), true, `its note is practice's: ${past.xp.note}`);
       assertEqual(loadResultsData().streakDays.join(), before, 'no day added to the streak');
       assertEqual(loadDayStreak(), 1, 'the streak as it was');

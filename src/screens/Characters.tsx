@@ -395,7 +395,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
           onPlay={playFromIntro}
           onLeave={leaveIntro}
           setup={
-            <LevelChoice label="Names" value={level} options={LEVELS.map((option) => [option, LEVEL_LABEL[option]])} says={LEVEL_LINE[level]} onChange={setLevel} />
+            <LevelChoice label="Which names?" value={level} options={LEVELS.map((option) => [option, LEVEL_LABEL[option], LEVEL_LINE[option]])} onChange={setLevel} />
           }
         />
       ) : null}
@@ -515,7 +515,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
             <p className="sr-only" role="status">
               {mapFeedback}
             </p>
-            {/* As in Name It, the answer lies over the map, so nothing moves or scrolls when it appears (visual
+            {/* As in Quick Pick, the answer lies over the map, so nothing moves or scrolls when it appears (visual
                 consistency, 12 Dec 2026). */}
             <div className="characters-stage">
             <WorldMapPicker

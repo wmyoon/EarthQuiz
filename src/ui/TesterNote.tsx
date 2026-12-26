@@ -8,6 +8,7 @@ import { APP_VERSION, deviceClass } from '../beta/records';
 import { activeBeta } from '../beta/state';
 import type { QuizDimension } from '../types';
 import { BetaSheet } from './BetaSheet';
+import { GoButton } from './SettingRow';
 import './beta.css';
 
 /**
@@ -46,10 +47,10 @@ const useSend = () => {
 };
 
 /**
- * Settings: the button that opens the feedback box, and "Sent" beside it afterwards. What was typed stays if the window
- * is closed before sending, or the sending fails.
+ * Settings: the row that opens the feedback box, pressed whole, and "Sent." in it afterwards. What was typed stays if
+ * the window is closed before sending, or the sending fails.
  */
-export const FeedbackButton = () => {
+export const FeedbackRow = () => {
   const [open, setOpen] = useState(false);
   const [sent, setSent] = useState(false);
   const [text, setText] = useState('');
@@ -63,21 +64,26 @@ export const FeedbackButton = () => {
     setText('');
   };
   return (
-    <>
-      <span className="note-sent" role="status">
-        {sent ? 'Sent' : ''}
+    <GoButton
+      name="Feedback"
+      about="Report a problem, or say what you think of EarthQuiz"
+      // Shown in the row; read out by the line under it, which is there before it has anything to say.
+      said={
+        sent ? (
+          <span className="setting-done" aria-hidden="true">
+            Sent.
+          </span>
+        ) : null
+      }
+      onClick={() => {
+        clear();
+        setSent(false);
+        setOpen(true);
+      }}
+    >
+      <span className="sr-only" role="status">
+        {sent ? 'Sent.' : ''}
       </span>
-      <button
-        type="button"
-        className="mini-button"
-        onClick={() => {
-          clear();
-          setSent(false);
-          setOpen(true);
-        }}
-      >
-        Write
-      </button>
       <BetaSheet open={open} title="Feedback" onClose={() => setOpen(false)}>
         <form className="beta-form note-form" onSubmit={(event) => void submit(event)}>
           <label className="field">
@@ -100,7 +106,7 @@ export const FeedbackButton = () => {
           </div>
         </form>
       </BetaSheet>
-    </>
+    </GoButton>
   );
 };
 

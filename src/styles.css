@@ -1012,7 +1012,8 @@ input[type='text']:focus, select:focus {
 }
 
 /* A disc for each question, large enough to hold its mark once it is answered ("10"); the row is kept narrow, so
-   the game's name beside it in the round's bar is never cut short ("Free Play" at 375 px). */
+   the game's name beside it in the round's bar is never cut short ("Free Play" at 375 px; "Free Practice", its name
+   since 26 Dec 2026, stands on two lines there). */
 .progress-pill {
   gap: 2px;
   padding: 2px 3px;
@@ -2156,9 +2157,11 @@ html[data-in-round] .outdated-note {
   #answer-error {
     scroll-margin-bottom: 6rem;
   }
+  /* At the foot of the screen, whatever the keyboard does: nothing is typed in it since the dial and the list of
+     names, and a keyboard's measure left from an earlier screen stood it over the middle of the globe (WM, 25 Dec 2026). */
   .answer-dock {
     position: sticky;
-    bottom: var(--kb-inset, 0px);
+    bottom: 0;
     z-index: 3;
     display: grid;
     gap: 0.5rem;
@@ -2583,7 +2586,7 @@ html[data-in-round] .outdated-note {
   stroke: var(--color-accent);
 }
 
-/* Name It (Phase 3g). The map takes all that is left of the screen, to its edges on both sides and at the foot, with the four
+/* Quick Pick (Phase 3g). The map takes all that is left of the screen, to its edges on both sides and at the foot, with the four
    names in a see-through window over it; after the pick the same window holds the answer and Next, at the same size, so
    nothing moves and the place is never covered (WM, 23 Dec 2026). The app is a phone's width on every screen.
    Size Off's screen is made the same way (WM, 24 Dec 2026): a rule for :is(.spot-…, .pair-…) is both games'. */
@@ -2613,6 +2616,14 @@ html[data-in-round] .outdated-note {
   min-height: 0;
   margin: 0;
   overflow: hidden;
+  position: relative; /* for its button */
+}
+/* The map's button (SpotMap.tsx; WM, 26 Dec 2026): at its top right, clear of the window over its foot. */
+.spot-zoom {
+  position: absolute;
+  z-index: 2;
+  top: 0.5rem;
+  right: 0.5rem;
 }
 /* The glass of the window that lists places in the Daily (.pick-window). */
 :is(.spot-window, .pair-window) {
@@ -2688,6 +2699,13 @@ html[data-in-round] .outdated-note {
   font-family: var(--font-cjk);
   font-size: 0.85em;
   font-weight: 500;
+}
+/* Quick Pick in 中国: the name in Chinese alone, at 28 px (WM, 26 Dec 2026). Larger than it was under the English name,
+   and no more: at the size that filled its part of the panel (45 px) it looked comically large beside the question.
+   Two or three characters, on one line; on the narrowest phones (320) too, where three have 30 px at each side. */
+.choice-option.chinese-alone .cjk {
+  font-size: 1.75rem;
+  line-height: 1.1;
 }
 /* Capital Flight's list, once answered: a slot for the tick or the cross. */
 .choice-mark {
@@ -2839,7 +2857,7 @@ html[data-in-round] .outdated-note {
   }
 }
 
-/* Size Off (WM, 24 Dec 2026; components/PairStage.tsx). The pair is on the maps' sea, its names in Name It's window over the
+/* Size Off (WM, 24 Dec 2026; components/PairStage.tsx). The pair is on the maps' sea, its names in Quick Pick's window over the
    foot. Each half of the screen is one button in three parts: its outline; the room for the name and figure that come under
    it with the answer; and its half of the window, where the name is until then. */
 .pair-stage {
@@ -3014,7 +3032,7 @@ html[data-in-round] .outdated-note {
     background: var(--color-surface-2);
   }
 }
-/* While the finger is down, so a press shows at once, as on a name in Name It. */
+/* While the finger is down, so a press shows at once, as on a name in Quick Pick. */
 .pair-option:active > .pair-pick {
   background: var(--color-surface-2);
 }
@@ -3387,7 +3405,7 @@ html[data-in-round] .outdated-note {
     white-space: nowrap;
   }
   /* The question keeps the single-kind games' heading size; the characters are a little larger, on the
-     same line height, so the heading sits where Name It's and Silhouette's do (visual consistency). */
+     same line height, so the heading sits where Quick Pick's and Silhouette's do (visual consistency). */
   .in-round .characters-abbr,
   .in-round .characters-q.abbr {
     font-size: 1.8em;
@@ -3532,8 +3550,8 @@ html[data-in-round] .outdated-note {
   align-items: flex-start;
 }
 
-/* Name It's XP catch-up line: the same quiet note as the level bar's (visual consistency, 12 Dec 2026). */
-/* …and every other quiet note on a summary ("Your best with this setup: n" in Pinpoint, Name It and Characters). */
+/* Quick Pick's XP catch-up line: the same quiet note as the level bar's (visual consistency, 12 Dec 2026). */
+/* …and every other quiet note on a summary ("Your best with this setup: n" in Pinpoint, Quick Pick and Characters). */
 .round-summary .meta,
 .round-summary .xp-catch-up {
   margin: 0;
@@ -3619,6 +3637,14 @@ html[data-in-round] .outdated-note {
   .round-bar:has(.help-toggle) .round-scope,
   .round-title.qualified > .round-scope:last-child {
     display: none;
+  }
+}
+/* "Free Practice" (WM's name of 26 Dec 2026; "Free Play" fitted) is 3 to 23 px longer than a phone's bar has beside a
+   round's marks, six of them in 中国: there the name stands on two lines, whole, in the height the bar already has. */
+@container app (max-width: 520px) {
+  .round-bar:has(.help-toggle) .round-title.stacks {
+    white-space: normal;
+    line-height: 1.1;
   }
 }
 /* On the narrower iPhones (375) the bar's parts stand a little closer: "Characters" was cut short beside "10/10  100 marks". */

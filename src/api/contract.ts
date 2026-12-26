@@ -119,11 +119,11 @@ export type DeviceClass = (typeof DEVICE_CLASSES)[number];
  * test keeps the names the same as the titles of the app's own screens (src/app/pageTitle.ts).
  */
 export const GAME_NAMES = {
-  classic: 'Free Play',
+  classic: 'Free Practice',
   daily: 'Daily',
   pinpoint: 'Pinpoint',
   review: 'Review',
-  nameit: 'Name It',
+  nameit: 'Quick Pick',
   silhouette: 'Silhouette',
   bigger: 'Size Off',
   flight: 'Capital Flight',

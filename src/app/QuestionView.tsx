@@ -14,6 +14,7 @@ import { areaText, areaUnit, inMeasure } from '../lib/measure';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
 import { LocationSurface } from '../surfaces/LocationSurface';
 import type { MapGame } from '../store/progress';
+import type { MapKind } from '../surfaces/MapOptions';
 import type { PinMethod, SurfaceProps, SurfaceReveal } from '../surfaces/types';
 import type { GeoScope, GeoUnitRecord } from '../types';
 import { Dial } from '../ui/Dial';
@@ -69,6 +70,8 @@ type Props = {
   isGhostTap: () => boolean;
   onPin: SurfaceProps['onGuess'];
   onPinMethod: (method: PinMethod) => void;
+  /** Told which map a location question is on, the globe or the flat one, and when that changes. */
+  onMapKind?: (map: MapKind) => void;
   onSubmit: (event?: FormEvent) => void;
   onSkip: () => void;
   onNext: () => void;
@@ -96,6 +99,7 @@ export const QuestionView = ({
   isGhostTap,
   onPin,
   onPinMethod,
+  onMapKind,
   onSubmit,
   onSkip,
   onNext,
@@ -219,6 +223,7 @@ export const QuestionView = ({
           onSkip={onSkip}
           pinDescription={pinDescription}
           onPinMethod={onPinMethod}
+          onMapKind={onMapKind}
           onReady={onReady}
           actionsHost={mapActions}
         />

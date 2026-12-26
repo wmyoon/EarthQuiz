@@ -4,14 +4,14 @@
 import { GeoScope } from '../types';
 import { MAP_TRIES, characterScore } from './characters';
 import { SPOT_FULL_SECONDS, SPOT_SECONDS, timedPoints } from './choice';
-import { FLIGHT_MARKS, GAME_LEVELS, LEVEL_MARKS, FlightLevel } from './flight';
+import { FLIGHT_MARK_POINTS, flightMax, FlightLevel, FlightQuestion, questionMarks } from './flight';
 import { GUESS_SCORES, MARK_MAX, markOf } from './scoring';
 import { NEAR_MISS_SCORE } from './silhouette';
 
 /** "10, 9, 7, 6, 4, then 3". */
 const inOrder = (marks: readonly number[]): string => `${marks.slice(0, -1).join(', ')}, then ${marks[marks.length - 1]}`;
 
-/** Name It: by the clock. */
+/** Quick Pick: by the clock. */
 export const nameItScoring = (): string[] => [
   `A correct pick scores ${MARK_MAX} in the first ${SPOT_FULL_SECONDS === 1 ? 'second' : `${SPOT_FULL_SECONDS} seconds`}, and one less for each second after it. It never scores less than ${markOf(timedPoints(Infinity))}.`,
   `A wrong pick, or none in ${SPOT_SECONDS} seconds, scores 0.`,
@@ -31,16 +31,20 @@ export const charactersScoring = (): string[] => [
   `A place not found in ${MAP_TRIES === 2 ? 'two' : MAP_TRIES} tries scores 0.`,
 ];
 
-const LEVEL_WORD: Record<FlightLevel, string> = { easy: 'an easy', medium: 'a medium', hard: 'a hard' };
+/** The middle level is Normal to a player (FLIGHT_LEVEL_LABEL), in a game from before the name too. */
+const LEVEL_WORD: Record<FlightLevel, string> = { easy: 'an easy', medium: 'a normal', hard: 'a hard' };
 
-/** Capital Flight: by the question's level, in the game being played. */
-export const flightScoring = (scope: GeoScope): string[] => {
-  const levels = [...new Set(GAME_LEVELS[scope])];
-  // "10 on an easy question, 20 on a medium one and 40 on a hard one".
-  const each = levels.map((level, i) => `${LEVEL_MARKS[scope][level]} on ${LEVEL_WORD[level]} ${i === 0 ? 'question' : 'one'}`);
-  const listed = each.length > 1 ? `${each.slice(0, -1).join(', ')} and ${each[each.length - 1]}` : each[0];
+/**
+ * Capital Flight, by the game that was played. All five questions are of one level and worth the same (WM, 26 Dec
+ * 2026). A game begun before then went from easy to hard, each level worth more: it is told by its questions' own marks.
+ */
+export const flightScoring = (scope: GeoScope, questions: ReadonlyArray<Pick<FlightQuestion, 'level' | 'marks'>>): string[] => {
+  const worth = new Map(questions.map((question) => [question.level, questionMarks(scope, question)]));
+  // "10 on an easy question, 20 on a normal one and 40 on a hard one"; or, in a game of one level, "20".
+  const each = [...worth].map(([level, marks], i) => `${marks} on ${LEVEL_WORD[level]} ${i === 0 ? 'question' : 'one'}`);
+  const listed = each.length > 1 ? `${each.slice(0, -1).join(', ')} and ${each[each.length - 1]}` : `${[...worth.values()][0]}`;
   return [
-    `A correct answer scores ${listed}. The ${GAME_LEVELS[scope].length === 5 ? 'five' : GAME_LEVELS[scope].length} questions add up to ${FLIGHT_MARKS}.`,
+    `A correct answer scores ${listed}. The ${questions.length === 5 ? 'five' : questions.length} questions add up to ${flightMax(scope, questions) / FLIGHT_MARK_POINTS}.`,
     'A wrong pick scores up to half as much: the further away it is, the more.',
     'A correct answer wins gold. A wrong pick wins silver at half the question’s marks, and bronze from three tenths.',
   ];

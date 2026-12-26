@@ -257,7 +257,7 @@ export const scoringTests: TestCase[] = [
       assertEqual(
         nameItScoring().join(' | '),
         'A correct pick scores 10 in the first second, and one less for each second after it. It never scores less than 1. | A wrong pick, or none in 10 seconds, scores 0.',
-        'Name It',
+        'Quick Pick',
       );
       assertEqual(
         silhouetteScoring('world').join(' | '),
@@ -271,13 +271,26 @@ export const scoringTests: TestCase[] = [
         'A place found on the first try scores 10. On the second try it scores 5. | A place not found in two tries scores 0.',
         'Characters',
       );
+      // A game is five questions of one level, each worth 20 (WM, 26 Dec 2026), in the World and in China alike.
+      const levelGame = (level: 'easy' | 'medium' | 'hard') => Array.from({ length: 5 }, () => ({ level, marks: 20 }));
       assertEqual(
-        flightScoring('world').join(' | '),
-        'A correct answer scores 10 on an easy question, 20 on a medium one and 40 on a hard one. The five questions add up to 100. | A wrong pick scores up to half as much: the further away it is, the more. | A correct answer wins gold. A wrong pick wins silver at half the question’s marks, and bronze from three tenths.',
+        flightScoring('world', levelGame('hard')).join(' | '),
+        'A correct answer scores 20. The five questions add up to 100. | A wrong pick scores up to half as much: the further away it is, the more. | A correct answer wins gold. A wrong pick wins silver at half the question’s marks, and bronze from three tenths.',
         'Capital Flight, World',
       );
-      // China asks no easy question, and its game is scaled to 100 (WM, 23 Dec 2026).
-      assertEqual(flightScoring('china')[0], 'A correct answer scores 14 on a medium question and 29 on a hard one. The five questions add up to 100.', 'Capital Flight, China');
+      assertEqual(flightScoring('china', levelGame('medium'))[0], 'A correct answer scores 20. The five questions add up to 100.', 'Capital Flight, China');
+      // A game begun before then went from easy to hard, and is told by its own questions' marks.
+      const mixed = (levels: Array<'easy' | 'medium' | 'hard'>) => levels.map((level) => ({ level }));
+      assertEqual(
+        flightScoring('world', mixed(['easy', 'easy', 'medium', 'medium', 'hard']))[0],
+        'A correct answer scores 10 on an easy question, 20 on a normal one and 40 on a hard one. The five questions add up to 100.',
+        'Capital Flight, World, an older game',
+      );
+      assertEqual(
+        flightScoring('china', mixed(['medium', 'medium', 'medium', 'hard', 'hard']))[0],
+        'A correct answer scores 14 on a normal question and 29 on a hard one. The five questions add up to 100.',
+        'Capital Flight, China, an older game',
+      );
     },
   },
 ];

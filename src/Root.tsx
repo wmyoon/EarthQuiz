@@ -12,7 +12,7 @@ import { ErrorBoundary, leaveFor, SaveNote, untilReloaded } from './ui/Recovery'
 import { OutdatedNote } from './ui/OutdatedNote';
 import { policyOpened } from './beta/policy';
 import { useVisit } from './beta/visitRecord';
-import { betaStatus, LATER_KEY, useBeta, useLeftBeta } from './beta/state';
+import { betaStatus, useBeta, useLeftBeta } from './beta/state';
 import { BETA_ON } from './beta/switch';
 import { boardsOpen } from './beta/text';
 import { LeftBeta } from './screens/LeftBeta';
@@ -60,6 +60,7 @@ const Choice = lazy(() => import('./screens/Choice').then(untilReloaded).then((m
 // The beta's join prompt: only on a first launch (or a changed text), so it isn't in the first-paint bundle.
 const Welcome = lazy(() => import('./screens/Welcome').then(untilReloaded).then((m) => ({ default: m.Welcome })));
 const BetaInfo = lazy(() => import('./screens/BetaInfo').then(untilReloaded).then((m) => ({ default: m.BetaInfo })));
+const About = lazy(() => import('./screens/About').then(untilReloaded).then((m) => ({ default: m.About })));
 const Boards = lazy(() => import('./screens/Boards').then(untilReloaded).then((m) => ({ default: m.Boards })));
 const LeagueScreen = lazy(() => import('./screens/Boards').then(untilReloaded).then((m) => ({ default: m.LeagueScreen })));
 const LeagueInvite = lazy(() => import('./screens/Boards').then(untilReloaded).then((m) => ({ default: m.LeagueInvite })));
@@ -173,7 +174,7 @@ const Screen = ({ route, first }: { route: Route; first: boolean }) => {
   if (route.name === 'settings') {
     return (
       <Suspense fallback={<ScreenLoading />}>
-        <Settings key="settings" onNavigate={navigate} />
+        <Settings key="settings" scope={route.scope} onNavigate={navigate} />
       </Suspense>
     );
   }
@@ -181,6 +182,13 @@ const Screen = ({ route, first }: { route: Route; first: boolean }) => {
     return (
       <Suspense fallback={<ScreenLoading />}>
         <BetaInfo key="beta" />
+      </Suspense>
+    );
+  }
+  if (route.name === 'about') {
+    return (
+      <Suspense fallback={<ScreenLoading />}>
+        <About key="about" scope={route.scope} />
       </Suspense>
     );
   }
@@ -262,15 +270,6 @@ const Screen = ({ route, first }: { route: Route; first: boolean }) => {
   return <Home key={route.scope} scope={route.scope} retired={route.retired} onNavigate={navigate} focusOnMount={!first} />;
 };
 
-/** Asked again about a changed beta text, and chose Not now: not again in this visit (nothing is sent meanwhile). */
-const askedLater = (): boolean => {
-  try {
-    return sessionStorage.getItem(LATER_KEY) === '1';
-  } catch {
-    return false;
-  }
-};
-
 /**
  * Where the tab goes when Not now is chosen on the first question: the app doesn't start (WM, 8 Dec 2026). About says
  * what EarthQuiz is, and its Play button asks again (WM, 15 Dec 2026; Wikipedia before that).
@@ -338,12 +337,12 @@ const Root = () => {
     if (policyOpen && !policyNoted.current) policyOpened();
     policyNoted.current = policyOpen;
   }, [policyOpen]);
-  const [later, setLater] = useState(askedLater);
   const welcomed = useRef(false);
   // The join prompt comes first, over Home, before anything is sent (the detail page can be read meanwhile).
   // Everyone sees it, whichever link they opened (WM, 10 Dec 2026: a link used to join silently); the
-  // linked screen appears once they've joined.
-  const showWelcome = BETA_ON && route.name !== 'beta' && (status === 'unasked' || (status === 'outdated' && !later));
+  // linked screen appears once they've joined. Asked again about a changed text, the answer is to stay or to leave: it
+  // can't be put off (WM, 26 Dec 2026), and nothing is sent until it is given.
+  const showWelcome = BETA_ON && route.name !== 'beta' && status !== 'joined';
   useEffect(() => {
     if (showWelcome) {
       welcomed.current = true;
@@ -412,14 +411,6 @@ const Root = () => {
             onNotNow={() => leaveFor(NOT_NOW_URL)}
             onDone={() => undefined}
             onImported={() => setImports((n) => n + 1)}
-            onLater={() => {
-              try {
-                sessionStorage.setItem(LATER_KEY, '1');
-              } catch {
-                // asked again on the next screen
-              }
-              setLater(true);
-            }}
           />
         </Suspense>
       ) : null}

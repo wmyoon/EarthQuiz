@@ -65,11 +65,11 @@ export const changesSince = (accepted: number, current = BETA_TERMS_VERSION): st
     .sort(([a], [b]) => Number(a) - Number(b))
     .flatMap(([, lines]) => lines);
 
-/** Asked again about a changed text, and chose Not now: not again in this visit (sessionStorage). */
+/** Until 26 Dec 2026, asked again about a changed text, a tester could choose Not now for the visit (sessionStorage). Nothing sets it now. */
 export const LATER_KEY = 'geofusion-beta-later';
 
 /** When the data policy was last changed, shown on its page. (BETA_TERMS_VERSION goes up, and testers are asked again, only when what's recorded changes.) */
-export const TERMS_DATE = '25 December 2026';
+export const TERMS_DATE = '26 December 2026';
 
 // ---- Leaving: everything on this device goes -----------------------------------------------------
 

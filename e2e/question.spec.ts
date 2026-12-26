@@ -3,6 +3,8 @@
 // answer, a map answer that fits the screen, and an answer's time that runs from when the question can be answered.
 import { beginAnswer } from './begin';
 import { expect, Page, test } from './fixtures';
+import { raiseKeyboard, zoomPage } from './keyboard';
+import { searchBox } from './pickerSearch';
 
 const TODAY = new Date().toISOString().slice(0, 10);
 const SIZES = [[390, 664], [375, 548]] as const;
@@ -129,13 +131,15 @@ test('the bar of a game that counts its marks shows the game’s whole name, at 
   }
 });
 
-test('Pinpoint and Free Play have the same bar and the same place for the button', async ({ page }) => {
+test('Pinpoint and Free Practice have the same bar and the same place for the button', async ({ page }) => {
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 375, height: 548 });
   const spots: string[] = [];
-  for (const [hash, title] of [['#/pinpoint/world/easy/all/play', 'Pinpoint'], ['#/classic/world/play', 'Free Play']] as const) {
+  for (const [hash, title] of [['#/pinpoint/world/easy/all/play', 'Pinpoint'], ['#/classic/world/play', 'Free Practice']] as const) {
     await page.goto(`/${hash}`);
     await expect(page.locator('.round-title')).toContainText(title);
+    // The game's name is whole. "Free Practice" is too long for one line beside the marks: it stands on two, in a bar no taller.
+    expect(await page.locator('.round-title').evaluate((el) => el.scrollWidth - el.clientWidth), `${title}: not cut short`).toBe(0);
     await expect(marks(page).locator('li').first()).toHaveAttribute('aria-current', 'step');
     for (let n = 1; n <= 2; n += 1) {
       await expect(marks(page)).toHaveAttribute('aria-label', new RegExp(`^Question ${n} of \\d+$`));
@@ -152,6 +156,37 @@ test('Pinpoint and Free Play have the same bar and the same place for the button
     }
   }
   expect([...new Set(spots)], 'the button is in one place').toHaveLength(1);
+});
+
+test('Free Practice’s name is whole in a round’s bar on a phone, beside five marks or 中国’s six', async ({ page }) => {
+  for (const [width, height] of [[390, 664], [375, 548]]) {
+    await page.setViewportSize({ width, height });
+    const bars: number[] = [];
+    for (const hash of ['#/pinpoint/world/easy/all/play', '#/classic/world/play', '#/classic/china/play']) {
+      await page.goto(`/${hash}`);
+      await expect(marks(page).locator('li').first()).toHaveAttribute('aria-current', 'step');
+      const bar = await page.locator('.round-bar').evaluate((el) => {
+        const title = el.querySelector('.round-title')!;
+        const words = document.createRange();
+        words.selectNodeContents(title);
+        const [name, box, whole] = [words.getBoundingClientRect(), title.getBoundingClientRect(), el.getBoundingClientRect()];
+        return {
+          said: (title as HTMLElement).innerText.replace(/\s+/g, ' ').trim(),
+          cut: title.scrollWidth - title.clientWidth,
+          // No word runs past the title's own box, and both lines of the name are inside the bar.
+          past: Math.max(0, Math.ceil(name.right - box.right)),
+          inside: name.top >= whole.top && name.bottom <= whole.bottom,
+          lines: Math.round(name.height / parseFloat(getComputedStyle(title).lineHeight)),
+          wide: el.scrollWidth - el.clientWidth,
+          height: Math.round(whole.height),
+        };
+      });
+      bars.push(bar.height);
+      if (hash.includes('classic')) expect(bar, `${hash} at ${width} × ${height}`).toMatchObject({ said: 'Free Practice', cut: 0, past: 0, inside: true, lines: 2, wide: 0 });
+    }
+    // Two lines of the name make the bar no taller than Pinpoint's one.
+    expect([...new Set(bars)], `the bar's height at ${width} × ${height}`).toHaveLength(1);
+  }
 });
 
 test('practising a Daily’s misses is titled Practice, in full', async ({ page }) => {
@@ -242,4 +277,74 @@ test('an answer’s time runs from when its outline is drawn, not from the quest
   const seconds = (await saved())!.answers![at]!.seconds;
   expect(seconds, 'counted from the outline').toBeLessThanOrEqual((answered - drawn) / 1000 + 0.5);
   expect((answered - appeared) / 1000 - seconds, 'the wait for it is not counted').toBeGreaterThan(0.4);
+});
+
+// WM's iPhone, 25 Dec 2026: Pinpoint's Skip and Drop pin lay across the middle of the globe. The bar still rose with the
+// keyboard, from when answers were typed in it, and the page had kept a keyboard's measure after the keyboard had gone.
+test.describe('the bar of buttons stays at the foot of the screen (WM, 25 Dec 2026)', () => {
+  const SCREEN = { width: 393, height: 793 }; // that iPhone, as the Home Screen app
+  const spot = (page: Page) =>
+    page.locator('.answer-dock').evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return [Math.round(box.top), Math.round(box.bottom)];
+    });
+  /** What the page takes the keyboard to be: up or not, and how much of the foot it covers. */
+  const keyboard = (page: Page) =>
+    page.evaluate(() => [document.documentElement.dataset.keyboard ?? '', document.documentElement.style.getPropertyValue('--kb-inset')]);
+  const shown = (page: Page) => page.evaluate(() => document.documentElement.style.getPropertyValue('--vv-height'));
+
+  test('whether the page is zoomed with two fingers, or a keyboard is up for something typed elsewhere', async ({ page }, info) => {
+    test.skip(!info.project.name.startsWith('phone'), 'phone layout');
+    await page.setViewportSize(SCREEN);
+    await page.goto('/#/pinpoint/world/borderless/all/play');
+    await mapOf(page);
+    await settle(page);
+    const foot = await spot(page);
+    expect(SCREEN.height - foot[1], 'at the foot').toBeLessThanOrEqual(24);
+
+    // Zoomed: less of the page is on show, as under a keyboard, but nothing covers its foot.
+    await zoomPage(page, 1.6);
+    await expect.poll(() => shown(page), 'the page has heard of the zoom').toBe('496px');
+    expect(await keyboard(page), 'a zoom is no keyboard').toEqual(['', '0px']);
+    expect(await spot(page), 'zoomed').toEqual(foot);
+    await zoomPage(page, 1);
+    await expect.poll(() => shown(page)).toBe('793px');
+
+    // A keyboard, up for a field of the page's: nothing is typed in the bar, so it has no reason to move.
+    await page.evaluate(() => {
+      const field = document.createElement('input');
+      field.style.cssText = 'position: fixed; top: 0; left: 0; opacity: 0';
+      document.body.append(field);
+      field.focus();
+    });
+    await raiseKeyboard(page, 336, 18);
+    expect(await keyboard(page), 'the keyboard is up').toEqual(['up', '336px']);
+    expect(await spot(page), 'under a keyboard').toEqual(foot);
+    // A button has the focus next and the phone says nothing more: there is no keyboard for a button.
+    await page.getByRole('button', { name: 'Skip', exact: true }).focus();
+    await expect.poll(() => keyboard(page), 'nothing is being typed in').toEqual(['', '0px']);
+    expect(await spot(page)).toEqual(foot);
+  });
+
+  test('after a keyboard that the phone never said had gone: once the name is picked, nothing is laid out for one', async ({ page }, info) => {
+    test.skip(!info.project.name.startsWith('phone'), 'phone layout');
+    await page.setViewportSize(SCREEN);
+    await page.goto('/#/silhouette/world/play');
+    await expect(page.locator('.name-picker-field')).toBeVisible();
+    await settle(page);
+    const foot = await spot(page);
+    await page.locator('.name-picker-field').click();
+    const search = await searchBox(page);
+    await search.click();
+    await raiseKeyboard(page, 336, 18);
+    await expect.poll(() => keyboard(page), 'the keyboard is up for the search').toEqual(['up', '336px']);
+    await search.fill('France');
+    await page.keyboard.press('Enter');
+    // The window has closed. The part of the page on show is still as the keyboard left it: nothing has said otherwise.
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(await shown(page)).toBe('457px');
+    await expect.poll(() => keyboard(page), 'nothing is being typed in').toEqual(['', '0px']);
+    await expect(page.getByRole('button', { name: 'Guess France', exact: true })).toBeVisible();
+    expect(await spot(page), 'the bar is where it was').toEqual(foot);
+  });
 });

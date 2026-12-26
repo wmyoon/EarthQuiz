@@ -1,4 +1,4 @@
-// A button that also counts a touch which slid a little on its way (WM, 15 Dec 2026: a light tap on a Name It answer could
+// A button that also counts a touch which slid a little on its way (WM, 15 Dec 2026: a light tap on a Quick Pick answer could
 // do nothing, so it took a second). The button needs `touch-action: pinch-zoom` as well: without it a slide of about 10 px
 // is taken for a scroll, and the browser reports neither a click nor the finger lifting. With it, Safari clicks after a
 // slide of up to about 40 px. Chrome still gives up at about 10, so there the lifted finger counts instead.

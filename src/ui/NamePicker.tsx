@@ -5,8 +5,9 @@
 // left above it, with a small copy of the question (`recap`), as the round is out of sight. Picking a name fills the
 // answer and closes the window; the round's own Guess / Submit button then sends it.
 //
-// Silhouette's window (`roomy`; WM, 24 Dec 2026) leaves the outline most of the screen: the names two across, and
-// Search a word that brings its box.
+// Silhouette's window (`roomy`; WM, 24 and 25 Dec 2026) stands over the six boxes and the buttons under the outline
+// (`over`), from the top of the boxes to the foot of the screen, so the outline keeps its place and its size while a
+// name is chosen. Its names are one to a line, and Search is a word that brings its box.
 import { ReactNode, Ref, RefObject, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { normalizeGuess } from '../lib/strings';
@@ -39,8 +40,10 @@ type Props = {
   describedBy?: string;
   invalid?: boolean;
   buttonRef?: Ref<HTMLButtonElement>;
-  /** Silhouette: a short window, with the names two across and Search a word. */
+  /** Silhouette: Search is a word until it is tapped, so the names have its room. */
   roomy?: boolean;
+  /** Silhouette: what the window stands over while it is open (the six boxes), from its top down and as wide as it is. */
+  over?: RefObject<HTMLElement | null>;
   /** What the field says with nothing picked. */
   emptyLabel?: string;
   /** The button a pick leads to, when the field isn't in its form. */
@@ -69,9 +72,12 @@ const letterOf = (label: string): string => label.normalize('NFD')[0].toUpperCas
 /** A mouse means a real keyboard: the search is ready at once. A touch screen's keyboard waits to be asked for. */
 const hasMouse = (): boolean => window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
-type ListProps = Pick<Props, 'options' | 'used' | 'onPick' | 'recap' | 'hint' | 'roomy'> & { what: 'places' | 'cities' };
+type ListProps = Pick<Props, 'options' | 'used' | 'onPick' | 'recap' | 'hint' | 'roomy' | 'over'> & { what: 'places' | 'cities' };
 
-const PickerList = ({ options, used, onPick, what, recap, hint, roomy }: ListProps) => {
+/** How far the window's edge is outside what it stands over, in px: the boxes' own edges are under it. */
+const OVER_EDGE = 4;
+
+const PickerList = ({ options, used, onPick, what, recap, hint, roomy, over }: ListProps) => {
   const [query, setQuery] = useState('');
   const shown = useMemo(() => filterOptions(options, query), [options, query]);
   const letters = useMemo(() => [...new Set(options.map((option) => letterOf(option.label)))], [options]);
@@ -86,6 +92,25 @@ const PickerList = ({ options, used, onPick, what, recap, hint, roomy }: ListPro
   const [searching, setSearching] = useState(mouse);
   const search = useRef<HTMLInputElement | null>(null);
   const slim = Boolean(roomy) && !searching;
+  // Where the window stands (WM, 25 Dec 2026): over `over`, from its top to the foot of the screen and as wide as it
+  // is, so nothing above it has to move. Measured before the window is shown (this runs inside the tap that opens
+  // it), and again when the screen changes shape. The style sheet uses it only while no keyboard is up (shell.css).
+  useLayoutEffect(() => {
+    const dialog = list.current?.closest('dialog');
+    const covered = over?.current;
+    if (!dialog || !covered) return undefined;
+    const place = (): void => {
+      const box = covered.getBoundingClientRect();
+      if (!box.width || !box.height) return; // not on show: the window keeps the place its style sheet gives it
+      dialog.style.setProperty('--over-top', `${Math.max(0, box.top - OVER_EDGE)}px`);
+      dialog.style.setProperty('--over-left', `${box.left - OVER_EDGE}px`);
+      dialog.style.setProperty('--over-width', `${box.width + 2 * OVER_EDGE}px`);
+      dialog.dataset.over = '';
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [over]);
   // A search starts at the top of what it found, wherever the list had been scrolled to.
   useLayoutEffect(() => {
     if (list.current) list.current.scrollTop = 0;
@@ -202,7 +227,7 @@ const PickerList = ({ options, used, onPick, what, recap, hint, roomy }: ListPro
   );
 };
 
-export const NamePicker = ({ fieldLabel, title, what = 'places', recap, hint, options, value, onPick, used, describedBy, invalid, buttonRef, roomy, emptyLabel, submit }: Props) => {
+export const NamePicker = ({ fieldLabel, title, what = 'places', recap, hint, options, value, onPick, used, describedBy, invalid, buttonRef, roomy, over, emptyLabel, submit }: Props) => {
   const wrap = useRef<HTMLDivElement | null>(null);
   const labelId = useId();
   const buttonId = useId();
@@ -232,6 +257,7 @@ export const NamePicker = ({ fieldLabel, title, what = 'places', recap, hint, op
             used={used}
             what={what}
             roomy={roomy}
+            over={over}
             recap={recap}
             hint={hint}
             onPick={(label) => {

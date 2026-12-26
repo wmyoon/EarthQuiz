@@ -1,11 +1,11 @@
-// Name It (src/engine/choice.ts, src/lib/spotFrame.ts): fair options, map scenes, XP ledger, frames.
+// Quick Pick (src/engine/choice.ts, src/lib/spotFrame.ts): fair options, map scenes, XP ledger, frames.
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import type { QuestionResult } from '../../src/types.ts';
 import { reviewCard } from '../../src/engine/srs.ts';
 import { pinpointPool } from '../../src/engine/pinpoint.ts';
 import { applyRoundToPassport, stampedIds } from '../../src/engine/passport.ts';
 import { parseHash, routeHash } from '../../src/app/router.ts';
-import { aboveFoot, landShare, MAX_HALF_SPAN, MIN_LAND_SHARE, spotHalfSpan } from '../../src/lib/spotFrame.ts';
+import { aboveFoot, FAR_WORTH, landShare, MAX_HALF_SPAN, MIN_LAND_SHARE, smallestSpot, spotHalfSpan, WIDEST_SPOT } from '../../src/lib/spotFrame.ts';
 import { buildChoiceRound, CHOICE_LEVELS, CHOICE_SIZE, choicePool, settleSpotLedger, SpotLedger, timedPoints } from '../../src/engine/choice.ts';
 import { haversineDistanceKm, localScene, outlineSpan } from '../../src/lib/geo.ts';
 import { shortEnglishName } from '../../src/lib/strings.ts';
@@ -13,7 +13,7 @@ import { TestCase, assertEqual, assert, realWorld, realChina } from './harness.t
 
 export const nameItTests: TestCase[] = [
   {
-    name: 'Name It (3g): fair fours (every knowledge-free rule at 25 ±2%), no repeats, uniform position; recognition never stamps',
+    name: 'Quick Pick (3g): fair fours (every knowledge-free rule at 25 ±2%), no repeats, uniform position; recognition never stamps',
     run: () => {
       // World at both its levels: Well-known has fewer countries to a four, and Oceania's go with Asia's.
       for (const [reg, level] of [[realWorld, 'medium'], [realWorld, 'easy'], [realChina, 'medium']] as const) {
@@ -75,7 +75,7 @@ export const nameItTests: TestCase[] = [
     },
   },
   {
-    name: 'Name It’s two levels are Pinpoint’s first two, and every country the window counts can come up (WM, 23 Dec 2026)',
+    name: 'Quick Pick’s two levels are Pinpoint’s first two, and every country the window counts can come up (WM, 23 Dec 2026)',
     run: () => {
       for (const level of CHOICE_LEVELS) {
         const pool = choicePool('world', realWorld.units, level);
@@ -95,7 +95,7 @@ export const nameItTests: TestCase[] = [
     },
   },
   {
-    name: 'Name It map (Gate 3 R1-1): no scene is drawn inside out; land points are land under the nonzero fill rule',
+    name: 'Quick Pick map (Gate 3 R1-1): no scene is drawn inside out; land points are land under the nonzero fill rule',
     run: () => {
       const rings = (d: string): Array<Array<[number, number]>> =>
         d
@@ -145,7 +145,7 @@ export const nameItTests: TestCase[] = [
     },
   },
   {
-    name: 'Name It XP ledger (Gate 3 R2-3): guessing earns almost nothing, even in 3-question rounds; knowing pays',
+    name: 'Quick Pick XP ledger (Gate 3 R2-3): guessing earns almost nothing, even in 3-question rounds; knowing pays',
     run: () => {
       let seed = 12345;
       const rand = (): number => {
@@ -186,7 +186,7 @@ export const nameItTests: TestCase[] = [
     },
   },
   {
-    name: 'Name It frames: every World place shows enough other land to place it (Bermuda, the Pacific)',
+    name: 'Quick Pick frames: every World place shows enough other land to place it (Bermuda, the Pacific)',
     run: () => {
       // WM, 7 Dec 2026: Bermuda's map was open sea, so the question couldn't be answered.
       const context = (realWorld.contextLand ?? []).map((c) => c.geometry);
@@ -212,7 +212,7 @@ export const nameItTests: TestCase[] = [
     },
   },
   {
-    name: 'Name It’s place stands in the middle of the part of the map in view, at the same size as on a map of just that part (WM, 23 Dec 2026)',
+    name: 'Quick Pick’s place stands in the middle of the part of the map in view, at the same size as on a map of just that part (WM, 23 Dec 2026)',
     run: () => {
       const chad = realWorld.units.find((u) => u.id === 'TCD')!;
       const [w, h] = [800, 1140];
@@ -229,6 +229,58 @@ export const nameItTests: TestCase[] = [
         // The map is drawn to its foot, behind the window too.
         assertEqual(frame.height + frame.shift, h, 'to the foot');
       }
+    },
+  },
+  {
+    name: 'Quick Pick’s map from further off: up to three times as much of the world each way, never past the edge of the half of the world a map can show; the place stays where it is and the land beyond the frame it opens on comes into view; a map that would hardly change has no button (WM, 26 Dec 2026)',
+    run: () => {
+      // How small the place is then: a third, unless the map's edge (√2 from its centre) would come into view first.
+      assertEqual(smallestSpot(223, 1333), 1 / WIDEST_SPOT, 'a small country: a third');
+      assert(Math.abs(smallestSpot(223, 400) - 223 / (Math.SQRT2 * 400)) < 1e-12, 'a large one: until the edge reaches the corner of the part in view');
+      assertEqual(smallestSpot(223, 150), 1, 'a map that opens as wide as a map can be: no further');
+
+      // The frame the game draws on a phone, with a window over its foot (SpotMap.tsx).
+      const [w, h, foot] = [320, 460, 150];
+      const room = h - foot;
+      const context = (realWorld.contextLand ?? []).map((c) => c.geometry);
+      const framed = (id: string) => {
+        const unit = realWorld.units.find((u) => u.id === id)!;
+        const others = realWorld.units.filter((u) => u.id !== id);
+        const halfSpan = spotHalfSpan(unit.labelPoint, Math.min(0.9, Math.max(0.12, outlineSpan(unit.outlineGeometry ?? unit.geometry) * 1.5)), w / room, [...context, ...others.map((u) => u.geometry)]);
+        const frame = aboveFoot(w, h, foot, halfSpan);
+        return { unit, others, frame, size: smallestSpot(Math.hypot(w / 2, room / 2), Math.min(w, frame.height) / (2 * frame.halfSpan)) };
+      };
+      const { unit: belgium, others, frame, size } = framed('BEL');
+      assertEqual(size, 1 / WIDEST_SPOT, 'Belgium from further off is a third of the size');
+      assert(size <= FAR_WORTH, 'so its map has the button');
+      // Russia's map opens nearly as wide as a map can be; a remote island's (Tonga's) as wide.
+      assert(framed('RUS').size > FAR_WORTH, `Russia’s map has no button: ${framed('RUS').size.toFixed(2)}`);
+      assertEqual(framed('TON').size, 1, 'nor Tonga’s');
+
+      const shapes = [belgium.geometry, ...others.map((u) => u.geometry)];
+      const draw = (halfSpan: number) => {
+        const scene = localScene(belgium.labelPoint, halfSpan, shapes, w, frame.height);
+        const at = (point: { lng: number; lat: number }): [number, number] => [scene.toScreen(point)[0], scene.toScreen(point)[1] + frame.shift];
+        const path = (id: string): string => scene.paths[1 + others.findIndex((u) => u.id === id)];
+        return { at, path };
+      };
+      const [opens, far] = [draw(frame.halfSpan), draw(frame.halfSpan / size)];
+      // The place is where it was, in the middle of the part in view, and a degree is a third as long.
+      const north = { lng: belgium.labelPoint.lng, lat: belgium.labelPoint.lat + 1 };
+      for (const scene of [opens, far]) {
+        const [x, y] = scene.at(belgium.labelPoint);
+        assert(Math.abs(x - w / 2) < 0.01 && Math.abs(y - room / 2) < 0.01, `Belgium in the middle of the part in view: ${x}, ${y}`);
+      }
+      assert(Math.abs((room / 2 - far.at(north)[1]) / (room / 2 - opens.at(north)[1]) - size) < 0.001, 'a third of the scale');
+      // France is in both; Iceland, Greece and Morocco are beyond the frame the map opens on, and in view from further off.
+      assert(opens.path('FRA') !== '' && far.path('FRA') !== '', 'France is drawn either way');
+      for (const id of ['ISL', 'GRC', 'MAR']) {
+        assertEqual(opens.path(id), '', `${id} is beyond the frame the map opens on`);
+        assert(far.path(id) !== '', `${id} is drawn from further off`);
+        const [x, y] = far.at(realWorld.units.find((u) => u.id === id)!.labelPoint);
+        assert(x > 0 && x < w && y > 0 && y < h, `${id} is in view: ${x.toFixed(0)}, ${y.toFixed(0)}`);
+      }
+
     },
   },
 ];
