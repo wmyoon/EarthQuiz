@@ -144,3 +144,136 @@ test('Capital Flight’s four capitals are in the same panel, under the globe, o
     expect(Math.abs(one.right - two.left) + Math.abs(one.bottom - three.top), at).toBeLessThan(1);
   }
 });
+
+// Two fingers magnify the map (WM, 26 Dec 2026).
+type Touch = { x: number; y: number };
+/** Real touches, for Chromium: every finger lands, moves in ten steps and lifts. */
+const fingers = async (page: Page, from: Touch[], to: Touch[]): Promise<void> => {
+  const cdp = await page.context().newCDPSession(page);
+  const at = (part: number) => from.map((f, id) => ({ x: f.x + (to[id].x - f.x) * part, y: f.y + (to[id].y - f.y) * part, id }));
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+  for (let i = 1; i <= 10; i += 1) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(i / 10) });
+    await page.waitForTimeout(20);
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+};
+/** Two fingers side by side, `gap` px apart, about a point. */
+const pair = (x: number, y: number, gap: number): Touch[] => [
+  { x: x - gap / 2, y },
+  { x: x + gap / 2, y },
+];
+const zoomOf = async (page: Page): Promise<number> => Number(await page.locator('.spot-map').getAttribute('data-zoom'));
+/** How the drawing is moved and magnified, in the drawing's units: nothing when it is whole. */
+const viewOf = (page: Page): Promise<{ x: number; y: number; k: number; width: number; height: number } | null> =>
+  page.locator('.spot-map svg').evaluate((svg) => {
+    const [, , width, height] = svg.getAttribute('viewBox')!.split(' ').map(Number);
+    const found = /translate\((\S+) (\S+)\) scale\((\S+)\)/.exec(svg.querySelector(':scope > g')!.getAttribute('transform') ?? '');
+    return found ? { x: Number(found[1]), y: Number(found[2]), k: Number(found[3]), width, height } : null;
+  });
+
+test('Quick Pick’s map: two fingers magnify it about the point between them, one then moves it, it never leaves its frame, and each question opens whole (WM, 26 Dec 2026)', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone', 'real touches: Chromium only');
+  await ask(page, 'world', 'CAF', WORLD);
+  const map = await box(page, '.spot-map');
+  const whole = await box(page, '.spot-target');
+  const middle = { x: (whole.left + whole.right) / 2, y: (whole.top + whole.bottom) / 2 };
+  expect(await page.locator('.spot-map').evaluate((el) => getComputedStyle(el).touchAction), 'the map takes the fingers itself').toBe('none');
+  expect(await zoomOf(page)).toBe(1);
+  expect(await viewOf(page), 'whole: drawn as it always was').toBeNull();
+  const edge = async (): Promise<number> => page.locator('.spot-target').evaluate((el) => parseFloat(getComputedStyle(el).strokeWidth));
+  const edgeWhole = await edge();
+
+  // Fingers parting to three times as far: three times the size, about the place between them.
+  await fingers(page, pair(middle.x, middle.y, 60), pair(middle.x, middle.y, 180));
+  expect(await zoomOf(page)).toBeCloseTo(3, 1);
+  const big = await box(page, '.spot-target');
+  expect((big.right - big.left) / (whole.right - whole.left), 'three times as wide').toBeCloseTo(3, 1);
+  expect(Math.abs((big.left + big.right) / 2 - middle.x) + Math.abs((big.top + big.bottom) / 2 - middle.y), 'the place stayed between the fingers').toBeLessThan(2);
+  expect((await edge()) * (await zoomOf(page)), 'its edge is as wide on the screen as before').toBeCloseTo(edgeWhole, 2);
+  // The page itself wasn't magnified or scrolled, and the map's box is where it was.
+  expect(await page.evaluate(() => visualViewport!.scale)).toBe(1);
+  expect(await scrolls(page)).toEqual([0, 0]);
+  expect(await box(page, '.spot-map')).toEqual(map);
+
+  // One finger moves it, as far as the finger goes.
+  await fingers(page, [{ x: middle.x, y: middle.y }], [{ x: middle.x + 50, y: middle.y + 30 }]);
+  const moved = await box(page, '.spot-target');
+  expect(moved.left - big.left, 'right with the finger').toBeCloseTo(50, 0);
+  expect(moved.top - big.top, 'down with the finger').toBeCloseTo(30, 0);
+  // Dragged far past its edge each way, the frame stays full of map.
+  for (const [dx, dy] of [
+    [1, 1],
+    [-1, -1],
+  ]) {
+    for (let i = 0; i < 6; i += 1) await fingers(page, [{ x: middle.x - dx * 120, y: middle.y - dy * 80 }], [{ x: middle.x + dx * 120, y: middle.y + dy * 80 }]);
+    const view = (await viewOf(page))!;
+    expect(view.x, 'no gap at the left').toBeLessThanOrEqual(0);
+    expect(view.y, 'no gap at the top').toBeLessThanOrEqual(0);
+    expect(view.x + view.k * view.width, 'no gap at the right').toBeGreaterThanOrEqual(view.width - 0.01);
+    // At the foot the map may rise as far as the window that lies over it, and no further.
+    const pane = await box(page, '.spot-window');
+    const footOnScreen = map.top + ((view.y + view.k * view.height) * (map.right - map.left)) / view.width;
+    expect(footOnScreen, 'no gap above the window').toBeGreaterThanOrEqual(pane.top - 1);
+  }
+
+  // Fingers closing: whole again, exactly where it was drawn, and no smaller.
+  await fingers(page, pair(middle.x, middle.y, 240), pair(middle.x, middle.y, 20));
+  expect(await zoomOf(page)).toBe(1);
+  expect(await viewOf(page)).toBeNull();
+  expect(await box(page, '.spot-target')).toEqual(whole);
+  // A finger on a whole map moves nothing.
+  await fingers(page, [{ x: middle.x, y: middle.y }], [{ x: middle.x + 60, y: middle.y - 40 }]);
+  expect(await box(page, '.spot-target')).toEqual(whole);
+
+  // Magnified, it stays so through the answer (here the question's ten seconds run out); the next question opens whole,
+  // though it asks the same place again.
+  await fingers(page, pair(middle.x, middle.y, 60), pair(middle.x, middle.y, 150));
+  expect(await zoomOf(page)).toBeCloseTo(2.5, 1);
+  await expect(page.locator('.spot-answer')).toBeVisible({ timeout: 15_000 });
+  expect(await zoomOf(page), 'still magnified, to look at the answer').toBeCloseTo(2.5, 1);
+  await page.waitForTimeout(450);
+  await page.locator('.spot-answer > .button').click();
+  await expect(page.locator('.choice-option:not(.waiting)')).toHaveCount(4);
+  expect(await zoomOf(page), 'the next question opens whole').toBe(1);
+  expect(await box(page, '.spot-target')).toEqual(whole);
+});
+
+test('Quick Pick’s map on a computer: a trackpad’s pinch (the wheel with Ctrl) magnifies it under the pointer, a held mouse moves it, and the plain wheel leaves it alone', { tag: '@desktop' }, async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'a mouse and a trackpad');
+  await ask(page, 'china', 'CN-NM', CHINA);
+  const whole = await box(page, '.spot-target');
+  const centre = { x: (whole.left + whole.right) / 2, y: (whole.top + whole.bottom) / 2 };
+  // A mouse is at a whole pixel: the place's middle is up to half a pixel from it, and moves away from it as it grows.
+  const at = { x: Math.round(centre.x), y: Math.round(centre.y) };
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.wheel(0, -120);
+  expect(await zoomOf(page), 'the plain wheel is the page’s').toBe(1);
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, -100);
+  await page.keyboard.up('Control');
+  await expect.poll(() => zoomOf(page)).toBeCloseTo(Math.E, 1);
+  const big = await box(page, '.spot-target');
+  const k = await zoomOf(page);
+  expect((big.right - big.left) / (whole.right - whole.left), 'as much wider as it says').toBeCloseTo(k, 1);
+  expect(
+    Math.abs((big.left + big.right) / 2 - (at.x + (centre.x - at.x) * k)) + Math.abs((big.top + big.bottom) / 2 - (at.y + (centre.y - at.y) * k)),
+    'about the pointer: what was under it still is',
+  ).toBeLessThan(1);
+  expect(await page.evaluate(() => visualViewport!.scale), 'the page is not magnified').toBe(1);
+  await page.mouse.down();
+  await page.mouse.move(at.x - 40, at.y - 25, { steps: 5 });
+  await page.mouse.up();
+  const moved = await box(page, '.spot-target');
+  expect(moved.left - big.left).toBeCloseTo(-40, 0);
+  expect(moved.top - big.top).toBeCloseTo(-25, 0);
+  // The mouse moving with no button held moves nothing.
+  await page.mouse.move(at.x + 80, at.y + 60, { steps: 3 });
+  expect(await box(page, '.spot-target')).toEqual(moved);
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, 400);
+  await page.keyboard.up('Control');
+  await expect.poll(() => zoomOf(page)).toBe(1);
+  expect(await box(page, '.spot-target')).toEqual(whole);
+});

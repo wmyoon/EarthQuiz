@@ -490,7 +490,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
             {/* The names lie over the map's foot in a window; the answer and Next take their place in it, at the same
                 size (WM, 23 Dec 2026). So nothing moves, and the place asked about is never covered. */}
             <div className="spot-stage">
-              <SpotMap scope={scope} target={target} units={registry.units} context={context} covered={covered} />
+              <SpotMap scope={scope} target={target} units={registry.units} context={context} covered={covered} question={`${rounds.current}-${index}`} />
               {countIn || waiting ? (
                 <p className="spot-ready" role="status">
                   {countIn ? 'Ready' : ''}

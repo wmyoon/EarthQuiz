@@ -5,7 +5,7 @@ import { reviewCard } from '../../src/engine/srs.ts';
 import { pinpointPool } from '../../src/engine/pinpoint.ts';
 import { applyRoundToPassport, stampedIds } from '../../src/engine/passport.ts';
 import { parseHash, routeHash } from '../../src/app/router.ts';
-import { aboveFoot, landShare, MAX_HALF_SPAN, MIN_LAND_SHARE, spotHalfSpan } from '../../src/lib/spotFrame.ts';
+import { aboveFoot, keptSpotView, landShare, MAX_HALF_SPAN, MAX_SPOT_ZOOM, MIN_LAND_SHARE, spotHalfSpan, WHOLE_SPOT, zoomedSpotView } from '../../src/lib/spotFrame.ts';
 import { buildChoiceRound, CHOICE_LEVELS, CHOICE_SIZE, choicePool, settleSpotLedger, SpotLedger, timedPoints } from '../../src/engine/choice.ts';
 import { haversineDistanceKm, localScene, outlineSpan } from '../../src/lib/geo.ts';
 import { shortEnglishName } from '../../src/lib/strings.ts';
@@ -229,6 +229,42 @@ export const nameItTests: TestCase[] = [
         // The map is drawn to its foot, behind the window too.
         assertEqual(frame.height + frame.shift, h, 'to the foot');
       }
+    },
+  },
+  {
+    name: 'Quick Pick’s map, magnified: the point between the fingers stays put, it is never smaller than its frame nor moved off it, and whole it lies where it was drawn (WM, 26 Dec 2026)',
+    run: () => {
+      const [w, h, foot] = [320, 460, 150];
+      /** Where a point of the drawing is on the screen. */
+      const shown = (view: typeof WHOLE_SPOT, x: number, y: number): [number, number] => [view.x + x * view.k, view.y + y * view.k];
+      // Magnified about a point: what was under it still is, at every step out and back.
+      let view = WHOLE_SPOT;
+      const [px, py] = [200, 120];
+      for (const factor of [1.5, 2, 1.25, 0.5, 0.8]) {
+        const under = [(px - view.x) / view.k, (py - view.y) / view.k];
+        view = zoomedSpotView(view, factor, px, py);
+        const [x, y] = shown(view, under[0], under[1]);
+        assert(Math.abs(x - px) < 1e-9 && Math.abs(y - py) < 1e-9, `the point stays, ×${factor}: ${x}, ${y}`);
+      }
+      assert(Math.abs(view.k - 1.5) < 1e-9, `1.5 × 2 × 1.25 × 0.5 × 0.8 is 1.5: ${view.k}`);
+      // No further than eight times, and never smaller than it opens.
+      assertEqual(zoomedSpotView(WHOLE_SPOT, 100, 10, 10).k, MAX_SPOT_ZOOM, 'eight times at most');
+      assertEqual(zoomedSpotView(WHOLE_SPOT, 0.01, 10, 10).k, 1, 'never smaller than whole');
+      assertEqual(keptSpotView({ k: 0.3, x: 40, y: -90 }, w, h, foot), WHOLE_SPOT, 'made smaller, it is whole');
+      // Whole, it can't be moved: not even by the foot its window covers.
+      assertEqual(keptSpotView({ k: 1, x: -50, y: -120 }, w, h, foot), WHOLE_SPOT, 'whole, it lies where it was drawn');
+      // Magnified and dragged as far as it goes each way: the frame stays full of map, and its foot can rise clear of the window.
+      for (const k of [1.2, 2, 5, MAX_SPOT_ZOOM]) {
+        const rise = foot * Math.min(1, k - 1);
+        const far = keptSpotView({ k, x: -1e6, y: -1e6 }, w, h, foot);
+        const near = keptSpotView({ k, x: 1e6, y: 1e6 }, w, h, foot);
+        assert(Math.abs(shown(far, w, h)[0] - w) < 1e-9 && Math.abs(shown(far, w, h)[1] - (h - rise)) < 1e-9, `×${k}: dragged up and left, the drawing's corner is at the frame's, above the window`);
+        assert(Math.abs(shown(near, 0, 0)[0]) < 1e-9 && Math.abs(shown(near, 0, 0)[1]) < 1e-9, `×${k}: dragged down and right, its first corner is at the frame's`);
+        const kept = keptSpotView({ k, x: -w * (k - 1) / 2, y: -h * (k - 1) / 2 }, w, h, foot);
+        assert(Math.abs(kept.x + (w * (k - 1)) / 2) < 1e-9 && Math.abs(kept.y + (h * (k - 1)) / 2) < 1e-9, `×${k}: a view inside the frame is left alone`);
+      }
+      // The rise comes in as the map grows, so a map barely magnified doesn't jump when it closes.
+      assert(Math.abs(keptSpotView({ k: 1.01, x: 0, y: -1e6 }, w, h, foot).y + h * 0.01 + foot * 0.01) < 1e-9, 'barely magnified, it barely rises');
     },
   },
 ];

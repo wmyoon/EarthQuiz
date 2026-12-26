@@ -143,3 +143,29 @@ export const aboveFoot = (width: number, height: number, foot: number, halfSpan:
   halfSpan: (halfSpan * Math.min(width, height + foot)) / Math.min(width, height - foot),
   shift: foot ? -foot : 0,
 });
+
+/** How far the map can be magnified with two fingers (WM, 26 Dec 2026). It opens whole and can't be made smaller than
+ * that: the frame is chosen for the question, and the land beyond it isn't drawn. */
+export const MAX_SPOT_ZOOM = 8;
+/** The drawing magnified `k` times and then moved by (x, y), in the drawing's own units. */
+export type SpotView = { k: number; x: number; y: number };
+export const WHOLE_SPOT: SpotView = { k: 1, x: 0, y: 0 };
+const between = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
+
+/**
+ * A view kept on the map: never smaller than the frame (`width` by `height`), never moved off it. Magnified, the map
+ * may also rise by the `foot` a window covers, so what was drawn behind that window can be brought into view; whole,
+ * it lies exactly where it was drawn.
+ */
+export const keptSpotView = (view: SpotView, width: number, height: number, foot = 0): SpotView => {
+  const k = between(view.k, 1, MAX_SPOT_ZOOM);
+  if (k === 1) return WHOLE_SPOT;
+  return { k, x: between(view.x, width - width * k, 0), y: between(view.y, height - height * k - foot * Math.min(1, k - 1), 0) };
+};
+
+/** A view magnified `factor` times more about the point (px, py), which stays where it is on the screen. */
+export const zoomedSpotView = (view: SpotView, factor: number, px: number, py: number): SpotView => {
+  const k = between(view.k * factor, 1, MAX_SPOT_ZOOM);
+  const by = k / view.k;
+  return { k, x: px - (px - view.x) * by, y: py - (py - view.y) * by };
+};
