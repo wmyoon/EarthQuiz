@@ -82,7 +82,8 @@ export const howNameIt = (scope: GeoScope, region: string = ALL_REGIONS, questio
   lead: `${countOf(questions, scope, region)} a round, against the clock.`,
   steps: [
     { title: `One ${placeWord(scope, region)} is filled in on the map` },
-    { title: 'Pick its name from four choices' },
+    // 中国's four names are in Chinese alone (WM, 26 Dec 2026): the window says so before the clock starts.
+    { title: scope === 'china' ? 'Pick its name, in Chinese, from four choices' : 'Pick its name from four choices' },
     { title: `Be quick: ${SPOT_SECONDS} seconds a question`, body: 'The clock starts when you press Play.' },
   ],
   note: leaving('question', 'counts as time’s up'),

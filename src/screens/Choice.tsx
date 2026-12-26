@@ -531,7 +531,9 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                     label="Four names: pick one"
                     options={question.options.flatMap((id) => {
                       const unit = byId.get(id);
-                      return unit ? [{ id, name: name(unit), chinese: unit.nameLocal ? shortChineseName(unit.nameLocal) : undefined }] : [];
+                      if (!unit) return [];
+                      // 中国: the name in Chinese alone, the characters that stood under the English one (WM, 26 Dec 2026).
+                      return [scope === 'china' && unit.nameLocal ? { id, chinese: shortChineseName(unit.nameLocal) } : { id, name: name(unit) }];
                     })}
                     firstRef={firstRef}
                     waiting={countIn || waiting}

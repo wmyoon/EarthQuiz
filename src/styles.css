@@ -2692,6 +2692,13 @@ html[data-in-round] .outdated-note {
   font-size: 0.85em;
   font-weight: 500;
 }
+/* Name It in 中国: the name in Chinese alone, at 28 px (WM, 26 Dec 2026). Larger than it was under the English name,
+   and no more: at the size that filled its part of the panel (45 px) it looked comically large beside the question.
+   Two or three characters, on one line; on the narrowest phones (320) too, where three have 30 px at each side. */
+.choice-option.chinese-alone .cjk {
+  font-size: 1.75rem;
+  line-height: 1.1;
+}
 /* Capital Flight's list, once answered: a slot for the tick or the cross. */
 .choice-mark {
   flex: none;

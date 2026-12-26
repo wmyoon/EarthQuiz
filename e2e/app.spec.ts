@@ -3338,6 +3338,59 @@ test.describe('gate 3 fixes', () => {
     if (info.project.name === 'phone') await shot(page.locator('.spot-map'), { path: `${SPOT_SHOTS}/phone-spot-china-edge.png` });
   });
 
+  test('China’s four names in Name It are in Chinese alone, each on one line at 28 px on every phone; the World’s are as they were (WM, 26 Dec 2026)', async ({ page }) => {
+    const names = page.getByRole('group', { name: 'Four names: pick one' }).getByRole('button');
+    // The window says so before the clock starts; the World's doesn't.
+    await page.goto('/#/choice/china');
+    await expect(page.getByRole('dialog', { name: 'Name It Name provinces on the map' })).toContainText('Pick its name, in Chinese, from four choices');
+    await page.goto('/#/choice/world');
+    await expect(page.getByRole('dialog', { name: 'Name It Name countries on the map' })).toContainText('Pick its name from four choices');
+    for (const [width, height] of [[390, 664], [375, 548], [320, 568]]) {
+      await page.setViewportSize({ width, height });
+      await page.goto('/#/');
+      await page.evaluate(() => sessionStorage.clear());
+      await page.goto('/#/choice/china/all/play');
+      await expect(names).toHaveCount(4);
+      await expect(page.locator('.choice-option.waiting')).toHaveCount(0);
+      // The characters that stood under the English name, without it: two or three, marked as Chinese.
+      for (const said of await names.allInnerTexts()) expect(said.trim(), `at ${width} px`).toMatch(/^\p{Script=Han}{2,3}$/u);
+      await expect(names.locator('[lang="zh-Hans"]')).toHaveCount(4);
+      const fit = await names.evaluateAll((buttons) =>
+        buttons.map((button) => {
+          const text = button.querySelector('.cjk')!;
+          const range = document.createRange();
+          range.selectNodeContents(text);
+          const [ink, box] = [range.getBoundingClientRect(), button.getBoundingClientRect()];
+          return {
+            size: parseFloat(getComputedStyle(text).fontSize),
+            lines: range.getClientRects().length,
+            cut: button.scrollWidth > button.clientWidth || button.scrollHeight > button.clientHeight + 1,
+            room: Math.round(Math.min(ink.left - box.left, box.right - ink.right)),
+          };
+        }),
+      );
+      for (const name of fit) {
+        expect(name.lines, `one line at ${width} px`).toBe(1);
+        expect(name.cut, `whole at ${width} px`).toBe(false);
+        // WM's size: larger than the 17 px they were under the English name; at 45 px they looked comically large.
+        expect(name.size, `the size at ${width} px`).toBe(28);
+        expect(name.room, `clear of the edges at ${width} px`).toBeGreaterThanOrEqual(12);
+      }
+    }
+    // Once answered, the place is named in English with its characters, as before.
+    await page.waitForTimeout(450);
+    await page.keyboard.press('1');
+    await expect(page.locator('.spot-said strong')).toHaveText(/^[A-Z][A-Za-z ]+\s*\p{Script=Han}{2,3}$/u);
+    // The World's names have no Chinese.
+    await page.goto('/#/');
+    await page.evaluate(() => sessionStorage.clear());
+    await page.goto('/#/choice/world/all/play');
+    await expect(names).toHaveCount(4);
+    await expect(page.locator('.choice-option.waiting')).toHaveCount(0);
+    await expect(page.locator('.choice-option.chinese-alone')).toHaveCount(0);
+    for (const said of await names.allInnerTexts()) expect(said).not.toMatch(/\p{Script=Han}/u);
+  });
+
   test('R3-1: a Name It pick counts the moment it is made, so leaving the round can’t undo it', async ({ page }) => {
     await page.goto('/#/choice/world/all/play');
     await expect(page.locator('.choice-option')).toHaveCount(4);
