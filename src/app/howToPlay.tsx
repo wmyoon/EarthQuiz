@@ -108,7 +108,7 @@ export const howSilhouette = (scope: GeoScope): HowTo => ({
     { title: `Guess the ${place(scope)}` },
     // The World's distance is rounded (WM, 21 Dec 2026). Nothing here about scoring: no game's window says any.
     { title: 'Each wrong guess gives a clue', body: `${scope === 'world' ? 'Roughly how' : 'How'} far your guess is from the answer, and an arrow pointing towards it.` },
-    { title: 'Guess a neighbour, and it is drawn beside the outline' },
+    { title: 'If you guess a neighbour, it is drawn beside the outline' },
   ],
   note: leaving('outline', 'is replaced by a new one; guesses used stay used'),
 });
