@@ -111,6 +111,11 @@ export const TESTS: Test[] = [
       ] as const) {
         await context.session.press(await context.session.findText("*[contains(@class, 'tab-bar')]//a", label));
         await context.session.waitFor(`${label} to open`, `return location.hash.startsWith(${JSON.stringify(hash)})`);
+        // Learn opens behind a window that says how to use it (WM, 26 Dec 2026): Start puts it away, and Learn stays.
+        if (label === 'Learn') {
+          await context.session.press(await context.session.findText('button', 'Start', 20_000));
+          await context.session.waitFor('Learn’s window to go', `return !document.querySelector('dialog[open]') && location.hash.startsWith('#/learn')`);
+        }
       }
     },
   },

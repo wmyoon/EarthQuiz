@@ -660,7 +660,8 @@ export const betaTests = [
       visitScreen('games', T0);
       same(visit().settings, { sound: false, miles: false, flat: [], skip: [] }, 'as they are');
       check(!('home' in visit()) && !('via' in visit()) && !('offline' in visit()) && !('loads' in visit()) && !('problems' in visit()), 'nothing that isn’t so');
-      saveSettings({ sound: 'on', measure: 'imperial', surfaces: { daily: 'flat', learn: 'auto' }, skipStart: { choice: true, flight: false } });
+      // Learn's window is switched off too: it is not a game's, and is not recorded (WM's data list has no line for it).
+      saveSettings({ sound: 'on', measure: 'imperial', surfaces: { daily: 'flat', learn: 'auto' }, skipStart: { choice: true, flight: false, learn: true } });
       noteLoad('map', 412.6);
       same([visit().settings, visit().loads], [{ sound: true, miles: true, flat: ['daily'], skip: ['nameit'] }, { map: 413 }], 'the newest, with what has just loaded');
       noteLoad('map', 5);

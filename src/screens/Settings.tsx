@@ -10,7 +10,7 @@ import { betaStatus, LATER_KEY, useBeta } from '../beta/state';
 import { BETA_ON } from '../beta/switch';
 import { listNames } from '../engine/facts';
 import { MODE_LABEL } from '../engine/results';
-import { clearProgress, loadProgress, loadSettings, onSettingsChange, saveSettings, START_GAMES, StartGame } from '../store/progress';
+import { clearProgress, IntroScreen, loadProgress, loadSettings, onSettingsChange, saveSettings, START_GAMES, StartGame } from '../store/progress';
 import type { GeoScope } from '../types';
 import { BetaSheet } from '../ui/BetaSheet';
 import { ChangeName } from '../ui/ChangeName';
@@ -39,7 +39,9 @@ const Group = ({ id, title, children }: { id: string; title: string; children: R
 /** The games with a start screen, in the Games page's order (Size Off before Quick Pick: WM, 26 Dec 2026); one added
  * later follows them. */
 const GAMES_ORDER: StartGame[] = ['classic', 'pinpoint', 'bigger', 'choice', 'flight', 'silhouette', 'characters', 'review'];
-const INTRO_GAMES: StartGame[] = [...GAMES_ORDER, ...START_GAMES.filter((game) => !GAMES_ORDER.includes(game))];
+/** Learn's window is switched here too (WM, 26 Dec 2026): last, after the games. */
+const INTRO_GAMES: IntroScreen[] = [...GAMES_ORDER, ...START_GAMES.filter((game) => !GAMES_ORDER.includes(game)), 'learn'];
+const introName = (screen: IntroScreen): string => (screen === 'learn' ? 'Learn' : MODE_LABEL[screen]);
 
 /**
  * Which games show how to play before a round, and a switch for each: what "Skip this screen next time" sets on a
@@ -52,7 +54,7 @@ const Instructions = () => {
   return (
     <GoButton
       name="Instructions before a game"
-      about={off.length ? `Off for ${listNames(off.map((game) => MODE_LABEL[game]))}` : 'On for every game'}
+      about={off.length ? `Off for ${listNames(off.map(introName))}` : 'On for every game'}
       onClick={() => setOpen(true)}
     >
       <BetaSheet open={open} title="Instructions before a game" onClose={() => setOpen(false)}>
@@ -60,8 +62,8 @@ const Instructions = () => {
         <div className="switch-list">
           {INTRO_GAMES.map((game) => (
             <div className="switch-row" key={game}>
-              <span>{MODE_LABEL[game]}</span>
-              <Switch label={MODE_LABEL[game]} on={!skip?.[game]} onChange={(on) => saveSettings({ skipStart: { [game]: !on } })} />
+              <span>{introName(game)}</span>
+              <Switch label={introName(game)} on={!skip?.[game]} onChange={(on) => saveSettings({ skipStart: { [game]: !on } })} />
             </div>
           ))}
         </div>

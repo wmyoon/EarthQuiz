@@ -2,19 +2,19 @@
 // over the game itself: the game's name, what it is for as the window's title, a line on the round and a few short
 // steps on how to play (no scoring), then Play. Under Play, "Skip this screen next time", per game. A game with levels
 // (Pinpoint, Characters) lists them in the window and can be skipped too (WM, 19 Dec 2026): it then starts at the
-// level last played. A ? in the game brings the same window back.
+// level last played. A ? in the game brings the same window back. Learn opens behind the same window (WM, 26 Dec 2026).
 import { ReactNode, useState } from 'react';
 import type { HelpPage } from '../api/contract';
 import '../app/daily-rules.css';
 import { noteRoundStart, recordOpen } from '../beta/records';
-import { loadSettings, saveSettings, StartGame } from '../store/progress';
+import { IntroScreen, loadSettings, saveSettings, StartGame } from '../store/progress';
 import { closeGlass, GlassDialog } from './GlassDialog';
 
 /** True if this game goes straight in from Play (its box is ticked). */
-export const skipsStart = (game: StartGame): boolean => Boolean(loadSettings().skipStart?.[game]);
+export const skipsStart = (game: IntroScreen): boolean => Boolean(loadSettings().skipStart?.[game]);
 
 /** The box under Play. */
-export const SkipStart = ({ game }: { game: StartGame }) => {
+export const SkipStart = ({ game }: { game: IntroScreen }) => {
   const [on, setOn] = useState(() => skipsStart(game));
   return (
     <label className="skip-start">
@@ -101,6 +101,28 @@ export const GameIntro = ({ how, skip, setup, onPlay, onLeave }: IntroProps) => 
       <HowToPlay how={how} />
       {setup}
     </GlassDialog>
+);
+
+/**
+ * The same window over a page that is not a game (Learn; WM, 26 Dec 2026). Its one button puts it away, as a click
+ * elsewhere does: nothing begins, so no round's clock starts, and there is nowhere to go back to.
+ */
+export const PageIntro = ({ how, skip, button, onClose }: { how: HowTo; skip: IntroScreen; button: string; onClose: () => void }) => (
+  <GlassDialog
+    title={<GameTitle how={how} />}
+    className="daily-intro game-intro-dialog"
+    onClose={onClose}
+    foot={
+      <>
+        <button type="button" className="button primary" onClick={closeGlass}>
+          {button}
+        </button>
+        <SkipStart game={skip} />
+      </>
+    }
+  >
+    <HowToPlay how={how} />
+  </GlassDialog>
 );
 
 /**

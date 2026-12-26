@@ -139,6 +139,18 @@ export const howCapitalFlight = (scope: GeoScope): HowTo => ({
   note: leaving('question'),
 });
 
+/**
+ * Learn's window (WM, 26 Dec 2026: "a much shorter, punchier version ... similar to the 'how to play' for the mini
+ * games"). Learn has no round, so the line under the title says what a place's page holds. The longer account is How
+ * to improve, on About (pages/Improve.tsx).
+ */
+export const howLearn = (scope: GeoScope): HowTo => ({
+  game: 'Learn',
+  title: `Look up any ${place(scope)}`,
+  lead: 'Its outline, capital, population, area and neighbours.',
+  steps: [{ title: 'Tap a place on the map' }, { title: 'Or search by name or capital' }, { title: 'Tables lists every capital, area and population' }],
+});
+
 export const howCharacters = (): HowTo => ({
   game: 'Characters',
   title: 'Read place names in Chinese',

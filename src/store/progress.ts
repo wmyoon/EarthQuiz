@@ -81,9 +81,10 @@ export type Settings = {
   dailyHelp?: 'seen';
   /**
    * Games whose start screen is skipped from Play ("Skip this screen next time", WM, 13 Dec 2026). Per game:
-   * ticking it in one never hides another's. Never the Daily: a mis-tap there would spend the day's one go.
+   * ticking it in one never hides another's. Never the Daily: a mis-tap there would spend the day's one go. Learn's
+   * window is kept here too (WM, 26 Dec 2026).
    */
-  skipStart?: Partial<Record<StartGame, boolean>>;
+  skipStart?: Partial<Record<IntroScreen, boolean>>;
   /** Pinpoint's last level in each scope, so Play starts where the player left off. (China hasn't got the last one.) */
   pinTier?: Partial<Record<GeoScope, 'easy' | 'medium' | 'hard' | 'borderless'>>;
   /** Quick Pick's last level (World). None saved: see `lastLevel` in screens/Choice.tsx. */
@@ -104,6 +105,12 @@ export type Settings = {
 /** The games with a start screen that can be skipped. */
 export type StartGame = 'classic' | 'pinpoint' | 'review' | 'choice' | 'bigger' | 'silhouette' | 'flight' | 'characters';
 export const START_GAMES: StartGame[] = ['classic', 'pinpoint', 'review', 'choice', 'bigger', 'silhouette', 'flight', 'characters'];
+/**
+ * Every screen with a window that says how to use it: the games', and Learn's (WM, 26 Dec 2026). Learn is not a game
+ * and is not in START_GAMES, so what the beta records about the games' windows (beta/visitRecord.ts) never names it.
+ */
+export type IntroScreen = StartGame | 'learn';
+export const INTRO_SCREENS: IntroScreen[] = [...START_GAMES, 'learn'];
 
 /** A finished Daily Challenge. Scores only: enough for the summary and the share card. */
 export type DailyRecord = {
@@ -382,8 +389,8 @@ const sanitizeSettings = (input: unknown): Settings => {
   if (raw.sound === 'on' || raw.sound === 'off') out.sound = raw.sound;
   if (raw.measure === 'metric' || raw.measure === 'imperial') out.measure = raw.measure;
   if (raw.dailyHelp === 'seen') out.dailyHelp = 'seen';
-  const skipStart: Partial<Record<StartGame, boolean>> = {};
-  for (const game of START_GAMES) {
+  const skipStart: Partial<Record<IntroScreen, boolean>> = {};
+  for (const game of INTRO_SCREENS) {
     const value = raw.skipStart?.[game];
     if (typeof value === 'boolean') skipStart[game] = value;
   }
