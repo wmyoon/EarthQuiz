@@ -2723,6 +2723,10 @@ test.describe('beta', () => {
     );
     await expect(dialog.locator('.welcome-text')).toContainText('It’s kept for up to 12 months.'); // sooner if unused (WM, 19 Dec 2026)
     await expect(page.getByRole('button', { name: 'Leave the beta' })).toBeVisible();
+    // Two answers, to leave or to stay: it can't be put off with "Not now", which was confusing (WM, 26 Dec 2026).
+    await expect(dialog.getByRole('button')).toHaveText(['Leave the beta', 'Stay in the beta']);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
     expect(await axeViolations(page)).toEqual([]);
     // Longer than the smallest phone shows: the buttons stay, and the rest of the text is reached from the keyboard too.
     const before = page.viewportSize()!;
