@@ -144,28 +144,32 @@ export const aboveFoot = (width: number, height: number, foot: number, halfSpan:
   shift: foot ? -foot : 0,
 });
 
-/** How far the map can be magnified with two fingers (WM, 26 Dec 2026). It opens whole and can't be made smaller than
- * that: the frame is chosen for the question, and the land beyond it isn't drawn. */
-export const MAX_SPOT_ZOOM = 8;
-/** The drawing magnified `k` times and then moved by (x, y), in the drawing's own units. */
-export type SpotView = { k: number; x: number; y: number };
-export const WHOLE_SPOT: SpotView = { k: 1, x: 0, y: 0 };
-const between = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
+/** How far two fingers can draw the map back, to show where its place lies (WM, 26 Dec 2026): until it is three times
+ * as wide and as tall. It can't be drawn larger than it opens. */
+export const WIDEST_SPOT = 3;
 
 /**
- * A view kept on the map: never smaller than the frame (`width` by `height`), never moved off it. Magnified, the map
- * may also rise by the `foot` a window covers, so what was drawn behind that window can be brought into view; whole,
- * it lies exactly where it was drawn.
+ * The smallest the map may be drawn, as a share of how it opens: a third at most, and never so small that the edge of
+ * the half of the world it can show (Lambert's 90° circle, √2 from its centre) comes into the part in view. `reach` is
+ * from the place to the furthest corner of the part in view and `perRadian` the map's scale, both in the drawing's
+ * units. 1 for a map that opens as wide as a map can be (a remote island's): it can't be drawn back at all.
  */
-export const keptSpotView = (view: SpotView, width: number, height: number, foot = 0): SpotView => {
-  const k = between(view.k, 1, MAX_SPOT_ZOOM);
-  if (k === 1) return WHOLE_SPOT;
-  return { k, x: between(view.x, width - width * k, 0), y: between(view.y, height - height * k - foot * Math.min(1, k - 1), 0) };
-};
+export const smallestSpot = (reach: number, perRadian: number): number => Math.min(1, Math.max(1 / WIDEST_SPOT, reach / (Math.SQRT2 * perRadian)));
 
-/** A view magnified `factor` times more about the point (px, py), which stays where it is on the screen. */
-export const zoomedSpotView = (view: SpotView, factor: number, px: number, py: number): SpotView => {
-  const k = between(view.k * factor, 1, MAX_SPOT_ZOOM);
-  const by = k / view.k;
-  return { k, x: px - (px - view.x) * by, y: py - (py - view.y) * by };
-};
+/** A size kept between the smallest and how the map opens. */
+export const keptSpotSize = (size: number, smallest: number): number => Math.min(1, Math.max(Math.min(1, smallest), size));
+
+/**
+ * The same map on a frame `times` as wide and as tall about the same centre, at the same scale: what localScene is to
+ * draw, and how far to move it, so the land round the opening frame is there when the map is drawn back.
+ */
+export const widerFrame = (
+  width: number,
+  frame: { height: number; halfSpan: number; shift: number },
+  times: number,
+): { width: number; height: number; halfSpan: number; shift: [number, number] } => ({
+  width: width * times,
+  height: frame.height * times,
+  halfSpan: frame.halfSpan * times,
+  shift: [(-(times - 1) * width) / 2, frame.shift - ((times - 1) * frame.height) / 2],
+});

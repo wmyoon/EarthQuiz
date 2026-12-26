@@ -2615,24 +2615,24 @@ html[data-in-round] .outdated-note {
   min-height: 0;
   margin: 0;
   overflow: hidden;
-  /* Two fingers magnify the map itself, not the page, and one moves it (SpotMap.tsx; WM, 26 Dec 2026). On a screen
-     so short that the question needs scrolling, a finger drawn up or down the map still scrolls the page. A slow drag
-     is a long press to Safari, which would select the question above it: nothing here is text. */
-  touch-action: pan-y;
+  /* A slow touch is a long press to Safari, which would select the question above the map: nothing here is text. */
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
 }
+/* A map that can be drawn back (SpotMap.tsx; WM, 26 Dec 2026): two fingers closing on it shrink the map itself, not the
+   page. On a screen so short that the question needs scrolling, a finger drawn up or down it still scrolls the page. */
+.spot-map.pinches {
+  touch-action: pan-y;
+}
 @media (min-height: 500px) {
-  .spot-map {
+  .spot-map.pinches {
     touch-action: none;
   }
 }
-.spot-map.zoomed {
-  cursor: grab;
-}
-/* Every line keeps its width on the screen as the map is magnified. Divided here, not left to vector-effect, which
-   leaves specks behind in Safari on iOS 18. */
+/* The land's lines keep their width on the screen as the map is drawn back. Divided here, not left to vector-effect,
+   which leaves specks behind in Safari on iOS 18. The place's own edge is not kept: it shrinks with the place, or a
+   ragged coast (Norway's) would be all edge and no place. */
 .spot-map :is(.hero-land, .hero-context) {
   stroke-width: calc(0.4px / var(--zoom, 1));
 }
@@ -2727,15 +2727,16 @@ html[data-in-round] .outdated-note {
 .spot-target {
   fill: var(--color-target);
   stroke: var(--color-target-edge);
-  stroke-width: calc(1.5px / var(--zoom, 1));
+  stroke-width: 1.5;
   stroke-linejoin: round;
 }
-/* China's map opens on the whole country, so its provinces are small: a fine edge, just above the borders' 0.4
-   (WM, 11 Dec 2026). */
+/* China's map shows the whole country and can't be zoomed, so its provinces are small: a fine edge, just above the
+   borders' 0.4 (WM, 11 Dec 2026). */
 .spot-map.china .spot-target {
-  stroke-width: calc(0.6px / var(--zoom, 1));
+  stroke-width: 0.6;
 }
-/* A two-tone ring for specks: the outer edge contrasts with the ocean, the inner with land. */
+/* A two-tone ring for specks: the outer edge contrasts with the ocean, the inner with land. It keeps its size on the
+   screen as the map is drawn back, as its radius does (SpotMap.tsx). */
 .spot-ring-edge {
   fill: none;
   stroke: var(--color-target-edge);

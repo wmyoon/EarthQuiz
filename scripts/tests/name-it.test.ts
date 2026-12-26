@@ -5,7 +5,7 @@ import { reviewCard } from '../../src/engine/srs.ts';
 import { pinpointPool } from '../../src/engine/pinpoint.ts';
 import { applyRoundToPassport, stampedIds } from '../../src/engine/passport.ts';
 import { parseHash, routeHash } from '../../src/app/router.ts';
-import { aboveFoot, keptSpotView, landShare, MAX_HALF_SPAN, MAX_SPOT_ZOOM, MIN_LAND_SHARE, spotHalfSpan, WHOLE_SPOT, zoomedSpotView } from '../../src/lib/spotFrame.ts';
+import { aboveFoot, keptSpotSize, landShare, MAX_HALF_SPAN, MIN_LAND_SHARE, smallestSpot, spotHalfSpan, widerFrame, WIDEST_SPOT } from '../../src/lib/spotFrame.ts';
 import { buildChoiceRound, CHOICE_LEVELS, CHOICE_SIZE, choicePool, settleSpotLedger, SpotLedger, timedPoints } from '../../src/engine/choice.ts';
 import { haversineDistanceKm, localScene, outlineSpan } from '../../src/lib/geo.ts';
 import { shortEnglishName } from '../../src/lib/strings.ts';
@@ -232,39 +232,54 @@ export const nameItTests: TestCase[] = [
     },
   },
   {
-    name: 'Quick Pick’s map, magnified: the point between the fingers stays put, it is never smaller than its frame nor moved off it, and whole it lies where it was drawn (WM, 26 Dec 2026)',
+    name: 'Quick Pick’s map, drawn back: to a third at most, never past the edge of the half of the world it can show, never larger than it opens; the land round its frame is then drawn, at the same scale, with the place where it was (WM, 26 Dec 2026)',
     run: () => {
+      // How small it may be drawn: a third, unless the map's edge (√2 from its centre) would come into view first.
+      assertEqual(smallestSpot(223, 1333), 1 / WIDEST_SPOT, 'a small country: a third');
+      assert(Math.abs(smallestSpot(223, 400) - 223 / (Math.SQRT2 * 400)) < 1e-12, 'a large one: until the edge reaches the corner of the part in view');
+      assertEqual(smallestSpot(223, 150), 1, 'a map that opens as wide as a map can be: not at all');
+      // Kept between that and how it opens.
+      assertEqual(keptSpotSize(5, 0.4), 1, 'never larger than it opens');
+      assertEqual(keptSpotSize(0.05, 0.4), 0.4, 'never smaller than the smallest');
+      assertEqual(keptSpotSize(0.7, 0.4), 0.7, 'left alone between them');
+      assertEqual(keptSpotSize(0.5, 1), 1, 'a map that can’t be drawn back stays as it opens');
+
+      // The frame the game draws for Belgium on a phone, with a window over its foot (SpotMap.tsx).
       const [w, h, foot] = [320, 460, 150];
-      /** Where a point of the drawing is on the screen. */
-      const shown = (view: typeof WHOLE_SPOT, x: number, y: number): [number, number] => [view.x + x * view.k, view.y + y * view.k];
-      // Magnified about a point: what was under it still is, at every step out and back.
-      let view = WHOLE_SPOT;
-      const [px, py] = [200, 120];
-      for (const factor of [1.5, 2, 1.25, 0.5, 0.8]) {
-        const under = [(px - view.x) / view.k, (py - view.y) / view.k];
-        view = zoomedSpotView(view, factor, px, py);
-        const [x, y] = shown(view, under[0], under[1]);
-        assert(Math.abs(x - px) < 1e-9 && Math.abs(y - py) < 1e-9, `the point stays, ×${factor}: ${x}, ${y}`);
+      const room = h - foot;
+      const belgium = realWorld.units.find((u) => u.id === 'BEL')!;
+      const others = realWorld.units.filter((u) => u.id !== 'BEL');
+      const context = (realWorld.contextLand ?? []).map((c) => c.geometry);
+      const halfSpan = spotHalfSpan(belgium.labelPoint, Math.min(0.9, Math.max(0.12, outlineSpan(belgium.outlineGeometry ?? belgium.geometry) * 1.5)), w / room, [...context, ...others.map((u) => u.geometry)]);
+      const frame = aboveFoot(w, h, foot, halfSpan);
+      const smallest = smallestSpot(Math.hypot(w / 2, room / 2), Math.min(w, frame.height) / (2 * frame.halfSpan));
+      assertEqual(smallest, 1 / WIDEST_SPOT, 'Belgium’s map can be drawn back to a third');
+      const draw = (times: number) => {
+        const wide = widerFrame(w, frame, times);
+        const scene = localScene(belgium.labelPoint, wide.halfSpan, [belgium.geometry, ...others.map((u) => u.geometry)], wide.width, wide.height);
+        const at = (point: { lng: number; lat: number }): [number, number] => [scene.toScreen(point)[0] + wide.shift[0], scene.toScreen(point)[1] + wide.shift[1]];
+        const path = (id: string): string => scene.paths[1 + others.findIndex((u) => u.id === id)];
+        return { at, path };
+      };
+      const [opens, wide] = [draw(1), draw(1 / smallest)];
+      // The place is where it was, in the middle of the part in view, and a degree is as long as it was.
+      const north = { lng: belgium.labelPoint.lng, lat: belgium.labelPoint.lat + 1 };
+      for (const scene of [opens, wide]) {
+        const [x, y] = scene.at(belgium.labelPoint);
+        assert(Math.abs(x - w / 2) < 0.01 && Math.abs(y - room / 2) < 0.01, `Belgium in the middle of the part in view: ${x}, ${y}`);
       }
-      assert(Math.abs(view.k - 1.5) < 1e-9, `1.5 × 2 × 1.25 × 0.5 × 0.8 is 1.5: ${view.k}`);
-      // No further than eight times, and never smaller than it opens.
-      assertEqual(zoomedSpotView(WHOLE_SPOT, 100, 10, 10).k, MAX_SPOT_ZOOM, 'eight times at most');
-      assertEqual(zoomedSpotView(WHOLE_SPOT, 0.01, 10, 10).k, 1, 'never smaller than whole');
-      assertEqual(keptSpotView({ k: 0.3, x: 40, y: -90 }, w, h, foot), WHOLE_SPOT, 'made smaller, it is whole');
-      // Whole, it can't be moved: not even by the foot its window covers.
-      assertEqual(keptSpotView({ k: 1, x: -50, y: -120 }, w, h, foot), WHOLE_SPOT, 'whole, it lies where it was drawn');
-      // Magnified and dragged as far as it goes each way: the frame stays full of map, and its foot can rise clear of the window.
-      for (const k of [1.2, 2, 5, MAX_SPOT_ZOOM]) {
-        const rise = foot * Math.min(1, k - 1);
-        const far = keptSpotView({ k, x: -1e6, y: -1e6 }, w, h, foot);
-        const near = keptSpotView({ k, x: 1e6, y: 1e6 }, w, h, foot);
-        assert(Math.abs(shown(far, w, h)[0] - w) < 1e-9 && Math.abs(shown(far, w, h)[1] - (h - rise)) < 1e-9, `×${k}: dragged up and left, the drawing's corner is at the frame's, above the window`);
-        assert(Math.abs(shown(near, 0, 0)[0]) < 1e-9 && Math.abs(shown(near, 0, 0)[1]) < 1e-9, `×${k}: dragged down and right, its first corner is at the frame's`);
-        const kept = keptSpotView({ k, x: -w * (k - 1) / 2, y: -h * (k - 1) / 2 }, w, h, foot);
-        assert(Math.abs(kept.x + (w * (k - 1)) / 2) < 1e-9 && Math.abs(kept.y + (h * (k - 1)) / 2) < 1e-9, `×${k}: a view inside the frame is left alone`);
+      assert(Math.abs(opens.at(north)[1] - wide.at(north)[1]) < 0.01, 'the same scale');
+      // France is in both; Iceland, Greece and Morocco are beyond the frame the map opens on, and drawn once it is wide.
+      assert(opens.path('FRA') !== '' && wide.path('FRA') !== '', 'France is drawn either way');
+      for (const far of ['ISL', 'GRC', 'MAR']) {
+        assertEqual(opens.path(far), '', `${far} is beyond the frame the map opens on`);
+        assert(wide.path(far) !== '', `${far} is drawn once the map is drawn back`);
+        // And in view at a third of the size: shrunk towards the place, its label point is inside the frame.
+        const land = realWorld.units.find((u) => u.id === far)!;
+        const [x, y] = wide.at(land.labelPoint);
+        const shown = [w / 2 + (x - w / 2) * smallest, room / 2 + (y - room / 2) * smallest];
+        assert(shown[0] > 0 && shown[0] < w && shown[1] > 0 && shown[1] < h, `${far} is in view at a third: ${shown[0].toFixed(0)}, ${shown[1].toFixed(0)}`);
       }
-      // The rise comes in as the map grows, so a map barely magnified doesn't jump when it closes.
-      assert(Math.abs(keptSpotView({ k: 1.01, x: 0, y: -1e6 }, w, h, foot).y + h * 0.01 + foot * 0.01) < 1e-9, 'barely magnified, it barely rises');
     },
   },
 ];

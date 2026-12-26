@@ -2,16 +2,16 @@
 // are local (framed on the place, at least ~750 km either side, and wider until enough of the frame is
 // other land to tell where it is: lib/spotFrame.ts); China shows the whole country. A place too small
 // to see gets a ring. The text alternative gives what the picture shows (where and how big),
-// never a name. Two fingers magnify it, up to eight times, and one then moves it; each question opens whole
-// (WM, 26 Dec 2026).
+// never a name. Two fingers closing on a World map draw it back, to a third of its size at most, to show more of
+// the world round the place; it can't be made larger than it opens, and each question opens as before (WM, 26 Dec
+// 2026). China's map already shows the whole country and nothing beyond it, so it stays as it is.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import { localScene, outlineSpan } from '../lib/geo';
 import { lambertAzimuthal } from '../lib/projection';
 import { areaText } from '../lib/measure';
 import { formatLatLng } from '../surfaces/describe';
-import { aboveFoot, keptSpotView, spotHalfSpan, WHOLE_SPOT, zoomedSpotView } from '../lib/spotFrame';
-import type { SpotView } from '../lib/spotFrame';
+import { aboveFoot, keptSpotSize, smallestSpot, spotHalfSpan, widerFrame } from '../lib/spotFrame';
 import { GeoScope, GeoUnitRecord, RegionGeometry } from '../types';
 import { useMeasure } from '../ui/measure';
 
@@ -55,7 +55,7 @@ export const SpotMap = ({
   context?: RegionGeometry[];
   /** How much of the map a window over its foot covers (CSS px): the place, or China, is drawn in the middle of the rest. */
   covered?: number;
-  /** Which question this is: a map that was magnified opens whole on the next one, even one about the same place. */
+  /** Which question this is: a map that was drawn back opens as it always did on the next one, even one about the same place. */
   question?: string | number;
 }) => {
   const boxRef = useRef<HTMLElement | null>(null);
@@ -101,6 +101,8 @@ export const SpotMap = ({
   }, [scope, units]);
   /** The part of the drawing behind the window over its foot, in the drawing's units. */
   const foot = Math.min(H / 2, covered * unit);
+  /** Once a player has drawn a map back, the land round the frame is drawn too. Until then the map costs what it did. */
+  const [wide, setWide] = useState(false);
   const scene = useMemo(() => {
     const others = units.filter((u) => u.id !== target.id);
     const shapes = [target.geometry, ...context, ...others.map((u) => u.geometry)];
@@ -109,6 +111,8 @@ export const SpotMap = ({
     let paths: string[];
     let toScreen: (point: { lng: number; lat: number }) => [number, number];
     let shift: [number, number];
+    /** How small two fingers may draw the map, as a share of how it opens: 1 if not at all. */
+    let smallest = 1;
     if (scope === 'china' && chinaBox) {
       // China as large as the part in view allows, a slim margin round it.
       const margin = CHINA_MARGIN * unit;
@@ -130,94 +134,77 @@ export const SpotMap = ({
         [...context, ...others.map((u) => u.geometry)],
       );
       const frame = aboveFoot(W, H, foot, halfSpan);
-      ({ paths, toScreen } = localScene(target.labelPoint, frame.halfSpan, shapes, W, frame.height));
-      shift = [0, frame.shift];
+      smallest = smallestSpot(Math.hypot(W / 2, room / 2), Math.min(W, frame.height) / (2 * frame.halfSpan));
+      // The land it then shows is beyond the frame it opens on: drawn on a frame as many times as wide and as tall.
+      const drawn = widerFrame(W, frame, wide ? 1 / smallest : 1);
+      ({ paths, toScreen } = localScene(target.labelPoint, drawn.halfSpan, shapes, drawn.width, drawn.height));
+      shift = drawn.shift;
     }
     const [targetPath, ...rest] = paths;
     const contextPaths = rest.slice(0, context.length).join('');
     const land = rest.slice(context.length).join('');
-    // Ring a place that would be a speck (Singapore, Hong Kong, Macau).
+    // How big the place is drawn: one that would be a speck gets a ring (Singapore, Hong Kong, Macau).
     const nums = targetPath.match(/-?\d+(\.\d+)?/g)?.map(Number) ?? [];
     const xs = nums.filter((_, i) => i % 2 === 0);
     const ys = nums.filter((_, i) => i % 2 === 1);
-    const small =
-      !xs.length || Math.max(...xs) - Math.min(...xs) < 14 || Math.max(...ys) - Math.min(...ys) < 14 || pathArea(targetPath) < SPECK_AREA;
-    return { targetPath, contextPaths, land, ring: small ? toScreen(target.labelPoint) : null, shift };
-  }, [scope, target, units, context, H, foot, unit, chinaBox]);
+    const drawnSize = xs.length ? { width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys), area: pathArea(targetPath) } : { width: 0, height: 0, area: 0 };
+    return { targetPath, contextPaths, land, drawnSize, at: toScreen(target.labelPoint), shift, smallest };
+  }, [scope, target, units, context, H, foot, unit, chinaBox, wide]);
 
-  // Magnified by a pinch, for the question it was made on: the next place opens whole.
+  // Drawn back by a pinch, for the question it was made on: the next place opens as it always did.
   const of = `${question}:${target.id}`;
-  const [zoomed, setZoomed] = useState<{ of: string; view: SpotView }>({ of, view: WHOLE_SPOT });
-  const view = keptSpotView(zoomed.of === of ? zoomed.view : WHOLE_SPOT, W, H, foot);
-  /** Where each finger (or the mouse, held down) is, in CSS px. */
+  const [drawnBack, setDrawnBack] = useState<{ of: string; size: number }>({ of, size: 1 });
+  const { smallest } = scene;
+  const size = keptSpotSize(drawnBack.of === of ? drawnBack.size : 1, smallest);
+  /** The place, in the middle of the part in view: the map shrinks towards it, so it stays where it is. */
+  const centre = [W / 2, (H - foot) / 2];
+  // A place that has become a speck gets the ring too.
+  const speck = scene.drawnSize.width * size < 14 || scene.drawnSize.height * size < 14 || scene.drawnSize.area * size * size < SPECK_AREA;
+  /** Where each finger is, in CSS px. */
   const fingers = useRef(new Map<number, { x: number; y: number }>());
-  const svgRef = useRef<SVGSVGElement | null>(null);
-  /**
-   * The screen in the drawing's units, read from the drawing itself: where its corner is and how many units a CSS px
-   * is. The drawing's height is a whole number of units, so it is a hair off the box's own shape and corner, and a
-   * map magnified eight times would show the difference.
-   */
-  const onScreen = (): { left: number; top: number; per: number } => {
-    const drawn = svgRef.current?.getScreenCTM();
-    if (drawn && drawn.a > 0) return { left: drawn.e, top: drawn.f, per: 1 / drawn.a };
-    const box = boxRef.current?.getBoundingClientRect();
-    return { left: box?.left ?? 0, top: box?.top ?? 0, per: unit };
-  };
   const onPointerDown = (event: ReactPointerEvent<HTMLElement>): void => {
-    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    if (event.pointerType !== 'touch' || smallest >= 1) return;
     fingers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    // A finger that slides off the map, onto the window over its foot, still moves the map.
+    // A finger that slides off the map, onto the window over its foot, still counts.
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
     } catch {
-      /* A pointer that has already gone can't be held: the map just stops following it at its edge. */
+      // A finger that has already lifted can't be held, and won't say that it lifted: it isn't counted.
+      fingers.current.delete(event.pointerId);
     }
   };
   const onPointerMove = (event: ReactPointerEvent<HTMLElement>): void => {
     const was = fingers.current.get(event.pointerId);
-    if (!was || fingers.current.size > 2) return;
+    if (!was) return;
     const now = { x: event.clientX, y: event.clientY };
     fingers.current.set(event.pointerId, now);
-    const { left, top, per } = onScreen();
+    // Two fingers only: one finger moves nothing, and a third is somebody's palm.
+    if (fingers.current.size !== 2) return;
     const other = [...fingers.current].find(([id]) => id !== event.pointerId)?.[1];
-    setZoomed((last) => {
-      const from = last.of === of ? last.view : WHOLE_SPOT;
-      let next: SpotView;
-      if (other) {
-        // Two fingers: the point between them stays under them as they part, close or travel.
-        const spread = Math.hypot(was.x - other.x, was.y - other.y);
-        if (spread < 1) return last;
-        const middle = { x: (was.x + other.x) / 2, y: (was.y + other.y) / 2 };
-        next = zoomedSpotView(from, Math.hypot(now.x - other.x, now.y - other.y) / spread, (middle.x - left) * per, (middle.y - top) * per);
-        next = { ...next, x: next.x + ((now.x - was.x) / 2) * per, y: next.y + ((now.y - was.y) / 2) * per };
-      } else {
-        // One finger moves a magnified map; a whole one stays where it is.
-        if (from.k === 1) return last;
-        next = { ...from, x: from.x + (now.x - was.x) * per, y: from.y + (now.y - was.y) * per };
-      }
-      return { of, view: keptSpotView(next, W, H, foot) };
-    });
+    const spread = other ? Math.hypot(was.x - other.x, was.y - other.y) : 0;
+    if (!other || spread < 1) return;
+    const by = Math.hypot(now.x - other.x, now.y - other.y) / spread;
+    if (by < 1) setWide(true);
+    setDrawnBack((last) => ({ of, size: keptSpotSize((last.of === of ? last.size : 1) * by, smallest) }));
   };
   const onPointerUp = (event: ReactPointerEvent<HTMLElement>): void => {
     fingers.current.delete(event.pointerId);
   };
   // A trackpad's pinch reaches a page as the wheel with Ctrl held (⌘ and the wheel do the same). Listened to directly,
-  // and not passively, so the browser doesn't magnify the whole page as well. The plain wheel still scrolls.
+  // and not passively, so the browser doesn't shrink the whole page as well. The plain wheel still scrolls.
   useEffect(() => {
     const box = boxRef.current;
-    if (!box) return undefined;
+    if (!box || smallest >= 1) return undefined;
     const onWheel = (event: WheelEvent): void => {
       if (!event.ctrlKey && !event.metaKey) return;
       event.preventDefault();
-      const drawn = svgRef.current?.getScreenCTM();
-      const rect = box.getBoundingClientRect();
-      const [px, py] = drawn && drawn.a > 0 ? [(event.clientX - drawn.e) / drawn.a, (event.clientY - drawn.f) / drawn.d] : [(event.clientX - rect.left) * unit, (event.clientY - rect.top) * unit];
-      const factor = Math.exp(-event.deltaY * 0.01);
-      setZoomed((last) => ({ of, view: keptSpotView(zoomedSpotView(last.of === of ? last.view : WHOLE_SPOT, factor, px, py), W, H, foot) }));
+      const by = Math.exp(-event.deltaY * 0.01);
+      if (by < 1) setWide(true);
+      setDrawnBack((last) => ({ of, size: keptSpotSize((last.of === of ? last.size : 1) * by, smallest) }));
     };
     box.addEventListener('wheel', onWheel, { passive: false });
     return () => box.removeEventListener('wheel', onWheel);
-  }, [of, unit, H, foot]);
+  }, [of, smallest]);
   const measure = useMeasure();
   // No region name: some are place names ("Hong Kong, Macau and Taiwan", "Australia and New Zealand"),
   // which would hint at an option (Gate 3, R4-1). Position and size are what the picture shows.
@@ -225,28 +212,30 @@ export const SpotMap = ({
 
   return (
     <figure
-      className={`spot-map ${scope}${view.k > 1 ? ' zoomed' : ''}`}
+      // `pinches`: this map can be drawn back, so two fingers on it are its own (styles.css).
+      className={`spot-map ${scope}${smallest < 1 ? ' pinches' : ''}`}
       ref={boxRef}
-      // Lines keep their width on the screen however far the map is magnified (styles.css divides by this).
-      style={{ '--zoom': view.k } as CSSProperties}
-      data-zoom={view.k.toFixed(2)}
+      // Lines keep their width on the screen however far the map is drawn back (styles.css divides by this).
+      style={{ '--zoom': size } as CSSProperties}
+      data-zoom={size.toFixed(2)}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
+      onLostPointerCapture={onPointerUp}
     >
-      <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={label}>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={label}>
         <rect width={W} height={H} className="hero-ocean" />
-        <g transform={view.k > 1 ? `translate(${view.x} ${view.y}) scale(${view.k})` : undefined}>
+        <g transform={size < 1 ? `translate(${centre[0] * (1 - size)} ${centre[1] * (1 - size)}) scale(${size})` : undefined}>
         <g transform={scene.shift[0] || scene.shift[1] ? `translate(${scene.shift[0]} ${scene.shift[1]})` : undefined}>
         <path d={scene.contextPaths} className="hero-context" />
         <path d={scene.land} className="hero-land" />
         <path d={scene.targetPath} className="spot-target" />
-        {scene.ring ? (
+        {speck ? (
           <>
-            {/* The ring keeps its size on the screen, so a magnified speck isn't hidden under it. */}
-            <circle cx={scene.ring[0]} cy={scene.ring[1]} r={13 / view.k} className="spot-ring-edge" />
-            <circle cx={scene.ring[0]} cy={scene.ring[1]} r={13 / view.k} className="spot-ring" />
+            {/* The ring keeps its size on the screen as the map is drawn back. */}
+            <circle cx={scene.at[0]} cy={scene.at[1]} r={13 / size} className="spot-ring-edge" />
+            <circle cx={scene.at[0]} cy={scene.at[1]} r={13 / size} className="spot-ring" />
           </>
         ) : null}
         </g>
