@@ -1442,6 +1442,9 @@ export const betaTests = [
       same(parseHash('#/about/china'), { name: 'about', scope: 'china' }, 'About');
       same(parseHash('#/about'), { name: 'about', scope: 'world' }, 'a bare #/about');
       same(routeHash({ name: 'about', scope: 'china' }), '#/about/china', 'About’s address');
+      // It takes no other address: a near miss opens what it opened before, Games.
+      for (const hash of ['#/About', '#/abouts', '#/about.html', '#/learn/world/about', '#/world/about', '#/results/world/about']) check(parseHash(hash).name !== 'about', `${hash} is not About`);
+      same(parseHash('#/about/xyz'), { name: 'about', scope: 'world' }, 'About, with something after it');
       same(parseHash('#/results/china/beta'), { name: 'settings', scope: 'china' }, 'an old link to the beta test’s part of Results');
       for (const hash of ['#/beta', '#/boards/china', '#/league/china/K7QX2M', '#/join/K7QX2M', '#/join/china/K7QX2M', '#/settings/china']) same(routeHash(parseHash(hash)), hash, `round trip ${hash}`);
     },
