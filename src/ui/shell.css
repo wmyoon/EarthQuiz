@@ -2378,7 +2378,9 @@ html:has(dialog.game-intro-dialog[open]) {
   line-height: 1;
 }
 /* The narrowest phones (320 px): the title in smaller type, so what a game is for stays on one line; what is under a
-   step in smaller type too; and less room beside a level's line, which is as wide as the window there. */
+   step in smaller type too; and a level's line with less room beside it and in type a size down. At the usual size the
+   longest line had 1% of its width to spare there, and a browser that draws letters a little wider (Chrome on Linux,
+   which runs the tests on GitHub) put it on two lines; now it has 9%. */
 @media (max-width: 350px) {
   .glass-body > h2:has(.how-game) {
     font-size: 1.1875rem;
@@ -2388,6 +2390,9 @@ html:has(dialog.game-intro-dialog[open]) {
   }
   .level-row {
     padding-inline: var(--space-2);
+  }
+  .level-asks {
+    font-size: 0.8125rem;
   }
 }
 /* A game's start screen and summary: the round bar's arrow, where the logo is elsewhere. */
