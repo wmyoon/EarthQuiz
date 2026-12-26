@@ -206,7 +206,7 @@
 }
 
 /* The name's window (ui/ChangeName.tsx): the player's leagues above the name, under a heading set like the box's own
-   label. The rows aren't pressed, so they are lower than a button. */
+   label. The rows are Results' own (ui/beta.css, .league-list): each is pressed, and opens its league. */
 .name-leagues {
   display: grid;
   gap: var(--space-1);
@@ -220,28 +220,15 @@
   letter-spacing: 0.05em;
   color: var(--color-ink-soft);
 }
-.name-leagues li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  min-height: 2.5rem;
-  padding: var(--space-1) var(--space-3);
-}
-.name-leagues li + li {
-  border-top: var(--line-w) solid var(--color-line);
-}
-.name-leagues .board-name {
-  min-width: 0;
-  font-weight: var(--weight-strong);
-}
-.name-leagues li .meta {
-  flex: none;
-  color: var(--color-ink-soft);
-}
-/* More than three: the list scrolls in place, the fourth row half showing, as Results' own does (ui/beta.css). */
-.name-leagues .board-list:has(> li:nth-child(4)) {
-  max-height: calc(3.5 * 2.5rem + 3 * var(--line-w));
+/* More than three: the list scrolls in place, the fourth row half showing, as Results' own does (ui/beta.css). Each
+   row is one line high (long names are cut short), so 3.5 rows is a fixed height. */
+.name-leagues .league-list:has(> li:nth-child(4)) {
+  --league-row: calc(var(--tap-min) + 2px);
+  max-height: calc(3.5 * var(--league-row));
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+.name-leagues .league-list:has(> li:nth-child(4)) a {
+  min-height: var(--league-row);
+  box-sizing: border-box;
 }

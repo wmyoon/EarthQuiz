@@ -2366,10 +2366,9 @@ test.describe('beta', () => {
     await row.click();
     const sheet = page.getByRole('dialog', { name: 'Change your name' });
     // The player's leagues, each with how many play in it (WM, 26 Dec 2026): they are who sees the name. Over the name,
-    // and not to press: the window is for the name.
+    // in Results' own rows.
     const leagues = sheet.getByRole('list', { name: 'Your leagues' });
-    await expect(leagues.getByRole('listitem')).toHaveText(['Friday quiz4 players', 'Office2 players']);
-    await expect(leagues.getByRole('link')).toHaveCount(0);
+    await expect(leagues.getByRole('listitem')).toHaveText(['Friday quiz4 players ›', 'Office2 players ›']);
     expect((await leagues.boundingBox())!.y, 'over the name').toBeLessThan((await sheet.getByRole('textbox', { name: 'Player name' }).boundingBox())!.y);
     expect(await axeViolations(page)).toEqual([]);
     await page.emulateMedia({ colorScheme: 'dark' });
@@ -2391,6 +2390,36 @@ test.describe('beta', () => {
     await expect(sheet).toHaveCount(0);
     await expect(setting.locator('.meta')).toHaveText('Mei');
     expect(api.bodies('PATCH', '/api/player').at(-1)).toEqual({ name: 'Mei', nameKind: 'own' });
+  });
+
+  test('Settings: each league in the name’s window opens that league, on the map Settings was opened from (WM, 26 Dec 2026)', async ({ page }) => {
+    await seedJoined(page);
+    const api = await mockApi(page, { leagues: [FRIDAY, OFFICE] });
+    for (const scope of ['world', 'china']) {
+      await page.goto(`/#/results/${scope}`);
+      await page.locator('.site-bar').getByRole('link', { name: 'Settings' }).click();
+      await page.getByRole('button', { name: 'Player name' }).click();
+      const sheet = page.getByRole('dialog', { name: 'Change your name' });
+      const rows = sheet.getByRole('list', { name: 'Your leagues' }).getByRole('link');
+      await expect(rows).toHaveText(['Friday quiz4 players ›', 'Office2 players ›']);
+      for (const row of await rows.all()) expect((await row.boundingBox())!.height, 'a finger’s height').toBeGreaterThanOrEqual(44);
+      // A name typed and not saved is left behind, unsent, with the window.
+      await sheet.getByRole('textbox', { name: 'Player name' }).fill('Mei');
+      await rows.nth(1).click();
+      await expect(page).toHaveURL(new RegExp(`#/league/${scope}/K7QX2M$`));
+      await expect(page.getByRole('heading', { level: 2, name: 'Office' })).toBeVisible();
+      // The window went with Settings, and left nothing over the league's page: its own arrow can be pressed.
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await page.locator('.site-back').click();
+      await expect(page).toHaveURL(new RegExp(`#/results/${scope}$`));
+      // The browser's Back, twice, is Settings again: with no window open, and the name as it was.
+      await page.goBack();
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp(`#/settings/${scope}$`));
+      await expect(page.getByRole('button', { name: 'Player name' })).toHaveText('Player nameAmber Heron 27');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
+    expect(api.count('PATCH', '/api/player'), 'no name was sent').toBe(0);
   });
 
   test('Settings: the name’s window says so when the player is in no league, or the leagues can’t be read', async ({ page }) => {

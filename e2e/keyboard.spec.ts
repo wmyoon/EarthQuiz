@@ -105,8 +105,9 @@ for (const phone of PHONES) {
       const sheet = page.getByRole('dialog', { name: 'Change your name' });
       const list = sheet.getByRole('list', { name: 'Your leagues' });
       await expect(list.getByRole('listitem')).toHaveCount(5);
-      const [box, rows] = [(await list.boundingBox())!, await list.getByRole('listitem').evaluateAll((all) => all.map((el) => el.getBoundingClientRect().height))];
+      const [box, rows] = [(await list.boundingBox())!, await list.getByRole('link').evaluateAll((all) => all.map((el) => el.getBoundingClientRect().height))];
       expect(new Set(rows.map(Math.round)).size, 'each row one line high, the long name cut short').toBe(1);
+      expect(rows[0], 'a finger’s height').toBeGreaterThanOrEqual(44);
       expect(box.height / rows[0], 'three and a half rows').toBeGreaterThan(3.3);
       expect(box.height / rows[0], 'three and a half rows').toBeLessThan(3.8);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'scrolls sideways').toBeLessThanOrEqual(0);

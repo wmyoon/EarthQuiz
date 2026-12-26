@@ -224,7 +224,7 @@ export const Settings = ({ scope, onNavigate }: { scope: GeoScope; onNavigate: (
         </Group>
       ) : status === 'joined' && beta?.name ? (
         <Group id="settings-player" title="Player">
-          <ChangeName name={beta.name} />
+          <ChangeName name={beta.name} scope={scope} />
         </Group>
       ) : null}
 
