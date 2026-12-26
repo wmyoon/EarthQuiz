@@ -90,26 +90,26 @@ test('each choice holds after a reload, and a game’s instructions are switched
   await option(page, 'Measurements', 'Imperial').click();
   // The row says how things stand, and opens a switch for each game with a start screen (WM, 26 Dec 2026).
   const row = page.getByRole('button', { name: /^Instructions before a game/ });
-  await expect(row).toHaveText('Instructions before a gameOff for Free Play and Quick Pick');
+  await expect(row).toHaveText('Instructions before a gameOff for Free Practice and Quick Pick');
   await row.click();
   const sheet = page.getByRole('dialog', { name: 'Instructions before a game' });
   await expect(sheet).toContainText('Each game starts with a screen that says how to play it. Switch it off for a game to go straight in.');
   const games = sheet.getByRole('switch');
   expect(await games.evaluateAll((all) => all.map((el) => `${el.getAttribute('aria-label')} ${el.getAttribute('aria-checked') === 'true' ? 'on' : 'off'}`))).toEqual([
-    'Free Play off',
+    'Free Practice off',
     'Pinpoint on',
-    'Quick Pick off',
     'Size Off on',
+    'Quick Pick off',
     'Capital Flight on',
     'Silhouette on',
     'Characters on',
     'Review on',
   ]);
-  expect(await games.evaluateAll((all) => all.map((el) => el.parentElement!.textContent))).toEqual(['Free Play', 'Pinpoint', 'Quick Pick', 'Size Off', 'Capital Flight', 'Silhouette', 'Characters', 'Review']);
+  expect(await games.evaluateAll((all) => all.map((el) => el.parentElement!.textContent))).toEqual(['Free Practice', 'Pinpoint', 'Size Off', 'Quick Pick', 'Capital Flight', 'Silhouette', 'Characters', 'Review']);
   await expectNoAxeViolations(page, 'Instructions before a game');
-  await onOff(page, 'Free Play').click();
+  await onOff(page, 'Free Practice').click();
   await onOff(page, 'Silhouette').click();
-  await expect(onOff(page, 'Free Play')).toHaveAttribute('aria-checked', 'true');
+  await expect(onOff(page, 'Free Practice')).toHaveAttribute('aria-checked', 'true');
   await expect(onOff(page, 'Silhouette')).toHaveAttribute('aria-checked', 'false');
   await sheet.getByRole('button', { name: 'Close' }).click();
   await expect(sheet).toHaveCount(0);
@@ -124,9 +124,9 @@ test('each choice holds after a reload, and a game’s instructions are switched
   await onOff(page, 'Silhouette').click();
   await sheet.getByRole('button', { name: 'Close' }).click();
   await expect(row).toHaveText('Instructions before a gameOn for every game');
-  // Free Play shows how to play again; what was switched off in Settings is the box ticked on a start screen.
+  // Free Practice shows how to play again; what was switched off in Settings is the box ticked on a start screen.
   await tab(page, 'Games').click();
-  await page.getByRole('button', { name: /^Free Play/ }).click();
+  await page.getByRole('button', { name: /^Free Practice/ }).click();
   await expect(page.getByRole('dialog', { name: 'Practise the Daily' })).toBeVisible();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).settings.skipStart)).toEqual({ classic: false, choice: false, silhouette: false });
 });
@@ -278,7 +278,7 @@ test('Imperial: Learn, its tables and the games are in miles, and an area typed 
   await expect(page.getByRole('row', { name: /Monaco/ }).getByRole('cell', { name: '0.8', exact: true })).toBeVisible();
 
   await page.goto('/#/pinpoint/world/medium/all');
-  await expect(page.getByRole('dialog').locator('.setup-help')).toHaveText(/^175 countries, each over 386\ssq\smi\.$/);
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'All but the smallest', exact: true })).toHaveAccessibleDescription(/^175 countries, each over 386\ssq\smi\.$/);
 
   // The Daily's Area question. Today's, and as a tester, so the answer is kept as it will be posted.
   await page.goto(`/#/daily/world/${TODAY}/play`);

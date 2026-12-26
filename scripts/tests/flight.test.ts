@@ -9,11 +9,18 @@ import {
   flightMax,
   flightPool,
   FlightQuestion,
+  FLIGHT_LEVEL_LABEL,
+  FLIGHT_LEVEL_LINE,
+  FLIGHT_LEVELS,
   FLIGHT_MARK_POINTS,
   FLIGHT_MARKS,
-  GAME_LEVELS,
+  FLIGHT_QUESTIONS,
+  flightBestKey,
+  FlightLevel,
+  flightLevelIn,
   LEVEL_MARKS,
-  levelPoints,
+  QUESTION_MARKS,
+  questionMarks,
   hasClearWinner,
   isFlightAnswer,
   levelOfDistances,
@@ -33,12 +40,15 @@ const pools = {
   china: flightPool('china', lightUnitsFromFacts(factsFile('china'))),
 };
 const GAMES = 400;
-const gamesOf = (scope: 'world' | 'china'): FlightQuestion[][] =>
-  Array.from({ length: GAMES }, (_, i) => buildFlightGame(scope, pools[scope], 1000 + i));
+const gamesOf = (scope: 'world' | 'china', level: FlightLevel): FlightQuestion[][] =>
+  Array.from({ length: GAMES }, (_, i) => buildFlightGame(scope, pools[scope], 1000 + i, level));
+/** The mixed game that was played until a level was chosen for all five (26 Dec 2026): its questions carry no marks of their own. */
+const MIXED: Record<'world' | 'china', FlightLevel[]> = { world: ['easy', 'easy', 'medium', 'medium', 'hard'], china: ['medium', 'medium', 'medium', 'hard', 'hard'] };
 
-/** A question as WM saw it in the samples: choices as [capital, km], the answer first. */
-const sampleQuestion = (level: FlightQuestion['level'], choices: Array<[string, number]>): FlightQuestion => ({
+/** A question as WM saw it in the samples: choices as [capital, km], the answer first. `marks`: its own, in a game of one level. */
+const sampleQuestion = (level: FlightQuestion['level'], choices: Array<[string, number]>, marks?: number): FlightQuestion => ({
   level,
+  ...(marks === undefined ? {} : { marks }),
   from: { id: 'X', capital: 'Given' },
   choices: choices.map(([capital, km]) => ({ id: capital, capital, km })),
   answerId: choices[0][0],
@@ -104,7 +114,55 @@ export const flightTests: TestCase[] = [
     },
   },
   {
-    name: "Capital Flight: scoring by level, and part credit by how far a wrong pick was (WM's samples)",
+    name: 'Capital Flight: a game is five questions at the level chosen, each worth 20 (WM, 26 Dec 2026); China has no easy level',
+    run: () => {
+      assertEqual(FLIGHT_LEVELS.world.join(), 'easy,medium,hard', 'World: the levels to choose from');
+      // China: no easy level, where the answer was nearly always Urumqi, Lhasa or Harbin (WM, 23 Dec 2026).
+      assertEqual(FLIGHT_LEVELS.china.join(), 'medium,hard', 'China: the levels to choose from');
+      // The middle level is Normal to a player, `medium` in the code and the records; it alone has no line (WM, 26 Dec 2026).
+      assertEqual(Object.values(FLIGHT_LEVEL_LABEL).join(), 'Easy,Normal,Hard', 'their names');
+      assertEqual(
+        FLIGHT_LEVELS.world.map((level) => FLIGHT_LEVEL_LINE[level] ?? '(none)').join(' | '),
+        'One capital is furthest by a long way. | (none) | One capital is only just furthest.',
+        'and what each asks',
+      );
+      assertEqual(QUESTION_MARKS, 20, 'a question');
+      assertEqual(QUESTION_MARKS * FLIGHT_QUESTIONS, FLIGHT_MARKS, 'five of them');
+      // A level that a map hasn't got (China's easy, or nothing saved) is its first.
+      assertEqual(flightLevelIn('china', 'easy'), 'medium', 'China has no easy level');
+      assertEqual(flightLevelIn('world', undefined), 'easy', 'the World starts at Easy');
+      assertEqual(flightLevelIn('world', 'hard'), 'hard', 'a level it has is kept');
+      // A best for each level. Normal's is where the best was kept before there were levels to choose, and goes on.
+      assertEqual(flightBestKey('world', 'medium'), 'marks:flight:world', 'Normal: the old best goes on');
+      assertEqual(flightBestKey('world', 'easy'), 'marks:flight:world:easy', 'Easy');
+      assertEqual(flightBestKey('china', 'hard'), 'marks:flight:china:hard', 'Hard, in China');
+      for (const scope of ['world', 'china'] as const) {
+        for (const level of FLIGHT_LEVELS[scope]) {
+          const game = buildFlightGame(scope, pools[scope], 1, level);
+          assertEqual(game.length, FLIGHT_QUESTIONS, `${scope} ${level}: five questions`);
+          assertEqual(flightMax(scope, game) / FLIGHT_MARK_POINTS, FLIGHT_MARKS, `${scope} ${level}: a perfect game is 100`);
+          for (const question of game) {
+            assertEqual(question.level, level, `${scope} ${level}: every question`);
+            assertEqual(questionMarks(scope, question), QUESTION_MARKS, `${scope} ${level}: worth 20`);
+            assertEqual(scoreFlight(scope, question, question.answerId), QUESTION_MARKS * FLIGHT_MARK_POINTS, `${scope} ${level}: a right answer`);
+            for (const choice of question.choices) {
+              if (choice.id === question.answerId) continue;
+              const marks = scoreFlight(scope, question, choice.id) / FLIGHT_MARK_POINTS;
+              assert(Number.isInteger(marks) && marks >= 0 && marks <= QUESTION_MARKS / 2, `${scope} ${level}: ${choice.capital} scores ${marks} of ${QUESTION_MARKS}`);
+            }
+          }
+        }
+      }
+      // The same question at any level: worth the same, and part credit by how far the pick was.
+      const berlin = sampleQuestion('hard', [['Madrid', 1868], ['Paris', 877], ['Stockholm', 811], ['Warsaw', 517]], QUESTION_MARKS);
+      assertEqual(scoreFlight('world', berlin, 'Madrid'), 1000, 'right');
+      assertEqual(scoreFlight('china', berlin, 'Madrid'), 1000, 'right, in China as in the World');
+      assertEqual(scoreFlight('world', berlin, 'Paris'), 150, 'Paris');
+      assertEqual(scoreFlight('world', berlin, 'Warsaw'), 0, 'the nearest earns nothing');
+    },
+  },
+  {
+    name: "Capital Flight: a game begun before a level was chosen is marked by each question's level, and part credit by how far a wrong pick was (WM's samples)",
     run: () => {
       const berlin = sampleQuestion('medium', [['Madrid', 1868], ['Paris', 877], ['Stockholm', 811], ['Warsaw', 517]]);
       assertEqual(scoreFlight('world', berlin, 'Madrid'), 1000, 'right, medium');
@@ -121,53 +179,37 @@ export const flightTests: TestCase[] = [
       assertEqual(scoreFlight('world', canberra, 'Suva'), 0, 'Suva: under half a mark');
       assert(isFlightAnswer(canberra, 'London') && !isFlightAnswer(canberra, 'Suva'), 'the answer');
       assertEqual(scoreFlight('world', canberra, 'Nowhere'), 0, 'not a choice');
-      // Two easy, two medium, then one hard, and still 5,000 for a perfect game (WM, 21 Dec 2026).
-      assertEqual(GAME_LEVELS.world.join(), 'easy,easy,medium,medium,hard', 'World: the levels in order');
-      assertEqual(GAME_LEVELS.world.reduce((sum, level) => sum + levelPoints('world', level), 0), 5000, 'World: a perfect game');
-      // China: no easy ones, where the answer was nearly always Urumqi, Lhasa or Harbin (WM, 23 Dec 2026).
-      assertEqual(GAME_LEVELS.china.join(), 'medium,medium,medium,hard,hard', 'China: the levels in order');
     },
   },
   {
-    name: 'Capital Flight: a game is out of 100 marks in World and in China alike (WM, 23 Dec 2026: China’s is scaled to 100, not left at 140)',
+    name: 'Capital Flight: a game begun before a level was chosen was out of 100 marks in World and in China alike (WM, 23 Dec 2026), and still is',
     run: () => {
       for (const scope of ['world', 'china'] as const) {
-        // The marks of the five questions asked add up to 100 exactly, so what each answer shows adds up to the total.
-        assertEqual(GAME_LEVELS[scope].reduce((sum, level) => sum + LEVEL_MARKS[scope][level], 0), FLIGHT_MARKS, `${scope}: the five questions' marks`);
-        assertEqual(flightMax(scope, buildFlightGame(scope, pools[scope], 1)) / FLIGHT_MARK_POINTS, FLIGHT_MARKS, `${scope}: a perfect game`);
+        // The marks of the five questions that were asked add up to 100 exactly.
+        assertEqual(flightMax(scope, MIXED[scope].map((level) => ({ level }))) / FLIGHT_MARK_POINTS, FLIGHT_MARKS, `${scope}: the five questions' marks`);
         for (const level of ['easy', 'medium', 'hard'] as const) {
           assert(Number.isInteger(LEVEL_MARKS[scope][level]) && LEVEL_MARKS[scope][level] > 0, `${scope} ${level}: a whole number of marks`);
-          assertEqual(levelPoints(scope, level), LEVEL_MARKS[scope][level] * 50, `${scope} ${level}: 50 points a mark`);
+          assertEqual(questionMarks(scope, { level }), LEVEL_MARKS[scope][level], `${scope} ${level}: a question with no marks of its own has its level's`);
         }
       }
       assertEqual(JSON.stringify(LEVEL_MARKS.world), '{"easy":10,"medium":20,"hard":40}', 'World: 10, 20, 40');
-      // China's medium and hard are the World's 20 and 40 scaled by 100/140 and rounded: 14.3 and 28.6.
-      assertEqual(LEVEL_MARKS.china.medium, Math.round((20 * 100) / 140), 'China: a medium question');
-      assertEqual(LEVEL_MARKS.china.hard, Math.round((40 * 100) / 140), 'China: a hard question');
-      // A China game begun before its levels changed (two easy, two medium, one hard) is out of what its own questions are worth.
-      assertEqual(flightMax('china', GAME_LEVELS.world.map((level) => ({ level }))) / FLIGHT_MARK_POINTS, 7 + 7 + 14 + 14 + 29, 'by the game itself');
-      // Every answer in China is a whole number of marks too, and a wrong pick never passes half the question's.
-      for (let seed = 1; seed <= 200; seed += 1) {
-        for (const question of buildFlightGame('china', pools.china, seed)) {
-          const worth = LEVEL_MARKS.china[question.level];
-          assertEqual(scoreFlight('china', question, question.answerId), worth * FLIGHT_MARK_POINTS, `China ${seed}: a right answer`);
-          for (const choice of question.choices) {
-            if (choice.id === question.answerId) continue;
-            const marks = scoreFlight('china', question, choice.id) / FLIGHT_MARK_POINTS;
-            assert(Number.isInteger(marks) && marks >= 0 && marks <= worth / 2, `China ${seed}: ${choice.capital} scores ${marks} of ${worth}`);
-          }
-        }
-      }
+      assertEqual(JSON.stringify(LEVEL_MARKS.china), '{"easy":7,"medium":14,"hard":29}', 'China: 14 and 29 (and 7, for a game older still)');
+      // A China game older still (two easy, two medium, one hard) is out of what its own questions are worth.
+      assertEqual(flightMax('china', MIXED.world.map((level) => ({ level }))) / FLIGHT_MARK_POINTS, 7 + 7 + 14 + 14 + 29, 'by the game itself');
+      // A wrong pick in such a game never passes half the question's marks: half of China's 29 is 14.5, so 14 at most.
+      const hard = sampleQuestion('hard', [['A', 2000], ['B', 1999], ['C', 1500], ['D', 1000]]);
+      assertEqual(scoreFlight('china', hard, 'A') / FLIGHT_MARK_POINTS, 29, 'China, hard, right');
+      assertEqual(scoreFlight('china', hard, 'B') / FLIGHT_MARK_POINTS, 14, 'China, hard, the nearest miss');
     },
   },
   {
-    name: 'Capital Flight: every game keeps every rule (400 games each for World and China)',
+    name: 'Capital Flight: every game keeps every rule (400 games at each level the World and China offer)',
     run: () => {
-      for (const scope of ['world', 'china'] as const) {
+      for (const [scope, level] of (['world', 'china'] as const).flatMap((s) => FLIGHT_LEVELS[s].map((l) => [s, l] as const))) {
         const byId = new Map(pools[scope].map((c) => [c.id, c]));
-        for (const [g, game] of gamesOf(scope).entries()) {
-          const where = `${scope} game ${g}`;
-          assertEqual(game.map((q) => q.level).join(), GAME_LEVELS[scope].join(), `${where}: the levels in order`);
+        for (const [g, game] of gamesOf(scope, level).entries()) {
+          const where = `${scope} ${level} game ${g}`;
+          assertEqual(game.map((q) => q.level).join(), Array(FLIGHT_QUESTIONS).fill(level).join(), `${where}: all five at the level`);
           const froms = game.map((q) => q.from.id);
           const answers = game.map((q) => q.answerId);
           assertEqual(new Set(froms).size, 5, `${where}: no given capital twice`);
@@ -210,28 +252,31 @@ export const flightTests: TestCase[] = [
   {
     name: 'Capital Flight: the same seed gives the same game, choices are shuffled, and games vary',
     run: () => {
-      for (const scope of ['world', 'china'] as const) {
-        assertEqual(JSON.stringify(buildFlightGame(scope, pools[scope], 7)), JSON.stringify(buildFlightGame(scope, pools[scope], 7)), `${scope}: repeatable`);
-        const games = gamesOf(scope);
+      for (const [scope, level] of (['world', 'china'] as const).flatMap((s) => FLIGHT_LEVELS[s].map((l) => [s, l] as const))) {
+        assertEqual(JSON.stringify(buildFlightGame(scope, pools[scope], 7, level)), JSON.stringify(buildFlightGame(scope, pools[scope], 7, level)), `${scope} ${level}: repeatable`);
+        const games = gamesOf(scope, level);
         const questions = games.flat();
         // The answer isn't always in the same place among the choices.
         const slots = new Set(questions.map((q) => q.choices.findIndex((c) => c.id === q.answerId)));
         assertEqual(slots.size, 4, `${scope}: the answer can be any of the four`);
         // Plenty of different questions (the same given capital and the same four choices count as one), and most
-        // capitals turn up as the given one.
+        // capitals turn up as the given one. A game of hard questions alone has fewer to draw on than the game that
+        // mixed the levels had, in China above all (34 capitals): of 2,000 questions about 1,460 differ in the World
+        // and about 1,000 in China, measured on 26 Dec 2026 and reported to WM. These floors hold it there.
+        const [least, given] = level === 'hard' ? (scope === 'china' ? [0.45, 0.85] : [0.7, 0.8]) : [0.8, 0.9];
         const distinct = new Set(questions.map((q) => `${q.from.id}>${q.choices.map((c) => c.id).sort().join()}`)).size;
-        assert(distinct > questions.length * 0.8, `${scope}: ${distinct} different questions in ${questions.length}`);
+        assert(distinct > questions.length * least, `${scope} ${level}: ${distinct} different questions in ${questions.length}`);
         const givens = new Set(questions.map((q) => q.from.id)).size;
-        assert(givens >= pools[scope].length * 0.9, `${scope}: ${givens} of ${pools[scope].length} capitals given`);
+        assert(givens >= pools[scope].length * given, `${scope} ${level}: ${givens} of ${pools[scope].length} capitals given`);
       }
     },
   },
   {
     name: 'Capital Flight: a question left unanswered is replaced by a new one of the same level, with nothing repeated',
     run: () => {
-      for (const scope of ['world', 'china'] as const) {
+      for (const [scope, level] of (['world', 'china'] as const).flatMap((s) => FLIGHT_LEVELS[s].map((l) => [s, l] as const))) {
         for (let seed = 1; seed <= 40; seed += 1) {
-          const game = buildFlightGame(scope, pools[scope], seed);
+          const game = buildFlightGame(scope, pools[scope], seed, level);
           const index = seed % game.length;
           const next = replaceFlightQuestion(scope, pools[scope], game, index, seed + 999);
           assertEqual(next.length, game.length, `${scope} ${seed}: five questions`);
@@ -240,6 +285,7 @@ export const flightTests: TestCase[] = [
           });
           const fresh = next[index];
           assertEqual(fresh.level, game[index].level, `${scope} ${seed}: same level`);
+          assertEqual(fresh.marks, QUESTION_MARKS, `${scope} ${seed}: same marks`);
           assert(!game.some((q) => q.from.id === fresh.from.id), `${scope} ${seed}: a new given city`);
           assert(!game.some((q) => q.answerId === fresh.answerId), `${scope} ${seed}: a new answer`);
           assertEqual(new Set(next.map((q) => q.from.id)).size, 5, `${scope} ${seed}: no given city twice`);
@@ -260,6 +306,11 @@ export const flightTests: TestCase[] = [
       assertEqual(flightAnswerScore('china', question('medium'), 700), 5000, 'China, medium, right');
       assertEqual(flightAnswerScore('china', question('hard'), 1450), 5000, 'China, hard, right');
       assertEqual(flightAnswerScore('china', question('medium'), 350), 2500, 'China, medium, the most part credit');
+      // In a game of one level a question is worth 20 at any level: 1,000 points is gold.
+      for (const level of ['easy', 'medium', 'hard'] as const) {
+        assertEqual(flightAnswerScore('world', { ...question(level), marks: QUESTION_MARKS }, 1000), 5000, `${level}, worth 20, right`);
+        assertEqual(flightAnswerScore('china', { ...question(level), marks: QUESTION_MARKS }, 500), 2500, `${level}, worth 20, the most part credit`);
+      }
     },
   },
 ];

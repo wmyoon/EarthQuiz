@@ -641,7 +641,7 @@ test.describe('beta', () => {
     expect(api.stored.some((e) => e.kind === 'round')).toBe(false);
     // The second says it was taken up again, and each what kind of question was on screen. Never the answers.
     expect(api.stored.filter((e) => e.kind === 'start').map((e) => e.back ?? 0)).toEqual([0, 1]);
-    // (Free Play asks its five kinds in an order of its own each round: when the second is a place to find, its progress
+    // (Free Practice asks its five kinds in an order of its own each round: when the second is a place to find, its progress
     // also says on which map, the globe or the flat one. That isn't an answer either.)
     const fields = new Set(api.play().flatMap((e) => Object.keys(e)));
     fields.delete('map');
@@ -834,7 +834,7 @@ test.describe('beta', () => {
       await mockApi(page);
       await page.goto(`/${hash}`);
       await joinFromPrompt(page);
-      const how = page.getByRole('dialog', { name: /^(How to play|Practise the Daily)$/ });
+      const how = page.getByRole('dialog', { name: /^(Free Practice Practise the Daily|Quick Pick Name countries on the map)$/ });
       await expect(how).toBeVisible();
       await expect(page).toHaveURL(new RegExp(`${hash.replace(/\/(play|resume)$/, '')}$`));
       await page.waitForTimeout(500); // at human speed: taps just after joining are ignored (Root.tsx)
@@ -1354,7 +1354,7 @@ test.describe('beta', () => {
     const pass = page.getByRole('button', { name: canShare ? 'Share' : 'Copy result', exact: true });
     await expect(pass).toHaveClass(/\bprimary\b/);
     await expect(page.getByRole('button', { name: canShare ? 'Copy result' : 'Share', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Play Free Play' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Play Free Practice' })).toHaveCount(0);
     await expectMainOnRight(pass, page.getByRole('button', { name: /^Practise \d again \(unscored\)$/ }));
     await expect(page.locator('.round-summary .button.primary:visible')).toHaveCount(1);
     // Where the XP came from, shown with the league part in place too (WM, 15 Dec 2026).
@@ -1477,7 +1477,7 @@ test.describe('beta', () => {
     expect((api.bodies('POST', `/api/daily/world/${TODAY}`) as Array<{ startId: string | null }>).map((post) => post.startId)).toEqual([null]);
   });
 
-  test('no clock anywhere, and Hint only outside the Daily: today’s Daily, an old one, and Free Play', async ({ page }) => {
+  test('no clock anywhere, and Hint only outside the Daily: today’s Daily, an old one, and Free Practice', async ({ page }) => {
     await seedJoined(page);
     await mockApi(page, { leagues: [FRIDAY] });
     for (const [path, hint] of [[`/#/daily/china/${TODAY}/play`, 0], ['/#/daily/china/2026-12-02/play', 0], ['/#/classic/china/play', 1]] as const) {
@@ -2795,6 +2795,10 @@ test.describe('beta', () => {
     );
     await expect(dialog.locator('.welcome-text')).toContainText('It’s kept for up to 12 months.'); // sooner if unused (WM, 19 Dec 2026)
     await expect(page.getByRole('button', { name: 'Leave the beta' })).toBeVisible();
+    // Two answers, to leave or to stay: it can't be put off with "Not now", which was confusing (WM, 26 Dec 2026).
+    await expect(dialog.getByRole('button')).toHaveText(['Leave the beta', 'Stay in the beta']);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
     expect(await axeViolations(page)).toEqual([]);
     // Longer than the smallest phone shows: the buttons stay, and the rest of the text is reached from the keyboard too.
     const before = page.viewportSize()!;

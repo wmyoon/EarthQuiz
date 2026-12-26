@@ -6,7 +6,8 @@ import { createPortal } from 'react-dom';
 import './beta.css';
 
 type Props = {
-  title: string;
+  /** Words, or a game's name over its title (ui/StartScreen). */
+  title: ReactNode;
   /** Put away: a click elsewhere, Escape, or the foot's own button closing it. */
   onClose: () => void;
   /** The one button at the foot. */

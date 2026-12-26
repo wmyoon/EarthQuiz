@@ -9,7 +9,7 @@ Boundaries: Natural Earth (World) and World Bank Official Boundaries (China). Co
 ## Games
 
 - [The Daily](https://earthquiz.org/#/daily/world): five new questions every day, the same for everyone. A new one starts at 00:00 UTC.
-- [Free Play](https://earthquiz.org/#/classic/world): unlimited rounds in the Daily's format, for training: questions about a place's outline, where it is on the map, its capital, its population and its area, each about a different place. No clock.
+- [Free Practice](https://earthquiz.org/#/classic/world): unlimited rounds in the Daily's format, for training: questions about a place's outline, where it is on the map, its capital, its population and its area, each about a different place. No clock.
 - [Pinpoint](https://earthquiz.org/#/pinpoint/world): find each country on a 3D globe.
 - [Quick Pick](https://earthquiz.org/#/choice/world/all): name the place filled in on the map from four choices, against the clock.
 - [Size Off](https://earthquiz.org/#/bigger/world): which of two places is bigger, by population or by area.

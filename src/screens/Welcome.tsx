@@ -2,7 +2,8 @@
 // window over Home. First launch is a welcome: what the app offers, then one small line with the agreement and
 // the data policy link (WM, 10 Dec 2026). No "For adults (18+)" there since 21 Dec 2026 (WM): it made the app look
 // like an adults-only product; the About page still says the beta is for adults. Shown before anything is sent. When what
-// the beta records has changed, it asks again with the privacy text instead. Joining is the agreement.
+// the beta records has changed, it asks again with the privacy text instead: stay or leave, with no "Not now" (WM,
+// 26 Dec 2026: it was confusing; until then it put the question off for the visit). Joining is the agreement.
 // No name is asked for (WM, 20 Dec 2026): that waits until a league is started or joined. So only someone who came
 // by a league's invitation gets the name step here, as they're joining one.
 // Not now: on first launch the app doesn't start (Root sends the tab away); from Results it just closes.
@@ -41,8 +42,6 @@ type Props = {
   onDone: () => void;
   /** A backup's progress has just been put on this device (the name step's Import progress). */
   onImported: () => void;
-  /** Asked again: not now, for this visit (nothing is sent meanwhile). */
-  onLater: () => void;
 };
 
 /** The welcome's overview of the app (WM, 10 Dec 2026; Compete, 11 Dec 2026), word for word. Each line has one of the
@@ -102,7 +101,6 @@ export const Welcome = ({
   onNotNow,
   onDone,
   onImported,
-  onLater,
 }: Props) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -403,9 +401,6 @@ export const Welcome = ({
               <a href="#/beta" onClick={() => policyLink("changed")}>
                 Data policy
               </a>
-              <button type="button" className="mini-button" onClick={onLater}>
-                Not now
-              </button>
             </p>
           ) : (
             <p className="welcome-terms">

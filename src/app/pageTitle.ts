@@ -16,7 +16,7 @@ export const SITE_TITLE = 'EarthQuiz: daily geography quiz and map games';
 const SCREEN_TITLE: Record<Route['name'], string> = {
   home: 'EarthQuiz',
   front: 'EarthQuiz',
-  classic: 'Free Play',
+  classic: 'Free Practice',
   daily: 'Daily',
   pinpoint: 'Pinpoint',
   review: 'Review',

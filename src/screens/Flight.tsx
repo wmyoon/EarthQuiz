@@ -1,5 +1,6 @@
-// Capital Flight (WM, 21 Dec 2026): given a capital, pick the one of four that is furthest away. Five questions,
-// getting harder (GAME_LEVELS, engine/flight.ts). The reveal draws a line from the given capital to each choice on a small
+// Capital Flight (WM, 21 Dec 2026): given a capital, pick the one of four that is furthest away. Five questions, all
+// at the level chosen in the window before them: easy, medium or hard (WM, 26 Dec 2026; FLIGHT_LEVELS, engine/flight.ts;
+// until then a game went from easy to hard). The reveal draws a line from the given capital to each choice on a small
 // globe, and lists them furthest first with their countries and distances. Counts for XP and Results, not the Passport.
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { AnswerRows } from '../app/AnswerRows';
@@ -14,16 +15,23 @@ import {
   flightMax,
   FlightCapital,
   FlightLevel,
+  flightLevelIn,
   flightPool,
   FlightQuestion,
+  FLIGHT_LEVEL_CHOICE,
+  FLIGHT_LEVEL_LABEL,
+  FLIGHT_LEVEL_LINE,
+  FLIGHT_LEVELS,
   FLIGHT_MARK_POINTS,
-  LEVEL_MARKS,
+  FLIGHT_QUESTIONS,
+  flightBestKey,
+  questionMarks,
   replaceFlightQuestion,
   scoreFlight,
 } from '../engine/flight';
 import { flightScoring } from '../engine/gameScoring';
 import { answersXp, answersXpNote, type LevelInfo } from '../engine/levels';
-import { marksBestKey, scoreBand } from '../engine/scoring';
+import { scoreBand } from '../engine/scoring';
 import { midpointOf } from '../lib/geo';
 import { distanceText } from '../lib/measure';
 import { lightUnitsFromFacts } from '../lib/registry';
@@ -31,7 +39,7 @@ import { shortChineseName, shortEnglishName } from '../lib/strings';
 import { answerCount, holdAnswer } from '../beta/answers';
 import { medalsWon, recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
-import { awardPracticeXp, recordBest } from '../store/progress';
+import { awardPracticeXp, loadBest, loadSettings, recordBest, saveSettings } from '../store/progress';
 import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
 import { GeoScope, GeoUnitRecord } from '../types';
 import { useInRound } from '../ui/AppShell';
@@ -39,6 +47,7 @@ import { AwayNote } from '../ui/AwayNote';
 import { Best, BestLine } from '../ui/BestLine';
 import { FourNames } from '../ui/FourNames';
 import { LEAVE_NOTE } from '../ui/LeaveRound';
+import { LevelChoice } from '../ui/LevelChoice';
 import { LevelProgress } from '../ui/LevelProgress';
 import { useMeasure } from '../ui/measure';
 import { onPress } from '../ui/press';
@@ -60,12 +69,26 @@ const KEYS = ['1', '2', '3', '4'];
 /** China's globe: the whole country, twice as big, as in Silhouette's reveal. */
 const CHINA_MIDDLE = { lng: 104, lat: 36 };
 
-const LEVEL_NAME: Record<FlightLevel, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 /** The globe's box: the drawn globe's size, so nothing moves when the reveal's 3D globe takes its place. */
 const GLOBE_PX = 200;
 
-/** Shared with other tabs through sharedRun. `shown`: the question on screen has been seen, so leaving it replaces it. */
-type Saved = Versioned & { scope: GeoScope; questions: FlightQuestion[]; picks: Array<string | null>; index: number; shown?: boolean };
+/**
+ * Shared with other tabs through sharedRun. `shown`: the question on screen has been seen, so leaving it replaces it.
+ * `level`: the one chosen for all five questions; absent from a game saved before there was a choice (26 Dec 2026),
+ * which went from easy to hard and is played out as it was.
+ */
+type Saved = Versioned & { scope: GeoScope; level?: FlightLevel; questions: FlightQuestion[]; picks: Array<string | null>; index: number; shown?: boolean };
+
+/**
+ * The level Capital Flight was last played at on this map, where it starts again. Kept only since there were levels to
+ * choose (WM, 26 Dec 2026): someone with a best from before them was playing a game with medium at its middle, and
+ * goes on at Normal (`medium`), with that best, until they choose (as in Quick Pick). Anyone else starts at the first level.
+ */
+const lastLevel = (scope: GeoScope): FlightLevel => {
+  const saved = loadSettings().flightLevel?.[scope];
+  if (saved) return flightLevelIn(scope, saved);
+  return loadBest(flightBestKey(scope, 'medium')) === null && loadBest(`flight:${scope}`) === null ? FLIGHT_LEVELS[scope][0] : 'medium';
+};
 
 const readSaved = (scope: GeoScope): Saved | null => {
   try {
@@ -135,7 +158,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
   const answered = round ? round.picks.filter(Boolean).length : 0;
   const roundDone = Boolean(round && answered >= round.questions.length) && showSummary;
   useInRound(Boolean(round) && !roundDone);
-  useRoundRecord(round && !intro && answered < round.questions.length ? { roundId: round.runId, mode: 'flight', scope, questions: round.questions.length, answered } : null);
+  useRoundRecord(round && !intro && answered < round.questions.length ? { roundId: round.runId, mode: 'flight', scope, questions: round.questions.length, answered, setup: round.level } : null);
   // Beta: when the question on screen appeared, for how long its answer took (the totals: beta/answers.ts).
   const questionShownAt = useRef(0);
   const shownRun = round?.runId;
@@ -145,9 +168,12 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
     questionShownAt.current = performance.now();
   }, [shownRun, shownIndex, shownQuestion, intro]);
 
-  const start = (): void => {
+  const start = (level: FlightLevel): void => {
     if (!pool.length) return;
-    const next: Saved = { runId: newRunId(), v: 0, scope, questions: buildFlightGame(scope, pool, newSeed()), picks: Array(5).fill(null), index: 0, shown: true };
+    const next: Saved = {
+      runId: newRunId(), v: 0, scope, level,
+      questions: buildFlightGame(scope, pool, newSeed(), level), picks: Array<string | null>(FLIGHT_QUESTIONS).fill(null), index: 0, shown: true,
+    };
     publishRun(next);
     setRound(next);
     setAway(null);
@@ -187,12 +213,21 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
       comeBack(saved);
       setSavedForResume(null);
     } else {
-      start();
+      start(lastLevel(scope));
       setIntro(!autoStart && !skipsStart('flight'));
     }
     window.history.replaceState(null, '', `#/flight/${scope}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pool, autoStart]);
+
+  /** The game's level; with none on screen, the next one's. A game from before there were any to choose has none. */
+  const level = round ? round.level : lastLevel(scope);
+  /** The level the next game is played at: this one's, or for a game from before the choice, the one a new game starts at. */
+  const nextLevel = level ?? lastLevel(scope);
+  const playFromIntro = (): void => {
+    saveSettings({ flightLevel: { ...loadSettings().flightLevel, [scope]: nextLevel } }); // it starts at this level next time
+    setIntro(false);
+  };
 
   /** Applies a change as the run's next version, shared with other tabs. */
   const update = (change: Partial<Pick<Saved, 'picks' | 'index'>>): Saved => {
@@ -236,7 +271,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
   const bandAt = (saved: Saved, i: number) => scoreBand(flightAnswerScore(scope, saved.questions[i], pointsAt(saved, i)));
   /** The game in marks: an answer's, what its question is worth, and the whole game's (100, unless it was saved before its levels changed). */
   const marksAt = (saved: Saved, i: number): number => pointsAt(saved, i) / FLIGHT_MARK_POINTS;
-  const worthAt = (saved: Saved, i: number): number => LEVEL_MARKS[scope][saved.questions[i].level];
+  const worthAt = (saved: Saved, i: number): number => questionMarks(scope, saved.questions[i]);
   const mostOf = (saved: Saved): number => flightMax(scope, saved.questions) / FLIGHT_MARK_POINTS;
 
   const finishRound = (finished: Saved): void => {
@@ -245,11 +280,16 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
     const scaled = finished.questions.map((q, i) => flightAnswerScore(scope, q, points[i]));
     const marks = total / FLIGHT_MARK_POINTS;
     setXp(awardPracticeXp(answersXp(scaled), { scope, mode: 'flight', score: total, max: flightMax(scope, finished.questions), marks, outOf: mostOf(finished) }));
-    // The best in marks, afresh beside the old one in points (which is left as it was: Games reads it for "New").
-    const result = recordBest(marksBestKey(`flight:${scope}`), marks);
+    // The best in marks, one for each level, afresh beside the old one in points (which is left as it was: Games reads
+    // it for "New"). A game from before there were levels to choose counts for Normal's, where its best went on.
+    const result = recordBest(flightBestKey(scope, finished.level ?? 'medium'), marks);
     setBest({ best: result.isNew ? marks : result.previous, isNew: result.isNew && result.previous !== null });
-    // The beta's record of the round stays in exact points, as every game's does.
-    recordRound({ roundId: finished.runId, mode: 'flight', scope, score: total, max: flightMax(scope, finished.questions), questions: finished.questions.length, medals: medalsWon(scaled) });
+    // The beta's record of the round stays in exact points, as every game's does; its level is how it was set up.
+    recordRound({
+      roundId: finished.runId, mode: 'flight', scope, score: total, max: flightMax(scope, finished.questions), questions: finished.questions.length,
+      setup: finished.level,
+      medals: medalsWon(scaled),
+    });
   };
 
   const pick = (id: string): void => {
@@ -371,6 +411,8 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
             <>
               {/* "Capital Flight · World" doesn't fit a phone's bar beside the score: there it's "Capital" (WM, 21 Dec 2026). */}
               Capital<span className="phone-sr-only"> Flight</span>
+              {/* The level, where the bar has room for it, as in Silhouette. */}
+              {level ? <span className="round-scope"> · {FLIGHT_LEVEL_LABEL[level]}</span> : null}
             </>
           }
           leave={roundDone ? undefined : { onQuit: leaveIntro, note: LEAVE_NOTE }}
@@ -391,7 +433,23 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
         <h1 className="page-title">Capital Flight · {scope === 'world' ? 'World' : 'China'}</h1>
       )}
 
-      {intro ? <GameIntro how={howCapitalFlight(scope)} skip="flight" onPlay={() => setIntro(false)} onLeave={leaveIntro} /> : null}
+      {intro ? (
+        <GameIntro
+          how={howCapitalFlight(scope)}
+          skip="flight"
+          setup={
+            <LevelChoice
+              label={FLIGHT_LEVEL_CHOICE}
+              value={nextLevel}
+              options={FLIGHT_LEVELS[scope].map((option) => [option, FLIGHT_LEVEL_LABEL[option], FLIGHT_LEVEL_LINE[option]])}
+              // Five other questions: the one behind the window was of the other level.
+              onChange={(next) => next !== level && start(next)}
+            />
+          }
+          onPlay={playFromIntro}
+          onLeave={leaveIntro}
+        />
+      ) : null}
 
       <section className="card quiz-card flight">
         {failed ? (
@@ -401,7 +459,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
         ) : !round ? (
           opened ? (
             <div className="actions">
-              <button type="button" className="button primary" onClick={start}>
+              <button type="button" className="button primary" onClick={() => start(nextLevel)}>
                 Play
               </button>
             </div>
@@ -410,12 +468,15 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
           )
         ) : roundDone ? (
           <>
-            <p className="eyebrow">Capital Flight complete · {scope === 'world' ? 'World' : 'China'}</p>
+            <p className="eyebrow">
+              Capital Flight complete · {level ? `${FLIGHT_LEVEL_LABEL[level]} · ` : ''}
+              {scope === 'world' ? 'World' : 'China'}
+            </p>
             <SummaryHead headingRef={headingRef} marks={total} most={mostOf(round)} end={`${correct} of ${round.questions.length} correct`} />
             <SummaryMedals medals={round.questions.map((_, i) => bandAt(round, i))}>
-              <GameScoringHelp lines={flightScoring(scope)} legend={false} />
+              <GameScoringHelp lines={flightScoring(scope, round.questions)} legend={false} />
             </SummaryMedals>
-            <BestLine best={best} />
+            <BestLine best={best} setup />
             {xp ? (
               <LevelProgress
                 info={xp.after}
@@ -437,7 +498,8 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
                 return {
                   key: `${i}-${q.from.id}`,
                   lead: `From ${q.from.capital}`,
-                  rest: LEVEL_NAME[q.level].toLowerCase(),
+                  // A game of one level says it once, over the score; one from before the choice, on each question.
+                  rest: level ? '' : FLIGHT_LEVEL_LABEL[q.level].toLowerCase(),
                   score: pointsAt(round, i),
                   per: FLIGHT_MARK_POINTS,
                   outOf: worthAt(round, i),
@@ -453,14 +515,25 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
               })}
             />
             <div className="actions-row">
-              <button type="button" className="button primary" onClick={start}>
+              <button type="button" className="button primary" onClick={() => start(nextLevel)}>
                 Play again
+              </button>
+              {/* Back to the window, whether or not its box says to skip it: the way to another level, as in Silhouette. */}
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => {
+                  start(nextLevel);
+                  setIntro(true);
+                }}
+              >
+                Change setup
               </button>
             </div>
           </>
         ) : question ? (
           <>
-            {/* No level or points above the question (WM, 21 Dec 2026): the summary has each question's level. */}
+            {/* No level or points above the question (WM, 21 Dec 2026): the summary has the game's level. */}
             <div className="pair-head flight-head">
               <h2>
                 Which city is furthest from <span className="flight-from">{question.from.capital}</span>?

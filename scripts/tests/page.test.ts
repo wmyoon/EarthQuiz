@@ -141,7 +141,7 @@ export const pageTests: TestCase[] = [
         '#/china': 'Games: China · EarthQuiz',
         '#/home': SITE_TITLE,
         '#/home/china': 'Home: China · EarthQuiz',
-        '#/classic/world': 'Free Play: World · EarthQuiz',
+        '#/classic/world': 'Free Practice: World · EarthQuiz',
         '#/daily/world': 'Daily: World · EarthQuiz',
         '#/pinpoint/china': 'Pinpoint: China · EarthQuiz',
         '#/choice/world/europe': 'Quick Pick: World · EarthQuiz',

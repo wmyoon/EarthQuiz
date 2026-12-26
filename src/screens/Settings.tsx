@@ -36,8 +36,9 @@ const Group = ({ id, title, children }: { id: string; title: string; children: R
   </section>
 );
 
-/** The games with a start screen, in the Games page's order; one added later follows them. */
-const GAMES_ORDER: StartGame[] = ['classic', 'pinpoint', 'choice', 'bigger', 'flight', 'silhouette', 'characters', 'review'];
+/** The games with a start screen, in the Games page's order (Size Off before Quick Pick: WM, 26 Dec 2026); one added
+ * later follows them. */
+const GAMES_ORDER: StartGame[] = ['classic', 'pinpoint', 'bigger', 'choice', 'flight', 'silhouette', 'characters', 'review'];
 const INTRO_GAMES: StartGame[] = [...GAMES_ORDER, ...START_GAMES.filter((game) => !GAMES_ORDER.includes(game))];
 
 /**

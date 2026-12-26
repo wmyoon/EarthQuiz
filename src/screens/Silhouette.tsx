@@ -522,10 +522,9 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
           skip="silhouette"
           setup={
             <LevelChoice
-              label="Outlines"
+              label="Which outlines?"
               value={level}
-              options={OUTLINE_LEVELS.map((option) => [option, OUTLINE_LEVEL_LABEL[option]])}
-              says={OUTLINE_LEVEL_LINE[level]}
+              options={OUTLINE_LEVELS.map((option) => [option, OUTLINE_LEVEL_LABEL[option], OUTLINE_LEVEL_LINE[option]])}
               // Five other outlines: the one behind the window has been seen as the other level shows it.
               onChange={(next) => next !== level && start(next)}
             />

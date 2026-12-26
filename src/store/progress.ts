@@ -92,6 +92,8 @@ export type Settings = {
   charLevel?: 'easy' | 'advanced';
   /** Silhouette's last level, for the World and China alike. */
   outlineLevel?: 'upright' | 'rotated';
+  /** Capital Flight's last level on each map. (China has no easy one.) None saved: see `lastLevel` in screens/Flight.tsx. */
+  flightLevel?: Partial<Record<GeoScope, 'easy' | 'medium' | 'hard'>>;
   /** Learn's Map / Tables switch and its choice of table as last left, so the Learn tab reopens there. */
   learnView?: 'map' | 'tables';
   learnTable?: 'capitals' | 'ranks';
@@ -395,6 +397,12 @@ const sanitizeSettings = (input: unknown): Settings => {
   if (raw.nameLevel === 'easy' || raw.nameLevel === 'medium') out.nameLevel = raw.nameLevel;
   if (raw.charLevel === 'easy' || raw.charLevel === 'advanced') out.charLevel = raw.charLevel;
   if (raw.outlineLevel === 'upright' || raw.outlineLevel === 'rotated') out.outlineLevel = raw.outlineLevel;
+  const flightLevel: Settings['flightLevel'] = {};
+  for (const scope of ['world', 'china'] as const) {
+    const value = raw.flightLevel?.[scope];
+    if (value === 'easy' || value === 'medium' || value === 'hard') flightLevel[scope] = value;
+  }
+  if (Object.keys(flightLevel).length) out.flightLevel = flightLevel;
   if (raw.learnView === 'map' || raw.learnView === 'tables') out.learnView = raw.learnView;
   if (raw.learnTable === 'capitals' || raw.learnTable === 'ranks') out.learnTable = raw.learnTable;
   if (typeof raw.learnCapitals === 'boolean') out.learnCapitals = raw.learnCapitals;
