@@ -361,6 +361,47 @@ html[data-focused] .app-frame {
   outline: 2px solid var(--color-focus);
   outline-offset: -4px;
 }
+/* On or off, changed at once (ui/Switch.tsx): the switch of a phone's own settings, in the app's ink. The knob on the
+   right, on a dark track, is on. The one round control in the app (WM, 26 Dec 2026): a phone's user knows it at a
+   glance. 32 px to the eye, 44 px to the finger. */
+.switch {
+  flex: none;
+  position: relative;
+  box-sizing: border-box;
+  width: 52px;
+  height: 32px;
+  padding: 0;
+  border: var(--line-w) solid var(--color-line-strong);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+.switch::before {
+  content: '';
+  position: absolute;
+  inset: -7px -6px; /* from the border's outer edge: 44 px high */
+}
+.switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--color-ink-soft);
+  transition: left var(--motion-fast) var(--ease-out);
+}
+.switch[aria-checked='true'] {
+  background: var(--color-ink);
+}
+.switch[aria-checked='true'] .switch-knob {
+  left: 23px;
+  background: var(--color-bg);
+}
+.switch:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
 .page-head {
   display: grid;
   gap: var(--space-1);

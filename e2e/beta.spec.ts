@@ -581,7 +581,7 @@ test.describe('beta', () => {
     await page.goto('/#/results/china');
     await page.getByRole('link', { name: 'Settings' }).click();
     for (const way of [back, page.getByRole('button', { name: 'Data policy, back to Settings' })]) {
-      await page.getByRole('region', { name: 'Delete' }).getByRole('link', { name: 'Data policy' }).click();
+      await page.getByRole('region', { name: 'Help and about' }).getByRole('link', { name: 'Data policy' }).click();
       await expect(heading).toBeVisible();
       if (way !== back) await expect(way).toBeInViewport({ ratio: 1 });
       await way.click();
@@ -2413,14 +2413,17 @@ test.describe('beta', () => {
       el.dispatchEvent(new Event('input', { bubbles: true }));
     }, 'x'.repeat(length));
 
-  test('feedback: a box in Settings; what’s typed is sent once, as typed, and the row says Sent; with no connection it says so and keeps the text', async ({ page }) => {
+  test('feedback: a box in Settings; what’s typed is sent once, as typed, and the row says Sent.; with no connection it says so and keeps the text', async ({ page }) => {
     await seedJoined(page);
     const options: MockOptions = { notes: 'offline' };
     const api = await mockApi(page, options);
     await page.goto('/#/settings/world');
     const row = page.locator('.setting').filter({ hasText: 'Feedback' });
-    await expect(row.locator('.meta')).toHaveText('Say what you think of EarthQuiz');
-    const write = row.getByRole('button', { name: 'Write', exact: true });
+    await expect(row.locator('.meta')).toHaveText('Report a problem, or say what you think of EarthQuiz');
+    // The whole row is pressed (WM, 26 Dec 2026): it has an arrow, and no button of its own.
+    const write = row.getByRole('button', { name: /^Feedback/ });
+    await expect(write).toHaveText('FeedbackReport a problem, or say what you think of EarthQuiz');
+    expect((await write.boundingBox())!.width).toBeGreaterThanOrEqual((await row.boundingBox())!.width - 1);
     await write.click();
     const sheet = page.getByRole('dialog', { name: 'Feedback' });
     const box = sheet.getByRole('textbox', { name: 'What works, and what doesn’t?' });
@@ -2467,16 +2470,18 @@ test.describe('beta', () => {
     await expect(box).toHaveValue(typed);
     options.release!();
     await expect(sheet).toHaveCount(0);
-    await expect(row.getByRole('status')).toHaveText('Sent');
+    await expect(row.getByRole('status')).toHaveText('Sent.');
+    await expect(row.locator('.setting-done')).toHaveText('Sent.'); // in the row, for the eye
     await shoot(page, 'feedback-sent');
     const sent = api.bodies('POST', '/api/feedback') as Array<Record<string, unknown>>;
     expect(sent.map((body) => body.text)).toEqual([typed, typed]); // the try without a connection, then the one that arrived
     expect(Object.keys(sent[1]).sort()).toEqual(['appVersion', 'device', 'text']); // and nothing else: not the screen, not a name
     expect(api.calls.filter((c) => c.path === '/api/feedback').every((c) => c.auth === `Device ${KEY}`)).toBe(true);
-    // Another one starts empty, and "Sent" goes as the box opens.
+    // Another one starts empty, and "Sent." goes as the box opens.
     await write.click();
     await expect(box).toHaveValue('');
     await expect(row.getByRole('status')).toHaveText('');
+    await expect(row.locator('.setting-done')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(sheet).toHaveCount(0);
     await expect(write).toBeFocused();
@@ -2595,7 +2600,7 @@ test.describe('beta', () => {
     await mark.click();
     await expect(page).toHaveURL(/#\/settings\/world$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeFocused();
-    await expect(page.getByRole('button', { name: 'Leave the beta test' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Delete everything' })).toBeVisible();
     // Not on any other screen, Settings included.
     await expect(page.locator('.beta-mark')).toHaveCount(0);
     await page.goto('/#/learn/world');
@@ -2623,7 +2628,9 @@ test.describe('beta', () => {
     const api = await mockApi(page);
     const visits = await fakeWikipedia(page);
     await page.goto('/#/settings/world');
-    await page.getByRole('button', { name: 'Leave the beta test', exact: true }).click();
+    // In Settings it is "Delete everything", with the button Delete (WM, 26 Dec 2026); its window is as it was.
+    await expect(page.getByRole('button', { name: 'Delete everything', exact: true })).toHaveText('Delete');
+    await page.getByRole('button', { name: 'Delete everything', exact: true }).click();
     const confirm = page.getByRole('alertdialog', { name: 'Leave the beta test?' });
     await expect(confirm).toContainText(
       'This deletes everything: your scores, name, leagues and records of play on the server, and all your progress on this device. You’ll start again from the beginning. This can’t be undone.',
@@ -2692,7 +2699,9 @@ test.describe('beta', () => {
     const api = await mockApi(page, { leave: 'offline' });
     await page.goto('/#/settings/world');
     const before = await page.evaluate(() => localStorage.getItem('geofusion-v3'));
-    await page.getByRole('button', { name: 'Leave the beta test', exact: true }).click();
+    // In Settings it is "Delete everything", with the button Delete (WM, 26 Dec 2026); its window is as it was.
+    await expect(page.getByRole('button', { name: 'Delete everything', exact: true })).toHaveText('Delete');
+    await page.getByRole('button', { name: 'Delete everything', exact: true }).click();
     const confirm = page.getByRole('alertdialog', { name: 'Leave the beta test?' });
     await confirm.getByRole('button', { name: 'Leave and delete everything' }).click();
     await expect(confirm.getByRole('alert')).toHaveText('Couldn’t reach EarthQuiz. Nothing has been deleted; try again when you’re online.');
@@ -2886,19 +2895,24 @@ test.describe('beta', () => {
     await expect(card).toBeVisible();
     // Why a copy is worth having (WM, 17 Dec 2026).
     await expect(card).toContainText(
-      'Some browsers, such as Safari, can delete your progress after 7 days without a visit. EarthQuiz’s data policy is not to ask who you are or keep a copy, so export one now and then to be safe.',
+      'Some browsers, such as Safari, can delete your progress after 7 days without a visit. EarthQuiz’s data policy is not to ask who you are or keep a copy of your progress, so export one now and then to be safe.',
     );
+    // Two rows, each with one button (WM, 26 Dec 2026): what a row last said stands in that row.
+    const [exportRow, importRow] = [card.locator('.setting').filter({ hasText: 'Export progress' }), card.locator('.setting').filter({ hasText: 'Import progress' })];
+    await expect(exportRow).toHaveText('Export progressSave a copy, or move it to another device.Export');
+    await expect(importRow).toHaveText('Import progressReplaces the progress on this device.Import');
     // The file holds the beta key, and says so (audit S-02, 13 Dec 2026).
     await expect(card.locator('.file-key')).toHaveText('The file also holds your beta key, which lets anyone with it play as you. Keep it to yourself.');
     // Export: the file holds this device's progress.
     const [download] = await Promise.all([page.waitForEvent('download'), card.getByRole('button', { name: 'Export progress' }).click()]);
     expect(download.suggestedFilename()).toMatch(/^earthquiz-progress-\d{4}-\d\d-\d\d\.json$/);
     const saved = JSON.parse(await readFile((await download.path())!, 'utf8'));
-    await expect(card.getByRole('status')).toHaveText('Progress exported.');
+    await expect(exportRow.getByRole('status')).toHaveText('Progress exported.');
     // A file that isn't one of ours: says so, and nothing changes.
     const choose = (text: string) => card.locator('input[type="file"]').setInputFiles({ name: 'p.json', mimeType: 'application/json', buffer: Buffer.from(text) });
     await choose('{}');
-    await expect(card.getByRole('status')).toHaveText('That isn’t an EarthQuiz progress file.');
+    await expect(importRow.getByRole('status')).toHaveText('That isn’t an EarthQuiz progress file.');
+    await expect(card.getByRole('status')).toHaveCount(1); // one answer at a time: Export's has gone
     // Import: the choices in the file are on the page straight away, and its progress is on Results.
     const xpOnResults = async (): Promise<string> => {
       await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Results' }).click();
@@ -2910,7 +2924,8 @@ test.describe('beta', () => {
     expect(await xpOnResults()).not.toBe('4,321');
     await choose(JSON.stringify({ ...saved, xp: 4321, settings: { ...saved.settings, measure: 'imperial', sound: 'off' } }));
     await expect(card.getByRole('status')).toHaveText('Progress imported.');
-    for (const name of ['Imperial', 'Off']) await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: 'Imperial', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('switch', { name: 'Sound' })).toHaveAttribute('aria-checked', 'false');
     expect(await xpOnResults()).toBe('4,321');
     expect(await axeViolations(page)).toEqual([]);
     // Recorded: that it was done, never the file. (The one that isn't ours wasn't an import.)
@@ -2923,12 +2938,14 @@ test.describe('beta', () => {
     const account = () => page.evaluate(() => { const { key, name } = JSON.parse(localStorage.getItem('geofusion-v3')!).beta; return [key, name]; });
     const older = (xp: number, name = 'Older Name') => JSON.stringify({ ...saved, xp, beta: { ...saved.beta, key: OLD_KEY, name } });
     await choose(older(5555));
-    const ask = card.getByRole('group', { name: 'Import this file?' });
+    // It asks in a window, as every other question is asked (WM, 26 Dec 2026).
+    const ask = page.getByRole('alertdialog', { name: 'Import this file?' });
     // Its name now, not when the file was made.
     await expect(ask).toContainText('This file is for the beta account Old Name 10. This device will switch to it and keep the leagues of both. Amber Heron 27 and its posted scores will be deleted.');
     await expect(ask).not.toContainText('more progress'); // the file has more than this device
     expect(await axeViolations(page)).toEqual([]);
     await expectMainOnRight(ask.getByRole('button', { name: 'Import', exact: true }), ask.getByRole('button', { name: 'Cancel' }));
+    await expect(ask.getByRole('button', { name: 'Cancel' })).toBeFocused(); // the one that changes nothing
     await ask.getByRole('button', { name: 'Cancel' }).click();
     await expect(ask).toHaveCount(0);
     expect(await account()).toEqual([KEY, 'Amber Heron 27']);
@@ -2956,7 +2973,7 @@ test.describe('beta', () => {
     const file = (xp: number) => JSON.stringify({ app: 'earthquiz', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp, xpCurve: 2, beta: { key: OLD_KEY, playerId: '9', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION, acceptedAt: '2026-12-01T00:00:00Z' } });
     const choose = (xp: number) => card.locator('input[type="file"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(file(xp)) });
     const now = () => page.evaluate(() => { const { beta, xp } = JSON.parse(localStorage.getItem('geofusion-v3')!); return [beta?.key, beta?.name, xp ?? 0]; });
-    const ask = card.getByRole('group', { name: 'Import this file?' });
+    const ask = page.getByRole('alertdialog', { name: 'Import this file?' });
     // Another account under the same name, with more progress: one player to anyone who looks, so nothing is asked.
     await choose(20000);
     await expect(card.getByRole('status')).toHaveText('Progress imported.');
@@ -2966,7 +2983,7 @@ test.describe('beta', () => {
     expect(api.calls.filter((c) => c.method === 'DELETE' && c.path === '/api/player').map((c) => c.auth)).toEqual([`Device ${KEY}`]);
     // A file with less progress than this device: it says so, and Cancel keeps what's here.
     await choose(100);
-    await expect(ask).toHaveText(/^This device has more progress than this file \(20,000 XP here, 100 XP in the file\)\./);
+    await expect(ask).toHaveText(/^Import this file\?This device has more progress than this file \(20,000 XP here, 100 XP in the file\)\./);
     expect(await axeViolations(page)).toEqual([]);
     await ask.getByRole('button', { name: 'Cancel' }).click();
     expect((await now())[2]).toBe(20000);
@@ -3059,7 +3076,7 @@ test.describe('beta', () => {
     const file = (xp: number, name: string) => JSON.stringify({ app: 'geofusion', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp, xpCurve: 2, beta: { key: OLD_KEY, playerId: '9', name, nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION, acceptedAt: '2026-12-01T00:00:00Z' } });
     const choose = (xp: number, name = 'Old Name 10') => card.locator('input[type="file"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(file(xp, name)) });
     const now = () => page.evaluate(() => { const { beta, xp } = JSON.parse(localStorage.getItem('geofusion-v3')!); return [beta?.key, beta?.name, xp ?? 0]; });
-    const which = card.getByRole('group', { name: 'Which player name should this device use?' });
+    const which = page.getByRole('alertdialog', { name: 'Which player name should this device use?' });
     // Cancel leaves the device as it was.
     await choose(1111);
     await expect(which).toContainText('EarthQuiz can’t find the beta account in this file, but you can still use its name. This device: Amber Heron 27 · File: Old Name 10');
@@ -3081,7 +3098,7 @@ test.describe('beta', () => {
     // The name is refused: it says why, nothing has changed, and Keep still works.
     await choose(4444, 'Tomorrow 10');
     await which.getByRole('button', { name: 'Use Tomorrow 10' }).click();
-    await expect(card.getByRole('alert')).toHaveText('You can change your name once a day. Try again tomorrow.');
+    await expect(which.getByRole('alert')).toHaveText('You can change your name once a day. Try again tomorrow.'); // in the window, which stays
     expect((await now())[2]).toBe(3333);
     await which.getByRole('button', { name: /^Keep / }).click();
     await expect(card.getByRole('status')).toHaveText('Progress imported.');

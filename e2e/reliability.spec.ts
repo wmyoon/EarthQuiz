@@ -63,14 +63,14 @@ test('progress that can\'t be saved shows one note, once', async ({ page }) => {
   await expect(note).toHaveCount(1);
   // More failing saves (the sound switch saves a setting) don't add or repeat the note.
   await page.getByRole('link', { name: 'Settings' }).click();
-  const sound = (name: string) => page.getByRole('group', { name: 'Sound' }).getByRole('button', { name });
-  await sound('Off').click();
-  await expect(sound('Off')).toHaveAttribute('aria-pressed', 'true'); // still works for this visit
-  await sound('On').click();
+  const sound = page.getByRole('switch', { name: 'Sound' });
+  await sound.click();
+  await expect(sound).toHaveAttribute('aria-checked', 'false'); // still works for this visit
+  await sound.click();
   await expect(note).toHaveCount(1);
   await note.getByRole('button', { name: 'Dismiss' }).click();
   await expect(note).toHaveCount(0);
-  await sound('Off').click();
+  await sound.click();
   await page.locator('nav.tab-bar a', { hasText: 'Learn' }).click();
   await page.locator('nav.tab-bar a', { hasText: 'Games' }).click();
   await expect(page.locator('nav.mode-tiles')).toBeVisible();

@@ -40,9 +40,11 @@ export const ChangeName = ({ name }: { name: string }) => {
 
   return (
     <>
+      {/* One verb to a button in Settings (WM, 26 Dec 2026): the row beside it says what is changed. */}
       <button
         type="button"
         className="mini-button"
+        aria-label="Change name"
         onClick={() => {
           pick.reset(name);
           setError('');
@@ -50,7 +52,7 @@ export const ChangeName = ({ name }: { name: string }) => {
           setOpen(true);
         }}
       >
-        Change name
+        Change
       </button>
       {done ? (
         <span className="sr-only" role="status">

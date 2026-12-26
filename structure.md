@@ -38,7 +38,7 @@ src/
     Passport.tsx           Passport: stamps and medals (PaintedGlobe3D.tsx, AlbersPainted.tsx)
     Results.tsx, results.css   Results: leagues, the Daily (DailyPart.tsx), level, streak, skills, history (ui/JumpBar.tsx goes to each)
     DailyHistory.tsx, daily-history.css   Daily History, opened from Results: the Daily's figures, and a calendar of past Dailies to play
-    Settings.tsx, settings.css   Settings, behind the gear: sound, metric or imperial, name, backup, reset, leaving
+    Settings.tsx, settings.css   Settings, behind the gear, in a phone's order: name, sound, metric or imperial, instructions, backup, help and about, reset, delete
     MiniGlobe.tsx          small static globe for reveals
   engine/                  pure game rules, no DOM (covered by `npm test`)
     scoring.ts             the scoring table: an exact score out of 5,000, its mark out of 10 and its medal
@@ -93,10 +93,11 @@ src/
     NamePicker.tsx         the window a place or a city is picked in, over the round
     OutdatedNote.tsx       "EarthQuiz needs updating", over every screen but a question, once the server has refused this copy as too old (src/beta/outdated.ts)
     RoundBar.tsx, Sheet.tsx, LevelProgress.tsx, NewStamps.tsx, SpotTimer.tsx,
-    SoundToggle.tsx, sound.ts, Segmented.tsx (one of a few choices), MetricIcon.tsx, people.tsx, column.ts, theme.ts
+    SoundToggle.tsx, sound.ts, Segmented.tsx (one of a few choices), Switch.tsx (on or off), MetricIcon.tsx, people.tsx, column.ts, theme.ts
+    SettingRow.tsx         a row of Settings: a name, a line about it and its control, or a row pressed whole, with an arrow
     FourNames.tsx          four names to pick one from (Name It, Capital Flight)
     LevelChoice.tsx        what a round asks, chosen in the window before it (Pinpoint, Name It, Characters)
-    TesterNote.tsx         what a tester sends in their own words: the feedback box (Settings) and the form for a mistake in a question (an answer's window)
+    TesterNote.tsx         what a tester sends in their own words: the Feedback row and its box (Settings) and the form for a mistake in a question (an answer's window)
     measure.ts             the player's choice of metric or imperial
   lib/
     registry.ts            loads and normalises the place registries from public/data

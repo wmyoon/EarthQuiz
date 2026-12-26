@@ -79,7 +79,7 @@ for (const phone of PHONES) {
         ['results', 'Start a league', 'Start a league', 'League name', ['Start', 'Close']],
         ['results', 'Join a league', 'Join a league', 'Code', ['Join', 'Close']],
         ['settings', 'Change name', 'Change your name', 'Player name', ['Suggest another', 'Save', 'Cancel']],
-        ['settings', 'Write', 'Feedback', 'What works, and what doesn’t?', ['Send', 'Cancel', 'Close']],
+        ['settings', 'Feedback', 'Feedback', 'What works, and what doesn’t?', ['Send', 'Cancel', 'Close']],
       ] as const) {
         await page.goto(`/#/${screen}/world`);
         await page.getByRole('button', { name: opener }).click();

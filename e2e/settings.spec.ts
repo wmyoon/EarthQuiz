@@ -1,7 +1,8 @@
-// Settings (WM's usability plan, item 10, 16 Dec 2026): the gear that opens it, that each choice holds and takes
-// effect, what Reset clears, and the row of buttons that reaches each part of Results. The name, the backup and
-// leaving have theirs in beta.spec.ts; sound, in app.spec.ts.
+// Settings (WM's usability plan, item 10, 16 Dec 2026; in a phone's order since 26 Dec 2026): the gear that opens it,
+// its parts and their order, that each choice holds and takes effect, what Reset clears, and the row of buttons that
+// reaches each part of Results. The name, the backup and leaving have theirs in beta.spec.ts; sound, in app.spec.ts.
 import AxeBuilder from '@axe-core/playwright';
+import { BETA_TERMS_VERSION } from '../src/api/contract';
 import { expect, Page, test } from './fixtures';
 import { dialTo } from './dial';
 
@@ -24,6 +25,10 @@ const PLAYED = {
 };
 
 const option = (page: Page, setting: string, name: string) => page.getByRole('group', { name: setting }).getByRole('button', { name, exact: true });
+/** A switch, by what it switches: on or off, changed at once. */
+const onOff = (page: Page, name: string) => page.getByRole('switch', { name, exact: true });
+/** A part of the page: the label over its card. */
+const part = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
 const tab = (page: Page, name: string) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name });
 
 const expectNoAxeViolations = async (page: Page, what: string): Promise<void> => {
@@ -49,6 +54,11 @@ test('the gear on every tab opens Settings, and its title goes back to where it 
     const box = (await gear.boundingBox())!;
     expect(Math.min(box.width, box.height), hash).toBeGreaterThanOrEqual(44);
     expect((await gear.locator('svg').boundingBox())!.width, hash).toBeGreaterThan(10);
+    // In the top right corner, after World / 中国 (WM, 26 Dec 2026), its drawing in line with the cards under it.
+    const [bar, map] = [(await page.locator('.site-bar').boundingBox())!, (await page.getByRole('group', { name: 'World or China' }).boundingBox())!];
+    expect(box.x, `${hash}: after the switch`).toBeGreaterThanOrEqual(map.x + map.width - 1);
+    expect(bar.x + bar.width - (box.x + box.width), `${hash}: at the right edge`).toBeLessThanOrEqual(8);
+    expect(Math.abs(box.y - map.y), `${hash}: on the switch's line`).toBeLessThanOrEqual(2);
     await gear.click();
     expect(new URL(page.url()).hash).toBe(`#/settings/${scope}`);
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeFocused();
@@ -60,7 +70,7 @@ test('the gear on every tab opens Settings, and its title goes back to where it 
   }
 });
 
-test('each choice holds after a reload, and How to play comes back for the games that skip it', async ({ page }) => {
+test('each choice holds after a reload, and a game’s instructions are switched back on', async ({ page }) => {
   await seed(page, { ...PLAYED, settings: { skipStart: { classic: true, choice: true } } });
   for (const size of [{ width: 390, height: 664 }, { width: 375, height: 548 }, { width: 320, height: 568 }]) {
     await page.setViewportSize(size);
@@ -68,24 +78,117 @@ test('each choice holds after a reload, and How to play comes back for the games
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${size.width} wide: scrolls sideways`).toBeLessThanOrEqual(0);
   }
-  await expect(option(page, 'Sound', 'On')).toHaveAttribute('aria-pressed', 'true');
+  // Sound is a phone's switch, 44 px to the finger; Measurements a choice of two.
+  const sound = onOff(page, 'Sound');
+  await expect(sound).toHaveAttribute('aria-checked', 'true');
+  expect(await sound.evaluate((el) => getComputedStyle(el, '::before').height), 'a finger’s size').toBe('44px');
   await expect(option(page, 'Measurements', 'Metric')).toHaveAttribute('aria-pressed', 'true');
   await expectNoAxeViolations(page, 'Settings');
 
-  await option(page, 'Sound', 'Off').click();
+  await sound.click();
+  await expect(sound).toHaveAttribute('aria-checked', 'false');
   await option(page, 'Measurements', 'Imperial').click();
-  await expect(page.getByText('Show instructions, before a game')).toBeVisible();
-  await expect(page.getByText('Skipped for Free Play and Name It')).toBeVisible();
-  await page.getByRole('button', { name: 'Show again' }).click();
-  await expect(page.getByText('No games skip them.')).toBeFocused(); // the button has gone
+  // The row says how things stand, and opens a switch for each game with a start screen (WM, 26 Dec 2026).
+  const row = page.getByRole('button', { name: /^Instructions before a game/ });
+  await expect(row).toHaveText('Instructions before a gameOff for Free Play and Name It');
+  await row.click();
+  const sheet = page.getByRole('dialog', { name: 'Instructions before a game' });
+  await expect(sheet).toContainText('Each game starts with a screen that says how to play it. Switch it off for a game to go straight in.');
+  const games = sheet.getByRole('switch');
+  expect(await games.evaluateAll((all) => all.map((el) => `${el.getAttribute('aria-label')} ${el.getAttribute('aria-checked') === 'true' ? 'on' : 'off'}`))).toEqual([
+    'Free Play off',
+    'Pinpoint on',
+    'Name It off',
+    'Size Off on',
+    'Capital Flight on',
+    'Silhouette on',
+    'Characters on',
+    'Review on',
+  ]);
+  expect(await games.evaluateAll((all) => all.map((el) => el.parentElement!.textContent))).toEqual(['Free Play', 'Pinpoint', 'Name It', 'Size Off', 'Capital Flight', 'Silhouette', 'Characters', 'Review']);
+  await expectNoAxeViolations(page, 'Instructions before a game');
+  await onOff(page, 'Free Play').click();
+  await onOff(page, 'Silhouette').click();
+  await expect(onOff(page, 'Free Play')).toHaveAttribute('aria-checked', 'true');
+  await expect(onOff(page, 'Silhouette')).toHaveAttribute('aria-checked', 'false');
+  await sheet.getByRole('button', { name: 'Close' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(row).toBeFocused();
+  await expect(row).toHaveText('Instructions before a gameOff for Name It and Silhouette');
   await page.reload();
-  await expect(option(page, 'Sound', 'Off')).toHaveAttribute('aria-pressed', 'true');
+  await expect(sound).toHaveAttribute('aria-checked', 'false');
   await expect(option(page, 'Measurements', 'Imperial')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByText('No games skip them.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Show again' })).toHaveCount(0);
+  await expect(row).toHaveText('Instructions before a gameOff for Name It and Silhouette');
+  await row.click();
+  await onOff(page, 'Name It').click();
+  await onOff(page, 'Silhouette').click();
+  await sheet.getByRole('button', { name: 'Close' }).click();
+  await expect(row).toHaveText('Instructions before a gameOn for every game');
+  // Free Play shows how to play again; what was switched off in Settings is the box ticked on a start screen.
   await tab(page, 'Games').click();
   await page.getByRole('button', { name: /^Free Play/ }).click();
   await expect(page.getByRole('dialog', { name: 'Practise the Daily' })).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).settings.skipStart)).toEqual({ classic: false, choice: false, silhouette: false });
+});
+
+test('Settings is in a phone’s order: who you are, what you choose, a copy, help and about, and last what can’t be undone (WM, 26 Dec 2026)', async ({ page }) => {
+  // Just started: joined with no name (the shared fixture's tester has one), and no round played.
+  await seed(page, { settings: { dailyHelp: 'seen' }, beta: { key: 'T'.repeat(43), playerId: '42', name: '', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION, acceptedAt: '2026-01-01T00:00:00.000Z' } });
+  await page.goto('/#/settings/world');
+  const parts = page.locator('main.settings > section > h2');
+  const rows = (name: string) => part(page, name).locator('.setting strong');
+  await expect(parts).toHaveText(['Preferences', 'Back up your progress', 'Help and about', 'Delete']);
+  await expect(rows('Preferences')).toHaveText(['Sound', 'Measurements', 'Instructions before a game']);
+  await expect(rows('Back up your progress')).toHaveText(['Export progress', 'Import progress']);
+  await expect(rows('Help and about')).toHaveText(['How to play', 'Feedback', 'About EarthQuiz', 'Data policy']);
+  await expect(rows('Delete')).toHaveText(['Delete everything']); // nothing to reset until a round is played
+  await expect(part(page, 'Help and about').locator('.setting').filter({ hasText: 'How to play' })).toContainText('The Daily and every game');
+  await expect(part(page, 'Delete')).toContainText('Your scores, name, leagues and records of play on the server, and all your progress on this device.');
+  // A button is one verb, and the buttons are one width; what deletes is last on the page, over the version.
+  const buttons = page.locator('main.settings .setting > .mini-button');
+  await expect(buttons).toHaveText(['Export', 'Import', 'Delete']);
+  expect(new Set(await buttons.evaluateAll((all) => all.map((el) => Math.round(el.getBoundingClientRect().width)))).size, 'one width').toBe(1);
+  await expect(page.locator('main.settings > :last-child')).toHaveText(/^Version \d+\.\d+\.\d+$/);
+  // Each row that opens something is pressed whole: as wide as its card's inside, and a finger's height.
+  for (const row of await page.locator('main.settings .go-hit').all()) {
+    const [box, card] = [(await row.boundingBox())!, (await row.locator('xpath=ancestor::div[contains(@class, "settings-card")]').boundingBox())!];
+    expect(box.height, await row.innerText()).toBeGreaterThanOrEqual(44);
+    expect(box.width, await row.innerText()).toBeGreaterThanOrEqual(card.width - 34);
+  }
+  // How to play and About are the site's own pages; the Data policy is the app's.
+  await expect(page.getByRole('link', { name: /^How to play/ })).toHaveAttribute('href', '/how-to-play');
+  await expect(page.getByRole('link', { name: 'About EarthQuiz' })).toHaveAttribute('href', '/about');
+  await page.getByRole('link', { name: 'Data policy', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Data policy' })).toBeVisible();
+  await page.getByRole('button', { name: 'Data policy, back to Settings' }).click();
+  // With no connection the site's pages can't open (they are not in the offline copy): the row says so, and the app stays.
+  await page.context().setOffline(true);
+  await page.getByRole('link', { name: /^How to play/ }).click();
+  await expect(part(page, 'Help and about').getByRole('alert')).toHaveText('Couldn’t reach EarthQuiz. Check your connection and try again.');
+  await expect(page).toHaveURL(/#\/settings\/world$/);
+  await expectNoAxeViolations(page, 'Settings, offline');
+  await page.context().setOffline(false);
+  await page.getByRole('link', { name: /^How to play/ }).click();
+  await expect(page).toHaveURL(/\/how-to-play$/);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('How to play');
+});
+
+test('Settings after a while: the player’s name comes first, and Reset stands with Delete', async ({ page }) => {
+  await seed(page, PLAYED);
+  for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }]) {
+    await page.setViewportSize(size);
+    await page.goto('/#/settings/world');
+    await expect(page.locator('main.settings > section > h2')).toHaveText(['Player', 'Preferences', 'Back up your progress', 'Help and about', 'Reset and delete']);
+    await expect(part(page, 'Player').locator('.setting')).toHaveText(/^Player nameAmber Heron 27Change$/);
+    await expect(part(page, 'Reset and delete').locator('.setting strong')).toHaveText(['Reset your skills', 'Delete everything']);
+    await expect(page.locator('main.settings .setting > .mini-button')).toHaveText(['Change', 'Export', 'Import', 'Reset', 'Delete']);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${size.width} wide: scrolls sideways`).toBeLessThanOrEqual(0);
+    // No row's words run under its control.
+    for (const row of await page.locator('main.settings .setting:not(.is-go)').all()) {
+      const [words, control] = [(await row.locator('.setting-text').boundingBox())!, (await row.locator(':scope > :not(.setting-text):not(dialog)').first().boundingBox())!];
+      expect(words.x + words.width, await row.innerText()).toBeLessThanOrEqual(control.x);
+    }
+  }
 });
 
 test('Imperial: Learn, its tables and the games are in miles, and an area typed in square miles is sent in km²', async ({ page }) => {
@@ -140,10 +243,12 @@ test('Imperial: Learn, its tables and the games are in miles, and an area typed 
 test('Reset your skills: one map’s average scores go; level and history stay (WM, 16 Dec 2026)', async ({ page }) => {
   await seed(page, PLAYED);
   await page.goto('/#/settings/world');
-  const reset = page.getByRole('button', { name: /^Reset your skills:/ });
-  await expect(reset).toHaveText(['Reset your skills: World']); // no rounds in China, so nothing to reset there
+  const reset = page.getByRole('button', { name: 'Reset your skills', exact: true });
+  await expect(reset).toHaveText('Reset');
   await reset.click();
+  // No rounds in China, so nothing to reset there: the window asks about World alone.
   const ask = page.getByRole('alertdialog', { name: 'Reset your World skills?' });
+  await expect(ask.getByRole('group', { name: 'World or China' })).toHaveCount(0);
   const [keep, go] = [ask.getByRole('button', { name: 'Keep them' }), ask.getByRole('button', { name: 'Reset World skills' })];
   await expect(keep).toBeFocused();
   const [left, right] = [(await keep.boundingBox())!, (await go.boundingBox())!];
@@ -155,11 +260,44 @@ test('Reset your skills: one map’s average scores go; level and history stay (
   await go.click();
   await expect(page.getByText('World skills reset.')).toBeFocused();
   await expect(reset).toHaveCount(0);
+  // The row stays to say so, under the same label; opened again, there is nothing to reset and no row.
+  await expect(part(page, 'Reset and delete').locator('.setting strong')).toHaveText(['Reset your skills', 'Delete everything']);
 
   await tab(page, 'Results').click();
   await expect(page.locator('.results-stats').first()).toContainText('450');
   await expect(page.locator('.history-list').first()).toContainText('18,000 / 25,000');
   await expect(page.locator('.skill-list li')).toHaveCount(0);
+  await page.locator('.site-bar').getByRole('link', { name: 'Settings' }).click();
+  await expect(part(page, 'Delete').locator('.setting strong')).toHaveText(['Delete everything']);
+  await expect(page.getByText('Reset your skills')).toHaveCount(0);
+});
+
+test('Reset your skills, with rounds on both maps: one button, and its window asks which map', async ({ page }) => {
+  const played = PLAYED.scopes.world;
+  await seed(page, { ...PLAYED, scopes: { world: played, china: played } });
+  await page.goto('/#/settings/world');
+  const reset = page.getByRole('button', { name: 'Reset your skills', exact: true });
+  await expect(reset).toHaveCount(1);
+  await reset.click();
+  const ask = page.getByRole('alertdialog', { name: 'Reset your skills?' });
+  const map = (name: string) => ask.getByRole('group', { name: 'World or China' }).getByRole('button', { name });
+  await expect(map('World')).toHaveAttribute('aria-pressed', 'true');
+  await expect(ask).toContainText('Your average score for each kind of question starts again for World.');
+  await expectNoAxeViolations(page, 'Reset your skills?');
+  await map('China').click();
+  await expect(ask).toContainText('Your average score for each kind of question starts again for China. Your level, streak, stamps and history stay. This can’t be undone.');
+  await ask.getByRole('button', { name: 'Reset China skills' }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'China skills reset.' })).toBeVisible();
+  // World is still there to reset: the button stays, with the focus back on it, and now asks about World alone.
+  await expect(reset).toBeFocused();
+  const rounds = () => page.evaluate(() => { const { scopes } = JSON.parse(localStorage.getItem('geofusion-v3')!); return [scopes.world.roundsPlayed ?? 0, scopes.china.roundsPlayed ?? 0]; });
+  expect(await rounds()).toEqual([1, 0]);
+  await reset.click();
+  await expect(page.getByText('China skills reset.')).toHaveCount(0); // what the last one said goes as this one is asked
+  await page.getByRole('alertdialog', { name: 'Reset your World skills?' }).getByRole('button', { name: 'Reset World skills' }).click();
+  await expect(page.getByText('World skills reset.')).toBeFocused();
+  expect(await rounds()).toEqual([0, 0]);
 });
 
 /** Until the page is still: a tap on one of Results' buttons scrolls it. */
