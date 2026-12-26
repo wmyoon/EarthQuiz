@@ -233,8 +233,7 @@ test('every page a row of Settings opens is in the app, with its arrow back to S
     expect(new URL(page.url()).hash, `${href}: its address`).toBe(href);
     await expect(title, `${href}: its arrow`).toHaveAccessibleName(/, back to Settings$/);
     await expect(page.locator('.site-bar').getByRole('link', { name: 'Settings' }), `${href}: no gear`).toHaveCount(0);
-    // Which tab is lit isn't checked here: the data policy lights Games, as it did before Settings was rearranged
-    // (About's own test checks that About lights none).
+    await expect(page.locator('nav.tab-bar a[aria-current="page"]'), `${href}: under no tab`).toHaveCount(0);
     await title.click();
     await expect(page).toHaveURL(/#\/settings\/china$/);
     await expect(title, `after ${href}: where Settings was opened`).toHaveAccessibleName('Settings, back to Results');

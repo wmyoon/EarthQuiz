@@ -29,8 +29,9 @@ export type Tab = 'play' | 'learn' | 'results' | 'passport';
 
 /** Which tab a screen belongs to: Learn includes its tables; leagues are under Results; every game screen is under Games (the tab's key is still 'play'); Settings and About are under none. */
 export const tabOf = (route: Route): Tab | null =>
-  // Home is the cover, not a fifth place: no tab is lit on it (WM, 22 Dec 2026).
-  route.name === 'settings' || route.name === 'about' || route.name === 'front'
+  // Home is the cover, not a fifth place: no tab is lit on it (WM, 22 Dec 2026). Nor on Settings and the pages read
+  // from it; the data policy lit Games until WM's word of 26 Dec 2026.
+  route.name === 'settings' || route.name === 'about' || route.name === 'beta' || route.name === 'front'
     ? null
     : route.name === 'passport'
       ? 'passport'
