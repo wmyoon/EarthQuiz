@@ -1,10 +1,9 @@
 // Settings (WM's usability plan, item 10, 16 Dec 2026), in the order of a phone's own settings (WM chose it from eight
 // drawn, 26 Dec 2026): who you are, what you choose, a copy of your progress, help and about, and last what can't be
 // undone, with the version under it. Opened by the gear in the top bar, and by the "beta" mark on Play. Nothing here
-// depends on World or 中国, so the page has no switch for them.
+// depends on World or 中国, so the page has no switch for them: `scope` is only where its pages lead back to.
 import { ReactNode, useEffect, useReducer, useRef, useState } from 'react';
-import { OFFLINE_MESSAGE } from '../api/client';
-import type { Route } from '../app/router';
+import { Route, routeHash } from '../app/router';
 import { policyLink } from '../beta/policy';
 import { APP_VERSION } from '../beta/records';
 import { betaStatus, LATER_KEY, useBeta } from '../beta/state';
@@ -19,7 +18,6 @@ import { LeaveBeta } from '../ui/LeaveBeta';
 import { setMeasure, useMeasure } from '../ui/measure';
 import { NameGate } from '../ui/NameGate';
 import { ProgressFile } from '../ui/ProgressFile';
-import { isOffline } from '../ui/Recovery';
 import { Segmented } from '../ui/Segmented';
 import { GoButton, GoLink, Setting } from '../ui/SettingRow';
 import { setSoundOn, useSoundOn } from '../ui/sound';
@@ -68,33 +66,6 @@ const Instructions = () => {
         </div>
       </BetaSheet>
     </GoButton>
-  );
-};
-
-/**
- * One of the site's own pages, outside the app: How to play and About. They are not in the offline copy, so with no
- * connection the row says so and the app stays open.
- */
-const SitePage = ({ name, about, href }: { name: string; about?: string; href: string }) => {
-  const [unreached, setUnreached] = useState(false);
-  return (
-    <GoLink
-      name={name}
-      about={about}
-      href={href}
-      said={
-        unreached ? (
-          <span className="setting-done" role="alert">
-            {OFFLINE_MESSAGE}
-          </span>
-        ) : null
-      }
-      onClick={(event) => {
-        if (!isOffline()) return;
-        event.preventDefault();
-        setUnreached(true);
-      }}
-    />
   );
 };
 
@@ -213,7 +184,7 @@ const ReadChanges = () => (
   </Setting>
 );
 
-export const Settings = ({ onNavigate }: { onNavigate: (route: Route) => void }) => {
+export const Settings = ({ scope, onNavigate }: { scope: GeoScope; onNavigate: (route: Route) => void }) => {
   const soundOn = useSoundOn();
   const measure = useMeasure();
   const beta = useBeta();
@@ -253,9 +224,7 @@ export const Settings = ({ onNavigate }: { onNavigate: (route: Route) => void })
         </Group>
       ) : status === 'joined' && beta?.name ? (
         <Group id="settings-player" title="Player">
-          <Setting name="Player name" about={<p className="meta">{beta.name}</p>}>
-            <ChangeName name={beta.name} />
-          </Setting>
+          <ChangeName name={beta.name} />
         </Group>
       ) : null}
 
@@ -280,9 +249,9 @@ export const Settings = ({ onNavigate }: { onNavigate: (route: Route) => void })
       <ProgressFile onImported={refresh} />
 
       <Group id="settings-help" title="Help and about">
-        <SitePage name="How to play" about="The Daily and every game" href="/how-to-play" />
         {status === 'joined' ? <FeedbackRow /> : null}
-        <SitePage name="About EarthQuiz" href="/about" />
+        {/* In the app, with its own way back here (screens/About.tsx; WM, 26 Dec 2026). */}
+        <GoLink name="About EarthQuiz" href={routeHash({ name: 'about', scope })} />
         {BETA_ON ? (
           <GoLink
             name="Data policy"

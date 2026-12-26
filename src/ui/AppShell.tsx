@@ -27,10 +27,10 @@ const LeagueHelp = lazy(() => import('./LeagueHelp').then(untilReloaded).then((m
 
 export type Tab = 'play' | 'learn' | 'results' | 'passport';
 
-/** Which tab a screen belongs to: Learn includes its tables; leagues are under Results; every game screen is under Games (the tab's key is still 'play'); Settings is under none. */
+/** Which tab a screen belongs to: Learn includes its tables; leagues are under Results; every game screen is under Games (the tab's key is still 'play'); Settings and About are under none. */
 export const tabOf = (route: Route): Tab | null =>
   // Home is the cover, not a fifth place: no tab is lit on it (WM, 22 Dec 2026).
-  route.name === 'settings' || route.name === 'front'
+  route.name === 'settings' || route.name === 'about' || route.name === 'front'
     ? null
     : route.name === 'passport'
       ? 'passport'
@@ -93,6 +93,8 @@ export const inScope = (route: Route, scope: GeoScope): Route => {
       return { ...route, scope };
     case 'beta':
       return route;
+    case 'about':
+      return { name: 'about', scope };
     default:
       return { name: 'home', scope };
   }
@@ -211,7 +213,8 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
   const gameBack: Route = route.name === 'daily' ? routeBeforeDaily(scope) : { name: 'home', scope };
   // Opened from another screen and nothing on them depends on the map: the arrow beside their title, and no World / 中国
   // switch (WM, 16 and 17 Dec 2026). No gear either: the data policy can be read before joining, with nothing to set yet.
-  const aside = route.name === 'settings' || route.name === 'beta';
+  // About is read from Settings, and its arrow leads back there (WM, 26 Dec 2026).
+  const aside = route.name === 'settings' || route.name === 'beta' || route.name === 'about';
   return (
     // On Results it stays in view as the page scrolls, with the row of buttons in it (ui/JumpBar.tsx; WM, 17 Dec 2026).
     <header className={route.name === 'results' ? 'site-bar site-bar-stays' : 'site-bar'}>
@@ -245,7 +248,7 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
         ) : aside ? (
           <BackTitle
             title={screenTitle(route)}
-            back={route.name === 'settings' ? routeBeforeSettings(scope) : parseHash(hashBeforePolicy())}
+            back={route.name === 'settings' ? routeBeforeSettings(scope) : route.name === 'about' ? { name: 'settings', scope } : parseHash(hashBeforePolicy())}
             onNavigate={onNavigate}
           >
             {screenTitle(route)}

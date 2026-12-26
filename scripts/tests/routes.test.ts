@@ -31,7 +31,7 @@ export const routesTests: TestCase[] = [
       assertEqual(frontDoor('', true), '#/home', 'a new player, the bare address');
       assertEqual(frontDoor('#', true), '#/home', 'a bare #');
       assertEqual(frontDoor('', false), null, 'a Daily finished: Games, the address left alone');
-      for (const hash of ['#/', '#/china', '#/home', '#/learn/world', '#/daily/world', '#/settings/world', '#/beta']) {
+      for (const hash of ['#/', '#/china', '#/home', '#/learn/world', '#/daily/world', '#/settings/world', '#/about/world', '#/beta']) {
         assertEqual(frontDoor(hash, true), null, `${hash} for a new player`);
         assertEqual(frontDoor(hash, false), null, hash);
       }

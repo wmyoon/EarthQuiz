@@ -734,6 +734,8 @@ export const betaTests = [
         'names only',
       );
       check(['#/classic', '#/pinpoint', '#/review', '#/silhouette', '#/bigger', '#/flight', '#/characters', '#/passport', '#/settings'].every((hash) => (SCREENS as readonly string[]).includes(named(hash))), 'every one the server knows');
+      // About is read from Settings and counted with it: nothing new is recorded for it.
+      same(named('#/about/world'), 'settings', 'About, with Settings');
     },
   },
   {
@@ -1436,6 +1438,10 @@ export const betaTests = [
       same(parseHash('#/learn'), { name: 'learn', scope: 'world' }, 'a bare #/learn');
       same(parseHash('#/settings/china'), { name: 'settings', scope: 'china' }, 'Settings');
       same(parseHash('#/settings'), { name: 'settings', scope: 'world' }, 'a bare #/settings');
+      // About EarthQuiz, read from Settings (WM, 26 Dec 2026): its address keeps the map, so its arrow leads back to the same Settings.
+      same(parseHash('#/about/china'), { name: 'about', scope: 'china' }, 'About');
+      same(parseHash('#/about'), { name: 'about', scope: 'world' }, 'a bare #/about');
+      same(routeHash({ name: 'about', scope: 'china' }), '#/about/china', 'About’s address');
       same(parseHash('#/results/china/beta'), { name: 'settings', scope: 'china' }, 'an old link to the beta test’s part of Results');
       for (const hash of ['#/beta', '#/boards/china', '#/league/china/K7QX2M', '#/join/K7QX2M', '#/join/china/K7QX2M', '#/settings/china']) same(routeHash(parseHash(hash)), hash, `round trip ${hash}`);
     },

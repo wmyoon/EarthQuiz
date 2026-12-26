@@ -39,6 +39,7 @@ src/
     Results.tsx, results.css   Results: leagues, the Daily (DailyPart.tsx), level, streak, skills, history (ui/JumpBar.tsx goes to each)
     DailyHistory.tsx, daily-history.css   Daily History, opened from Results: the Daily's figures, and a calendar of past Dailies to play
     Settings.tsx, settings.css   Settings, behind the gear, in a phone's order: name, sound, metric or imperial, instructions, backup, help and about, reset, delete
+    About.tsx, about.css   About EarthQuiz in the app, opened from Settings: the words of the site's own page (pages/About.tsx)
     MiniGlobe.tsx          small static globe for reveals
   engine/                  pure game rules, no DOM (covered by `npm test`)
     scoring.ts             the scoring table: an exact score out of 5,000, its mark out of 10 and its medal
@@ -118,7 +119,7 @@ src/
     Places.tsx             a page for each place (/world/france, /china/guangdong); Tables.tsx has the lists of them all
                            (/world/capitals, /world/population…); notes.ts has what is written by hand about a few
     data.ts, maps.tsx      the places, from public/data, and their maps and outlines; PlaceTable.tsx lists them
-    About.tsx, HowToPlay.tsx, pages.css
+    About.tsx, HowToPlay.tsx, pages.css   (About's words are shown in the app too: screens/About.tsx)
   assets/tiles/            mode tile pictures
 functions/api/[[path]].ts  Cloudflare Pages Function: hands every /api/* request to server/routes.ts
 server/                    the beta API (Cloudflare D1)

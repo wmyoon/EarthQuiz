@@ -154,6 +154,7 @@ export const pageTests: TestCase[] = [
         '#/passport/world': 'Passport: World · EarthQuiz',
         '#/results/china/streak': 'Results: China · EarthQuiz',
         '#/settings/china': 'Settings · EarthQuiz',
+        '#/about/china': 'About EarthQuiz · EarthQuiz',
         '#/beta': 'Data policy · EarthQuiz',
         '#/boards/world': `${boardWords().title} · EarthQuiz`,
         '#/league/world/K7QX2M': 'League · EarthQuiz',
