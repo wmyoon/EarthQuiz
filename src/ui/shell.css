@@ -2395,6 +2395,18 @@ html:has(dialog.game-intro-dialog[open]) {
     font-size: 0.8125rem;
   }
 }
+/* The shortest phones (375 × 548, 320 × 568), a list of four levels and a title on two lines ("Find countries in North
+   America"): the last level was cut by 7 to 10 px. There a list of four stands closer, each row at the least height a
+   finger needs, and nearer the steps. */
+@media (max-height: 600px) {
+  .intro-setup:has(.level-row:nth-child(4)) {
+    margin-top: 0;
+    gap: var(--space-1);
+  }
+  .intro-setup:has(.level-row:nth-child(4)) .level-row {
+    padding-block: 0;
+  }
+}
 /* A game's start screen and summary: the round bar's arrow, where the logo is elsewhere. */
 .site-home-arrow {
   justify-content: flex-start;
