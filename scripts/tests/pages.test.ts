@@ -11,6 +11,7 @@ import { ALL_REGIONS, OPEN_OCEAN, inRegion, inTier, regionOptions, regionsOf } f
 import { isPointInsideGeometry } from '../../src/lib/geo.ts';
 import { formatNumber } from '../../src/lib/strings.ts';
 import { inWords, nameOf } from '../../src/pages/data.ts';
+import { IMPROVE_HEADING, IMPROVE_ID } from '../../src/pages/Improve.tsx';
 import { ALSO } from '../../src/pages/notes.ts';
 import type { GeoUnitRecord } from '../../src/types.ts';
 import { PREVIEWED, attr, drawn, rowsUnder, unescape, wordsOf } from './drawn.ts';
@@ -143,7 +144,8 @@ export const pagesTests: TestCase[] = [
     run: async () => {
       const { files } = await drawn();
       const html = files.get('how-to-play.html') ?? '';
-      const sections = [...html.matchAll(/<section id="([^"]+)"[\s\S]*?<\/section>/g)].map((m) => m[0]);
+      // (The last section is How to improve, which is not a game: it has a test of its own.)
+      const sections = [...html.matchAll(/<section id="([^"]+)"[\s\S]*?<\/section>/g)].filter((m) => m[1] !== IMPROVE_ID).map((m) => m[0]);
       const games = sections.map((section) => parseHash(attr(section, /<a class="button primary"[^>]*>/, 'href').slice(1)).name);
       // Size Off before Quick Pick, as on the Games page (WM, 26 Dec 2026).
       const every: Array<Route['name']> = ['daily', 'classic', 'pinpoint', 'bigger', 'choice', 'silhouette', 'flight', 'characters', 'review'];
@@ -154,6 +156,29 @@ export const pagesTests: TestCase[] = [
         assert((section.match(/<li><h3>/g) ?? []).length >= 2, `${name}: its steps, one heading down from its name`);
         assert(html.includes(`>${name}</a>`), `${name}: a link to it at the top`);
       }
+    },
+  },
+  {
+    name: 'Public pages: How to improve is on About and at the foot of How to play, in the same words, with no figures or marks, and leads into Learn',
+    run: async () => {
+      const { files } = await drawn();
+      const html = files.get('how-to-play.html') ?? '';
+      const all = [...html.matchAll(/<section id="([^"]+)"[\s\S]*?<\/section>/g)];
+      assertEqual(all.at(-1)?.[1], IMPROVE_ID, 'the last section of How to play');
+      const section = all.at(-1)![0];
+      assertEqual(/<h2[^>]*>([^<]+)<\/h2>/.exec(section)?.[1], IMPROVE_HEADING, 'its heading');
+      assert(html.includes(`<a href="#${IMPROVE_ID}">${IMPROVE_HEADING}</a>`), 'a link to it at the top, after the games’');
+      assertEqual(attr(section, /<a class="button primary"[^>]*>/, 'href'), '/#/learn/world', 'its button opens Learn');
+      const words = wordsOf(`<body>${section}`);
+      assert(words.startsWith(`${IMPROVE_HEADING} How do I get better?`) && words.endsWith('Open Learn'), 'from its first question to its button');
+      const text = words.slice(IMPROVE_HEADING.length, -'Open Learn'.length).trim();
+      assertEqual((section.match(/<h3>/g) ?? []).length, 6, 'its questions');
+      // About has the same words, between two of its own headings: the app's About shows them too (screens/About.tsx).
+      const about = wordsOf(files.get('about.html') ?? '');
+      assert(about.includes(`${IMPROVE_HEADING} ${text} Where the facts come from`), 'About has the same words, before where the facts come from');
+      // WM, 26 Dec 2026: the more you struggle, the more often; no days, no marks. What a game scores is said with a result.
+      assert(text.includes('The more you struggle with a place, the more often it appears in Review.'), 'how often a place comes back');
+      assert(!/\d|\bmarks?\b|medal|gold|points|score/i.test(text), 'no figures and nothing about scoring');
     },
   },
   {

@@ -175,7 +175,9 @@ test('About EarthQuiz opens in the app, and its arrow leads back to Settings (WM
     // The site's own words (src/pages/About.tsx), under the app's top bar: the arrow with the page's name, at the top left.
     const about = page.locator('main.about-info');
     await expect(about).toContainText('EarthQuiz is the daily geography quiz at earthquiz.org.');
-    await expect(about.getByRole('heading', { level: 2 })).toHaveText(['What’s in it', 'How the Daily works', 'Where the facts come from', 'How borders are drawn', 'Common questions']);
+    await expect(about.getByRole('heading', { level: 2 })).toHaveText(['What’s in it', 'How the Daily works', 'How to improve', 'Where the facts come from', 'How borders are drawn', 'Common questions']);
+    // How to improve (WM, 26 Dec 2026): six questions, the site's own (pages/Improve.tsx).
+    await expect(about).toContainText('The more you struggle with a place, the more often it appears in Review.');
     await expect(title).toHaveText('About EarthQuiz');
     await expect(title).toHaveAccessibleName('About EarthQuiz, back to Settings');
     const [arrow, logo] = [(await title.boundingBox())!, (await page.locator('.site-bar .site-wordmark').boundingBox())!];

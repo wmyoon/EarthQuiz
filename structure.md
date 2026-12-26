@@ -120,6 +120,7 @@ src/
                            (/world/capitals, /world/population…); notes.ts has what is written by hand about a few
     data.ts, maps.tsx      the places, from public/data, and their maps and outlines; PlaceTable.tsx lists them
     About.tsx, HowToPlay.tsx, pages.css   (About's words are shown in the app too: screens/About.tsx)
+    Improve.tsx            How to improve: how to use Learn and Review, on About (site and app) and at the foot of How to play
   assets/tiles/            mode tile pictures (quick-pick.svg is the drawing its picture was made from)
 functions/api/[[path]].ts  Cloudflare Pages Function: hands every /api/* request to server/routes.ts
 server/                    the beta API (Cloudflare D1)

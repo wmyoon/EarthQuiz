@@ -1,9 +1,10 @@
-// About EarthQuiz (/about): what it is, how the Daily works, where the facts and borders come from, and common
-// questions. Neutral about borders and disputed places, like the rest of the app (engine/facts.ts).
+// About EarthQuiz (/about): what it is, how the Daily works, how to improve (pages/Improve.tsx), where the facts and
+// borders come from, and common questions. Neutral about borders and disputed places, like the rest of the app (engine/facts.ts).
 //
 // The app shows the same words on a screen of its own, opened from Settings (screens/About.tsx; WM, 26 Dec 2026):
 // `aboutText` is all of it but the two buttons at the foot, which lead into the app.
 import type { ReactNode } from 'react';
+import { IMPROVE_HEADING, improveText } from './Improve';
 import type { PublicPage } from './render';
 
 // What the data holds: scripts/tests/pages.test.ts checks each of these, and the years below, against public/data.
@@ -40,6 +41,9 @@ export const aboutText: ReactNode = (
         A new Daily starts at 00:00 UTC. That’s midnight in London in winter and 1am in summer, 8am in Beijing, and 7pm
         the evening before in New York (8pm in summer).
       </p>
+
+      <h2>{IMPROVE_HEADING}</h2>
+      {improveText}
 
       <h2>Where the facts come from</h2>
       <h3>World</h3>
