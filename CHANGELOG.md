@@ -3,6 +3,49 @@
 Every release of EarthQuiz to earthquiz.org, newest first. How releases are numbered and recorded:
 [docs/VERSIONING.md](docs/VERSIONING.md).
 
+## 0.8.0 (26 December 2026)
+
+Settings is laid out like a phone's own settings, each game's opening window says what the game is for and lists its
+levels, and two games have new names: Name It is now Quick Pick, and Free Play is now Free Practice. Saved progress
+keeps its version and gains one optional field, Capital Flight's last level; rounds and records made under the old
+names go on under the new ones. The beta terms, the database and the data are as in 0.7.4: nothing to migrate.
+
+### Added
+
+- Quick Pick's World map has a button at its top right that shows more of the world round the place
+  ([#104](https://github.com/wmyoon/EarthQuiz/pull/104)).
+- Capital Flight is played at one level, Easy, Normal or Hard, chosen before the round; China has no Easy level
+  ([#105](https://github.com/wmyoon/EarthQuiz/pull/105)).
+- About is a page inside the app, opened from Settings ([#104](https://github.com/wmyoon/EarthQuiz/pull/104)).
+
+### Changed
+
+- Settings is laid out like a phone's own settings, with a switch for each game's instructions, and the gear is in
+  the top right corner. The window for your name lists your leagues, and each opens its league
+  ([#104](https://github.com/wmyoon/EarthQuiz/pull/104)).
+- Name It is now Quick Pick, with a stopwatch for its picture
+  ([#104](https://github.com/wmyoon/EarthQuiz/pull/104)), and Free Play is now Free Practice
+  ([#105](https://github.com/wmyoon/EarthQuiz/pull/105)). Their addresses and records are unchanged.
+- Each game's opening window says what the game is for and lists every level with what it asks. Two of the World's
+  levels have new names: All but the smallest, and Borders hidden
+  ([#105](https://github.com/wmyoon/EarthQuiz/pull/105)).
+- The games are on a card under the Daily, and a played Daily shows its score, its streak and the wait for the next
+  one ([#103](https://github.com/wmyoon/EarthQuiz/pull/103)). Size Off comes before Quick Pick in the list
+  ([#105](https://github.com/wmyoon/EarthQuiz/pull/105)).
+- Silhouette: the list of countries is one name to a line, and the outline stays still while you choose
+  ([#102](https://github.com/wmyoon/EarthQuiz/pull/102)).
+- Quick Pick in China shows its four names in Chinese alone ([#105](https://github.com/wmyoon/EarthQuiz/pull/105)).
+- The beta's update screen has two answers, Leave the beta and Stay in the beta: Not now has gone
+  ([#105](https://github.com/wmyoon/EarthQuiz/pull/105)).
+- The data policy calls Settings' row for leaving by its new name, Delete everything, and is dated 26 December 2026.
+  What is recorded is unchanged, so no tester is asked to agree again
+  ([#104](https://github.com/wmyoon/EarthQuiz/pull/104)).
+
+### Fixed
+
+- Pinpoint's Skip and Drop pin buttons stay at the foot of the screen
+  ([#101](https://github.com/wmyoon/EarthQuiz/pull/101)).
+
 ## 0.7.4 (25 December 2026)
 
 A Daily's score goes to your leagues by itself, a league shows medals and the best six days of the week, and testers
