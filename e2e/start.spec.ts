@@ -103,21 +103,23 @@ test.describe('how a game starts', () => {
     }
   });
 
-  test('what a round asks is chosen the same way in every game: every level is listed with what it asks, each on one line, and choosing one moves nothing', async ({ page }) => {
-    for (const [width, height] of [[390, 664], [375, 548], [320, 568]]) {
+  // One test for each size: on GitHub, where the globe behind Pinpoint's window is drawn without a graphics chip, all
+  // three in one test ran to the test's time limit.
+  for (const [width, height] of [[390, 664], [375, 548], [320, 568]]) {
+    test(`what a round asks is chosen the same way in every game: every level is listed with what it asks, each on one line, and choosing one moves nothing, at ${width} × ${height}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
-      for (const [hash, label, asks] of [
+      for (const [hash, label, asks, press] of [
         ['#/pinpoint/world/easy/all', 'Which countries?', ['125 countries, each over 3 million people.', '175 countries, each over 1,000 km².', 'All 212 countries and territories.', 'The 159 countries joined to another.']],
         // One region: its own counts; territories are named only where there are some; and the longest title over four levels,
-        // which takes two lines on the smaller phones.
-        ['#/pinpoint/world/easy/north-america', 'Which countries?', ['10 countries, each over 3 million people.', '18 countries, each over 1,000 km².', 'All 34 countries and territories.', 'The 14 countries joined to another.']],
-        ['#/pinpoint/world/easy/south-america', 'Which countries?', ['10 countries, each over 3 million people.', '12 countries, each over 1,000 km².', 'All 12 countries.', 'The 12 countries joined to another.']],
+        // which takes two lines on the smaller phones. (Its window as it opens: each level pressed is one more globe to draw.)
+        ['#/pinpoint/world/easy/north-america', 'Which countries?', ['10 countries, each over 3 million people.', '18 countries, each over 1,000 km².', 'All 34 countries and territories.', 'The 14 countries joined to another.'], 'first'],
+        ['#/pinpoint/world/easy/south-america', 'Which countries?', ['10 countries, each over 3 million people.', '12 countries, each over 1,000 km².', 'All 12 countries.', 'The 12 countries joined to another.'], 'first'],
         ['#/pinpoint/china/easy/all', 'Which names?', ['In English: Jilin.', 'In Chinese, in full: 吉林省.', 'In Chinese, in full (吉林省) or short (吉).']],
         ['#/choice/world/all', 'Which countries?', ['125 countries, each over 3 million people.', '175 countries, each over 1,000 km².']],
         ['#/characters', 'Which names?', ['In full: 吉林省.', 'One character: 吉.']],
         ['#/silhouette/world', 'Which outlines?', ['North is at the top.', 'Each is rotated by a random amount.']],
         ['#/silhouette/china', 'Which outlines?', ['North is at the top.', 'Each is rotated by a random amount.']],
-      ] as const) {
+      ] as ReadonlyArray<readonly [string, string, readonly string[], 'first'?]>) {
         // (A Characters round behind its window carries on after a reload: start each one afresh.)
         await page.goto('/#/');
         await page.evaluate(() => sessionStorage.clear());
@@ -127,7 +129,7 @@ test.describe('how a game starts', () => {
         await expect(choice.getByRole('button')).toHaveCount(asks.length);
         await expect(choice.locator('.level-asks')).toHaveText([...asks]);
         const seen: string[] = [];
-        for (let i = 0; i < asks.length; i += 1) {
+        for (let i = 0; i < (press === 'first' ? 1 : asks.length); i += 1) {
           await choice.getByRole('button').nth(i).click();
           await expect(choice.getByRole('button').nth(i)).toHaveAttribute('aria-pressed', 'true');
           await expect(choice.getByRole('button', { pressed: true })).toHaveCount(1);
@@ -151,8 +153,8 @@ test.describe('how a game starts', () => {
         expect(new Set(seen).size, `${hash} at ${width} × ${height}: ${seen.join(' / ')}`).toBe(1);
         expect(seen[0], `${hash} at ${width} × ${height}`).toMatch(/^1 line, .+ levels whole, no scroll$/);
       }
-    }
-  });
+    });
+  }
 
   test('Pinpoint’s window says where the pins go and how one is dropped: on the globe, or on the flat map where the device or the player has that', { tag: ['@desktop', '@fallback'] }, async ({ page }, info) => {
     // A browser that can't draw the globe (the no-webgl run) is on the flat map from the start. A finger has the globe's
