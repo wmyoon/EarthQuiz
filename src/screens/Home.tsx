@@ -12,7 +12,7 @@ import { Route } from '../app/router';
 import { utcDay } from '../engine/daily';
 import { ALL_REGIONS, isTier } from '../engine/pinpoint';
 import { duePlaceCount, REVIEW_SIZE } from '../engine/srs';
-import { marksBestKey } from '../engine/scoring';
+import { flightBestKey, FLIGHT_LEVELS } from '../engine/flight';
 import { loadBest, loadCards, loadDaily, loadDailyProgress, loadSettings, pendingYesterdayDaily } from '../store/progress';
 import { hasSavedRun, savedChoiceRegion } from '../store/savedRuns';
 import { readSavedRound } from '../store/round';
@@ -123,9 +123,12 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
     [resumable, inScope, scope, tick], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // Capital Flight is marked New until a game of it is finished here, as the Daily is until it's played (WM, 21 Dec 2026).
-  // A finished game leaves a best: in points from before the marks, in marks since. Either says it has been played, so
-  // the mark doesn't come back for those who played it before.
-  const flightNew = useMemo(() => loadBest(`flight:${scope}`) === null && loadBest(marksBestKey(`flight:${scope}`)) === null, [scope, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A finished game leaves a best: in points from before the marks, in marks since, at whichever level it was played
+  // (26 Dec 2026). Any of them says it has been played, so the mark doesn't come back for those who played it before.
+  const flightNew = useMemo(
+    () => loadBest(`flight:${scope}`) === null && FLIGHT_LEVELS[scope].every((level) => loadBest(flightBestKey(scope, level)) === null),
+    [scope, tick], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const line = LINES[scope];
   const games: Tile[] = [
     // Review, there only when places are due, comes first.

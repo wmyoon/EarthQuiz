@@ -113,14 +113,22 @@ export const howSilhouette = (scope: GeoScope): HowTo => ({
   note: leaving('outline', 'is replaced by a new one; guesses used stay used'),
 });
 
+/**
+ * Short, so that the levels under it are in view on the smallest phones (WM, 26 Dec 2026: a level is chosen for all
+ * five questions, where a game went from easy to hard). The levels are not in the steps: they are listed under them,
+ * as in every game that has any. What a near miss scores is told with a result, in "How scoring works".
+ */
 export const howCapitalFlight = (scope: GeoScope): HowTo => ({
   game: 'Capital Flight',
   title: 'Pick the furthest capital',
-  lead: 'You’re given a capital, and four others to choose from.',
+  lead: 'Five questions a round.',
   steps: [
-    { title: 'Pick the one furthest away', body: scope === 'world' ? 'Distances are as the crow flies, over the globe.' : 'Distances are as the crow flies, between provincial capitals; Hong Kong, Macau and Taipei count as capitals too.' },
-    { title: 'Five questions, getting harder', body: `${scope === 'world' ? 'Two easy, two medium, then one hard' : 'Three medium, then two hard'}. Harder questions are worth more.` },
-    { title: 'A near miss still scores', body: 'Picked the wrong one? The further it is, the more you keep.' },
+    { title: 'You’re given a capital, and four others' },
+    {
+      title: 'Pick the one furthest away',
+      body: scope === 'world' ? 'As the crow flies, over the globe.' : 'As the crow flies, between provincial capitals; Hong Kong, Macau and Taipei count as capitals too.',
+    },
+    { title: 'A near miss still scores' },
   ],
   note: leaving('question'),
 });

@@ -3,7 +3,7 @@
 import { addDays, mondayOf } from '../../server/time';
 import { DAY_EDGES, GAME_NAMES, TIME_EDGES, type DeviceClass, type GameMode, type HelpPage, type LoadName, type NextStep, type Press, type ScreenName, type SystemKind, type WayIn } from '../../src/api/contract';
 import type { Problem } from '../../src/beta/noticed';
-import { LEVEL_MARKS } from '../../src/engine/flight';
+import { FLIGHT_LEVEL_LABEL } from '../../src/engine/flight';
 import { regionLabel, TIER_LABEL } from '../../src/engine/pinpoint';
 import { MARK_MAX } from '../../src/engine/scoring';
 import { OUTLINE_LEVEL_LABEL } from '../../src/engine/silhouette';
@@ -65,7 +65,8 @@ const CHARACTER_LEVELS: Record<string, string> = { easy: 'Full names', advanced:
 const setupWords = (mode: string, scope: string, setup: string | undefined): string => {
   if (!setup) return '';
   const map = scope === 'china' ? 'china' : 'world';
-  const levels: Record<string, string> = mode === 'characters' ? CHARACTER_LEVELS : mode === 'silhouette' ? OUTLINE_LEVEL_LABEL : mode === 'pinpoint' || mode === 'nameit' ? TIER_LABEL[map] : {};
+  const levels: Record<string, string> =
+    mode === 'characters' ? CHARACTER_LEVELS : mode === 'silhouette' ? OUTLINE_LEVEL_LABEL : mode === 'flight' ? FLIGHT_LEVEL_LABEL : mode === 'pinpoint' || mode === 'nameit' ? TIER_LABEL[map] : {};
   const [first, region] = setup.split(':');
   // Name It asked about one region has no level: the region is all there is.
   const level = Object.hasOwn(levels, first) ? levels[first] : mode === 'nameit' ? regionLabel(first, map) : first;
@@ -685,11 +686,16 @@ ${more(MISTAKES_LISTED, f.reported.length, 'mistakes', 'reported questions')}` :
 // What the answers add up to, for one game on one map (src/data.ts, questions). The totals have no dates, so nothing
 // here is "the last 7 days": every figure is everything counted so far.
 
-/** A level in the words its game uses. Capital Flight's have no names: a question is worth so many marks. */
+/**
+ * A level in the words its game uses. Capital Flight's are Easy, Medium and Hard since a game is all of one (WM, 26 Dec
+ * 2026); until then a question's level was told by its marks ("Worth 10"), which no longer differ.
+ */
 const levelWord = (mode: string, scope: string, level: string): string => {
   const map = scope === 'china' ? 'china' : 'world';
-  if (mode === 'flight') return Object.hasOwn(LEVEL_MARKS[map], level) ? `Worth ${LEVEL_MARKS[map][level as keyof (typeof LEVEL_MARKS)[typeof map]]}` : level;
-  return label(mode === 'characters' ? CHARACTER_LEVELS : mode === 'silhouette' ? OUTLINE_LEVEL_LABEL : mode === 'pinpoint' || mode === 'nameit' ? TIER_LABEL[map] : {}, level);
+  return label(
+    mode === 'characters' ? CHARACTER_LEVELS : mode === 'silhouette' ? OUTLINE_LEVEL_LABEL : mode === 'flight' ? FLIGHT_LEVEL_LABEL : mode === 'pinpoint' || mode === 'nameit' ? TIER_LABEL[map] : {},
+    level,
+  );
 };
 
 const LAST_EDGE = TIME_EDGES[TIME_EDGES.length - 1];

@@ -44,7 +44,7 @@ const TheDaily = () => (
 const CapitalFlight = () => (
   <>
     <Steps how={howCapitalFlight('world')} />
-    <p>China’s games skip the easy ones: three medium, then two hard.</p>
+    <p>A round is played at one level: Easy, Medium or Hard. China has no Easy level.</p>
   </>
 );
 

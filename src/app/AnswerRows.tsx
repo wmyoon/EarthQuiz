@@ -17,7 +17,7 @@ import type { RoundSummary } from './roundReducer';
 
 export type AnswerRow = {
   key: string;
-  /** In bold, then the plain part: "Capital · Peru" where the kinds differ, "Peru · 3.2 s" where they don't. */
+  /** In bold, then the plain part: "Capital · Peru" where the kinds differ, "Peru · 3.2 s" where they don't. With no plain part, the bold one alone. */
   lead: string;
   rest: ReactNode;
   /** The detail's heading, when it isn't the lead alone. */
@@ -116,7 +116,8 @@ export const AnswerRows = ({ rows, scope, game }: { rows: AnswerRow[]; scope: Ge
             <>
               <ScoreChip score={row.score} band={row.band} per={row.per} outOf={row.outOf} />
               <span className="answer-row-what">
-                <strong>{row.lead}</strong> · {row.rest}
+                <strong>{row.lead}</strong>
+                {row.rest ? <> · {row.rest}</> : null}
               </span>
               <span className="answer-row-more" aria-hidden="true">
                 ›

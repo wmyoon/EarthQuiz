@@ -119,6 +119,9 @@ test.describe('how a game starts', () => {
         ['#/characters', 'Which names?', ['In full: 吉林省.', 'One character: 吉.']],
         ['#/silhouette/world', 'Which outlines?', ['North is at the top.', 'Each is rotated by a random amount.']],
         ['#/silhouette/china', 'Which outlines?', ['North is at the top.', 'Each is rotated by a random amount.']],
+        // Capital Flight's levels are how hard its five questions are (WM, 26 Dec 2026). 中国 has no easy one.
+        ['#/flight/world', 'How hard?', ['One capital is furthest by a long way.', 'One capital is clearly furthest.', 'One capital is only just furthest.']],
+        ['#/flight/china', 'How hard?', ['One capital is clearly furthest.', 'One capital is only just furthest.']],
       ] as ReadonlyArray<readonly [string, string, readonly string[], 'first'?]>) {
         // (A Characters round behind its window carries on after a reload: start each one afresh.)
         await page.goto('/#/');
