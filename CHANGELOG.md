@@ -3,6 +3,28 @@
 Every release of EarthQuiz to earthquiz.org, newest first. How releases are numbered and recorded:
 [docs/VERSIONING.md](docs/VERSIONING.md).
 
+## 0.8.1 (27 December 2026)
+
+About and How to play now say how to improve with Learn and Review, and Learn opens with a short window that says how
+to use it. Saved progress keeps its version and gains one optional setting, whether Learn's window is switched off; it
+stays on the device and is not among the things a visit records. The beta terms, the database and the data are as in
+0.8.0: nothing to migrate.
+
+### Added
+
+- How to improve, on About (the site's page and the app's) and at the foot of How to play: six questions on using
+  Learn and Review, with a button that opens Learn ([#108](https://github.com/wmyoon/EarthQuiz/pull/108)).
+- Learn opens with a short window that says how to use it. Its box, Skip this screen next time, switches it off, and
+  so does a switch for Learn in Settings, under Instructions before a game. It never comes up over a place opened from
+  an answer or a link ([#108](https://github.com/wmyoon/EarthQuiz/pull/108)).
+
+### Fixed
+
+- The browser test of Learn's switch no longer fails by chance
+  ([#109](https://github.com/wmyoon/EarthQuiz/pull/109)).
+- The iPhone Safari script works again: its checks match the app, and it says plainly where the driver can't reach
+  Safari ([#110](https://github.com/wmyoon/EarthQuiz/pull/110)).
+
 ## 0.8.0 (26 December 2026)
 
 Settings is laid out like a phone's own settings, each game's opening window says what the game is for and lists its
