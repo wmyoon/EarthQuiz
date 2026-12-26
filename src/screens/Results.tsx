@@ -312,7 +312,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
               A hint takes {Math.round((HINT_COST / ROUND_MAX) * 100)}% off that question; a skipped question scores 0.
             </p>
             <p>
-              Free Play, the Daily, Pinpoint, Review and Silhouette count. Name It, Size Off and Characters don’t: Name It and Size Off are
+              Free Practice, the Daily, Pinpoint, Review and Silhouette count. Name It, Size Off and Characters don’t: Name It and Size Off are
               picks, which are easier than recalling.
             </p>
             <p>World and 中国 each have their own skills.</p>
@@ -340,7 +340,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
             })}
           </ul>
         ) : (
-          <p className="meta">Play Free Play or the Daily to see how you do in each kind of question.</p>
+          <p className="meta">Play Free Practice or the Daily to see how you do in each kind of question.</p>
         )}
         {modes.length ? (
           <ul className="mode-counts" aria-label="Rounds per game">

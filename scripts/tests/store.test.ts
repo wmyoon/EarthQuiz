@@ -372,7 +372,7 @@ export const storeTests: TestCase[] = [
       assertEqual(loadBest('marks:daily:world'), 24, 'kept in marks');
       assertEqual(JSON.stringify(play('daily', [5000, 0, 0, 0, 0], '2026-12-22')), JSON.stringify({ best: 24, isNew: false }), 'a lower day leaves it');
       assertEqual(JSON.stringify(play('daily', [5000, 5000, 5000, 0, 0], '2026-12-23')), JSON.stringify({ best: 30, isNew: true }), 'a higher day is a new best');
-      assertEqual(JSON.stringify(play('classic', [5000, 5000, 0, 0, 0], '2026-12-23')), JSON.stringify({ best: 20, isNew: false }), 'Free Play has its own, apart from the Daily’s');
+      assertEqual(JSON.stringify(play('classic', [5000, 5000, 0, 0, 0], '2026-12-23')), JSON.stringify({ best: 20, isNew: false }), 'Free Practice has its own, apart from the Daily’s');
       assertEqual([loadBest('marks:daily:world'), loadBest('marks:classic:world'), loadBest('classic:world')].join(' '), '30 20 21400', 'and the old best in points is untouched');
     },
   },

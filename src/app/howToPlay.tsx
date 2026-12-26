@@ -14,8 +14,8 @@ const place = (scope: GeoScope): string => (scope === 'world' ? 'country' : 'pro
 const leaving = (what: string, then = 'is replaced by a new one'): string => `If you leave during a round, the ${what} you were on ${then}.`;
 
 export const howClassic = (scope: GeoScope, questions: number): HowTo => ({
-  game: 'Free Play',
-  // Free Play (Classic until 21 Dec 2026) is the Daily's format, as often as you like: say so first (WM, 21 Dec 2026).
+  game: 'Free Practice',
+  // Free Practice (Free Play until 26 Dec 2026, Classic until 21 Dec) is the Daily's format, as often as you like: say so first (WM, 21 Dec 2026).
   title: 'Practise the Daily',
   lead: `Unlimited rounds in the Daily’s format, for training: ${questions === 6 ? 'six' : 'five'} questions, each about a different ${place(scope)}.`,
   steps: [
@@ -68,7 +68,7 @@ export const howReview = (): HowTo => ({
   title: 'Revisit places you found hard',
   lead: 'They come back just before you’d forget them.',
   steps: [
-    { title: 'Answer each question as in Free Play' },
+    { title: 'Answer each question as in Free Practice' },
     { title: 'What you get right comes back less often' },
     { title: 'A finished Review keeps your day streak' },
   ],

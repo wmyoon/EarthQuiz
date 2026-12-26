@@ -6,7 +6,7 @@ import { expect, Page, test } from './fixtures';
 
 type Asked = { dimension: 'population' | 'area'; unitId: string };
 
-/** Free Play, resumed at the first of these questions. */
+/** Free Practice, resumed at the first of these questions. */
 const ask = async (page: Page, questions: Asked[], scope: 'world' | 'china' = 'world'): Promise<void> => {
   await page.goto('/#/');
   await page.evaluate(

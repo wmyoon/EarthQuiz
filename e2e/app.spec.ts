@@ -291,7 +291,7 @@ test.describe('home', () => {
   test('China home shows the Chinese label and its own play card', async ({ page }) => {
     await page.goto('/#/china');
     await expect(page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /China/ })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('button', { name: /^Free Play\s*Unlimited practice for the Daily\. With hints\./ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Free Practice\s*Unlimited practice for the Daily\. With hints\./ })).toBeVisible();
     await expectNoAxeViolations(page, 'china home');
   });
 });
@@ -352,7 +352,7 @@ test.describe('classic', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     // Home offers the same round too.
     await page.goto('/#/');
-    await expect(page.getByRole('button', { name: /^Free Play.*In progress\. Question 2 of/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Free Practice.*In progress\. Question 2 of/ })).toBeVisible();
   });
 });
 
@@ -396,13 +396,13 @@ test.describe('daily', () => {
       }
     }
     // One button passes the result on, the main one: Share where the browser can share, Copy result where it can't.
-    // Never both, and Free Play is no longer offered here.
+    // Never both, and Free Practice is no longer offered here.
     const canShare = await page.evaluate(() => 'share' in navigator);
     if (isPhone(info)) expect(canShare).toBe(true);
     const pass = page.locator('.round-summary .button.primary:visible');
     await expect(pass).toHaveText([canShare ? 'Share' : 'Copy result']);
     await expect(page.getByRole('button', { name: canShare ? 'Copy result' : 'Share', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Play Free Play' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Play Free Practice' })).toHaveCount(0);
     if (isPhone(info)) {
       await pass.click();
       await expect.poll(() => page.evaluate(() => (window as unknown as { shared?: string }).shared)).toBe(share);
@@ -1556,7 +1556,7 @@ test.describe('passport', () => {
     const sheet = page.getByRole('dialog', { name: 'Europe' });
     await expect(sheet).toContainText('France');
     await expect(sheet.locator('.passport-stamps')).toHaveText(['France', 'Germany']); // stamped, then started
-    await expect(sheet).toContainText('Found it on the map already? Free Play, the Daily and Silhouette ask other kinds.');
+    await expect(sheet).toContainText('Found it on the map already? Free Practice, the Daily and Silhouette ask other kinds.');
     await expect(sheet).toContainText('Gold medal: your last 10 answers here average 96% of full marks');
     await expectNoAxeViolations(page, 'passport region sheet');
     await sheet.getByRole('button', { name: 'Play Pinpoint: Europe' }).focus();
@@ -2622,7 +2622,7 @@ test.describe('phase 3c: play', () => {
         expect(faults, `${hash} at ${width} px`).toEqual([]);
       }
     }
-    // Free Play's two sentences: side by side on every phone, the narrowest included, since the second became
+    // Free Practice's two sentences: side by side on every phone, the narrowest included, since the second became
     // "With hints." (WM, 23 Dec 2026; until then it was longer, and went under the first on the narrowest).
     const parts = page.locator('.mode-classic .mode-tile-sentence');
     const tops = () => parts.evaluateAll((all) => all.map((part) => Math.round(part.getBoundingClientRect().top)));
@@ -3212,7 +3212,7 @@ test.describe('the page pulled down by mistake (WM, 15 Dec 2026)', () => {
       ['#/characters/play', 'Characters'],
       ['#/pinpoint/world/easy/all/play', 'Pinpoint'],
       [`#/daily/world/${new Date().toISOString().slice(0, 10)}/play`, 'Daily'],
-      ['#/classic/world/play', 'Free Play'],
+      ['#/classic/world/play', 'Free Practice'],
     ] as const) {
       await page.goto(`/${hash}`);
       await expect(page.locator('.round-title')).toContainText(title);

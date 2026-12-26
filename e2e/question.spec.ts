@@ -131,13 +131,15 @@ test('the bar of a game that counts its marks shows the game’s whole name, at 
   }
 });
 
-test('Pinpoint and Free Play have the same bar and the same place for the button', async ({ page }) => {
+test('Pinpoint and Free Practice have the same bar and the same place for the button', async ({ page }) => {
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 375, height: 548 });
   const spots: string[] = [];
-  for (const [hash, title] of [['#/pinpoint/world/easy/all/play', 'Pinpoint'], ['#/classic/world/play', 'Free Play']] as const) {
+  for (const [hash, title] of [['#/pinpoint/world/easy/all/play', 'Pinpoint'], ['#/classic/world/play', 'Free Practice']] as const) {
     await page.goto(`/${hash}`);
     await expect(page.locator('.round-title')).toContainText(title);
+    // The game's name is whole. "Free Practice" is too long for one line beside the marks: it stands on two, in a bar no taller.
+    expect(await page.locator('.round-title').evaluate((el) => el.scrollWidth - el.clientWidth), `${title}: not cut short`).toBe(0);
     await expect(marks(page).locator('li').first()).toHaveAttribute('aria-current', 'step');
     for (let n = 1; n <= 2; n += 1) {
       await expect(marks(page)).toHaveAttribute('aria-label', new RegExp(`^Question ${n} of \\d+$`));
@@ -154,6 +156,37 @@ test('Pinpoint and Free Play have the same bar and the same place for the button
     }
   }
   expect([...new Set(spots)], 'the button is in one place').toHaveLength(1);
+});
+
+test('Free Practice’s name is whole in a round’s bar on a phone, beside five marks or 中国’s six', async ({ page }) => {
+  for (const [width, height] of [[390, 664], [375, 548]]) {
+    await page.setViewportSize({ width, height });
+    const bars: number[] = [];
+    for (const hash of ['#/pinpoint/world/easy/all/play', '#/classic/world/play', '#/classic/china/play']) {
+      await page.goto(`/${hash}`);
+      await expect(marks(page).locator('li').first()).toHaveAttribute('aria-current', 'step');
+      const bar = await page.locator('.round-bar').evaluate((el) => {
+        const title = el.querySelector('.round-title')!;
+        const words = document.createRange();
+        words.selectNodeContents(title);
+        const [name, box, whole] = [words.getBoundingClientRect(), title.getBoundingClientRect(), el.getBoundingClientRect()];
+        return {
+          said: (title as HTMLElement).innerText.replace(/\s+/g, ' ').trim(),
+          cut: title.scrollWidth - title.clientWidth,
+          // No word runs past the title's own box, and both lines of the name are inside the bar.
+          past: Math.max(0, Math.ceil(name.right - box.right)),
+          inside: name.top >= whole.top && name.bottom <= whole.bottom,
+          lines: Math.round(name.height / parseFloat(getComputedStyle(title).lineHeight)),
+          wide: el.scrollWidth - el.clientWidth,
+          height: Math.round(whole.height),
+        };
+      });
+      bars.push(bar.height);
+      if (hash.includes('classic')) expect(bar, `${hash} at ${width} × ${height}`).toMatchObject({ said: 'Free Practice', cut: 0, past: 0, inside: true, lines: 2, wide: 0 });
+    }
+    // Two lines of the name make the bar no taller than Pinpoint's one.
+    expect([...new Set(bars)], `the bar's height at ${width} × ${height}`).toHaveLength(1);
+  }
 });
 
 test('practising a Daily’s misses is titled Practice, in full', async ({ page }) => {

@@ -35,7 +35,7 @@ export const SkipStart = ({ game }: { game: StartGame }) => {
  * How to play a game, for someone who has never seen it (WM, 26 Dec 2026). Every window says the same things in the
  * same order:
  * - `game`: the game's name, small, over the title: the game itself is blurred behind the window.
- * - `title`: what the game is for, in a few words. Free Play's was the first, "Practise the Daily" (WM, 21 Dec 2026).
+ * - `title`: what the game is for, in a few words. Free Practice's was the first, "Practise the Daily" (WM, 21 Dec 2026).
  * - `lead`: one line on a round: how many questions, and what ends it.
  * - `steps`: what to do, a heading each, with a line or a picture under it only where the heading isn't enough.
  * - `note`: what leaving a question means, apart from the steps: it is a rule to know, not a thing to do.

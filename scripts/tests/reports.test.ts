@@ -407,11 +407,11 @@ export const reportsTests = [
       round('tomorrow', 3); // a game this site hasn't heard of yet: shown as it came
       const page = async (more = ''): Promise<string> => (await get(`/account/${ann}${more}`, site(db))).text();
       const all = await page();
-      for (const name of ['Name It', 'Capital Flight', 'Free Play', 'Daily', 'tomorrow']) check(all.includes(`<strong>${name}</strong> · World`), `${name}, in the history`);
+      for (const name of ['Name It', 'Capital Flight', 'Free Practice', 'Daily', 'tomorrow']) check(all.includes(`<strong>${name}</strong> · World`), `${name}, in the history`);
       for (const [mode, name] of Object.entries(GAME_NAMES)) check(all.includes(`<option value="${mode}">${name}</option>`), `${name}, in the filter`);
       check(!all.includes('value="choice"'), 'Name It isn’t looked for by the name of its address');
       const only = await page('?game=nameit');
-      check(only.includes('<strong>Name It</strong>') && !only.includes('<strong>Capital Flight</strong>') && !only.includes('<strong>Free Play</strong>'), 'the filter finds Name It’s rounds, and only those');
+      check(only.includes('<strong>Name It</strong>') && !only.includes('<strong>Capital Flight</strong>') && !only.includes('<strong>Free Practice</strong>'), 'the filter finds Name It’s rounds, and only those');
       check((await page('?game=flight')).includes('<strong>Capital Flight</strong> · World'), 'and Capital Flight’s');
 
       const open = (what: string, screen: string): void =>
@@ -426,7 +426,7 @@ export const reportsTests = [
         'Opened <strong>Data policy</strong> <span class="meta">from Settings</span>',
         'Opened <strong>Data policy</strong> <span class="meta">from the join window</span>',
         'Opened <strong>How to play (Capital Flight)</strong> <span class="meta">from #/flight/world</span>',
-        'Opened <strong>How to play (Free Play)</strong> <span class="meta">from #/classic/world</span>',
+        'Opened <strong>How to play (Free Practice)</strong> <span class="meta">from #/classic/world</span>',
         'Opened <strong>How to use the globe</strong> <span class="meta">from #/pinpoint/world</span>',
       ]) check(opens.includes(text), text);
       check(!opens.includes('awards'), 'Settings’ old name is nowhere');
@@ -475,7 +475,7 @@ export const reportsTests = [
       // A round that isn't finished: the question it stands at, and how it was left.
       const left = async (data: string): Promise<string> => {
         db.sqlite.prepare("INSERT OR REPLACE INTO unfinished_rounds VALUES (?, 'u1', 'classic', 'world', 5, 2, '2027-01-20T09:00:00.000Z', '2027-01-20T09:01:00.000Z', 'phone', 'v1', ?)").run(bob, data);
-        return /<strong>Free Play<\/strong>.*?<\/li>/s.exec(await (await get(`/account/${bob}?type=unfinished`, site(db))).text())![0];
+        return /<strong>Free Practice<\/strong>.*?<\/li>/s.exec(await (await get(`/account/${bob}?type=unfinished`, site(db))).text())![0];
       };
       check((await left('{"asking":"location","map":"flat","left":"saved","back":1}')).includes('<div class="meta">last question: Location · pressed Save and leave · on the flat map · taken up again once</div>'), 'saved');
       check((await left('{"left":"quit"}')).includes('<div class="meta">pressed Quit round</div>'), 'quit');
@@ -848,7 +848,7 @@ export const reportsTests = [
       equal([most.length, most, most[0] > 0, most.at(-1)], [9, [...most].sort((a, b) => b - a), true, 0], 'sorted by active days, the most first');
       check((await list('?mine=1')).includes('<strong>7</strong> of 10 accounts seen in the last 7 days'), 'WM’s own is counted only when it’s shown');
 
-      // Ann takes up Pinpoint today, after Free Play and the Daily, and plays it more than either.
+      // Ann takes up Pinpoint today, after Free Practice and the Daily, and plays it more than either.
       [300, 100, 200].forEach((score, i) => run("INSERT INTO events (player_id, at, received_at, kind, app_version, data) VALUES (?,?,?,'round','v1',?)", 'a'.repeat(16), `2027-01-20T10:0${i}:00.000Z`, `2027-01-20T10:0${i}:00.000Z`, JSON.stringify({ mode: 'pinpoint', scope: 'world', score, max: 5000, questions: 5, seconds: 30, device: 'phone' })));
       const ann = await (await get(`/account/${'a'.repeat(16)}`, site(db))).text();
       for (const text of [
@@ -859,10 +859,10 @@ export const reportsTests = [
         '<div><dt>Errors</dt><dd><span class="figure">1</span></dd></div>',
         // A row for each game: rounds, the latest score, the best, and what it's out of.
         '<tr><th scope="row">Pinpoint · World</th><td class="n">3</td><td class="n">200</td><td class="n">300</td><td class="n">5,000</td>',
-        '<tr><th scope="row">Free Play · World</th><td class="n">2</td><td class="n">10</td><td class="n">10</td><td class="n">50</td>',
+        '<tr><th scope="row">Free Practice · World</th><td class="n">2</td><td class="n">10</td><td class="n">10</td><td class="n">50</td>',
         '<tr><th scope="row">Daily · World</th><td class="n">1</td><td class="n">10</td><td class="n">10</td><td class="n">50</td>',
       ]) check(ann.includes(text), text);
-      equal(['Pinpoint', 'Free Play', 'Daily'].map((name) => ann.indexOf(`${name} · World</th>`)).every((at, i, all) => at > 0 && (i === 0 || at > all[i - 1])), true, 'the game played most comes first, whenever it was taken up');
+      equal(['Pinpoint', 'Free Practice', 'Daily'].map((name) => ann.indexOf(`${name} · World</th>`)).every((at, i, all) => at > 0 && (i === 0 || at > all[i - 1])), true, 'the game played most comes first, whenever it was taken up');
       check((await (await get(`/account/${'c'.repeat(16)}`, site(db))).text()).includes('<span class="figure">2</span> <span class="meta">of 2 since joining</span>'), 'never on more days than there were');
 
       const errors = await (await get('/errors', site(db))).text();

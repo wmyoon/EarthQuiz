@@ -19,7 +19,7 @@ const scroll = (page: Page) => page.evaluate(() => document.documentElement.scro
 const lead = (value: number): number => Number((value / 10 ** Math.floor(Math.log10(value) + 1e-9)).toPrecision(3));
 const MAIN = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8];
 
-/** Skips Free Play's questions up to its next estimate (of one kind, if asked), and says which it is. */
+/** Skips Free Practice's questions up to its next estimate (of one kind, if asked), and says which it is. */
 const toEstimate = async (page: Page, want?: Kind): Promise<Kind> => {
   for (let at = 0; at < 5; at += 1) {
     await expect(heading(page)).toHaveText(/^(Outline|Location|Capital|Population|Area)$/);

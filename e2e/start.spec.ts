@@ -8,7 +8,7 @@ import { expect, Page, test } from './fixtures';
 /** A game's button on Play: Classic's card, or a tile. */
 const tile = (page: Page, name: string) => page.locator('main').getByRole('button', { name: new RegExp(`^${name}`) }).first();
 // A game's window is named after the game, then what the game is for; the Daily's is "How to play".
-const intro = (page: Page) => page.getByRole('dialog', { name: /^(How to play$|(Free Play|Pinpoint|Name It|Size Off|Silhouette|Capital Flight|Characters|Review) )/ });
+const intro = (page: Page) => page.getByRole('dialog', { name: /^(How to play$|(Free Practice|Pinpoint|Name It|Size Off|Silhouette|Capital Flight|Characters|Review) )/ });
 const play = (page: Page) => intro(page).getByRole('button', { name: 'Play', exact: true });
 const skipBox = (page: Page) => intro(page).getByRole('checkbox', { name: 'Skip this screen next time' });
 const roundBar = (page: Page) => page.locator('.round-bar');
@@ -22,7 +22,7 @@ test.describe('how a game starts', () => {
   test('every game opens behind the same window: the game’s name, what it is for, how to play, Play, and nothing about scoring; put away, nothing has begun', async ({ page }) => {
     await page.goto('/#/');
     for (const [name, aim, round, says] of [
-      ['Free Play', 'Practise the Daily', 'five questions, each about a different country.', ''],
+      ['Free Practice', 'Practise the Daily', 'five questions, each about a different country.', ''],
       ['Pinpoint', 'Find countries on the globe', 'Five countries, one at a time.', 'You’re given the name of a country'],
       ['Name It', 'Name countries on the map', 'Ten countries a round, against the clock.', ''],
       ['Size Off', 'Pick the bigger country', 'A round lasts until your first wrong answer.', 'Each correct answer builds your chain'],

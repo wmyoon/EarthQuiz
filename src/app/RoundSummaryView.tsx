@@ -99,7 +99,7 @@ export const RoundSummaryView = ({
       <SummaryHead headingRef={headingRef} done={summary.isRetry ? 'Practice complete' : 'Round complete'} marks={marks} most={most} end={named} endClass="summary-name" />
       {/* The medals won, and a link that only explains: how an answer is marked (board S3). */}
       <SummaryMedals medals={scores.map(scoreBand)}>{summary.placesChanged ? null : <ScoringHelp scope={scope} daily={isDaily} />}</SummaryMedals>
-      {/* The Daily has a best of its own (22 Dec 2026; it was once compared with Free Play's). Its result says so only
+      {/* The Daily has a best of its own (22 Dec 2026; it was once compared with Free Practice's). Its result says so only
           when the day beat it: the best itself is for its record page, and this page has no line to spare. */}
       {(isPinpoint || mode === 'classic' || (isDaily && pinBest.isNew)) && !summary.isRetry ? <BestLine best={pinBest} setup={isPinpoint} /> : null}
       {!summary.isRetry ? (
@@ -150,7 +150,7 @@ export const RoundSummaryView = ({
         {daily && !summary.isRetry ? practise : null}
         {daily && !summary.isRetry ? (
           // One button to pass the result on (the audit's "five buttons"): Share where the browser can, Copy where
-          // it can't. Free Play is a tap away on Games, and no longer a button here.
+          // it can't. Free Practice is a tap away on Games, and no longer a button here.
           canShare ? (
             <button type="button" className="button primary share-button" onClick={daily.onShare}>
               Share
@@ -162,7 +162,7 @@ export const RoundSummaryView = ({
           )
         ) : isDaily ? (
           <button type="button" className="button primary" onClick={() => onNavigate({ name: 'classic', scope, start: 'new' })}>
-            Play Free Play
+            Play Free Practice
           </button>
         ) : isReview ? (
           duePlaceCount(loadCards(), scope) ? (
@@ -171,7 +171,7 @@ export const RoundSummaryView = ({
             </button>
           ) : (
             <button type="button" className="button primary" onClick={() => onNavigate({ name: 'classic', scope, start: 'new' })}>
-              Play Free Play
+              Play Free Practice
             </button>
           )
         ) : isPinpoint ? (

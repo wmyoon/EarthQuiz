@@ -129,7 +129,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const setupKey = `${pinTier}:${pinRegion}`;
   // Classic keeps a best too (WM, 13 Dec 2026): every summary shows the score to beat.
   // Bests are in marks and start afresh (WM, 22 Dec 2026): under new names, beside the old ones in points, which are
-  // kept and never converted. The Daily has one of its own, where it was once compared with Free Play's.
+  // kept and never converted. The Daily has one of its own, where it was once compared with Free Practice's.
   const bestKey = marksBestKey(mode === 'pinpoint' ? pinpointBestKey(scope, pinTier, pinRegion) : mode === 'daily' ? `daily:${scope}` : `classic:${scope}`);
   const [pinBest, setPinBest] = useState<{ best: number | null; isNew: boolean }>(() => ({
     best: isPinpoint || mode === 'classic' || mode === 'daily' ? loadBest(bestKey) : null,
@@ -955,13 +955,14 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     map: pinMap,
     pin: pinMap === 'globe' && (touch || pinMethod === 'crosshair') ? 'crosshair' : touch ? 'tap' : 'click',
   });
-  const modeTitle = isDaily ? `Daily ${dailyLabel(dailyNo, dailyDay)}` : isPinpoint ? `Pinpoint · ${TIER_LABEL[selectedScope][pinTier]}` : isReview ? 'Review' : 'Free Play';
+  const modeTitle = isDaily ? `Daily ${dailyLabel(dailyNo, dailyDay)}` : isPinpoint ? `Pinpoint · ${TIER_LABEL[selectedScope][pinTier]}` : isReview ? 'Review' : 'Free Practice';
   return (
     <main className={phase === 'summary' ? 'app-shell in-round round-summary screen-fit' : phase !== 'intro' ? 'app-shell in-round' : 'app-shell mode-intro'}>
       {phase !== 'intro' ? (
         <RoundHeader
           scope={selectedScope}
           title={modeTitle}
+          stacks={mode === 'classic'}
           isRetry={isRetryRound}
           inRound={inRound}
           index={questionIndex}
