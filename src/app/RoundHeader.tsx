@@ -8,7 +8,7 @@ import { RoundMarks } from './RoundMarks';
 
 type Props = {
   scope: GeoScope;
-  /** "Classic", "Daily #12 · 8 Dec", "Pinpoint · Most", "Review". */
+  /** "Classic", "Daily #12 · 8 Dec", "Pinpoint · Well-known", "Review". */
   title: string;
   isRetry: boolean;
   /** False on the summary ("Done"). */
@@ -37,7 +37,7 @@ export const RoundHeader = ({ scope, title, isRetry, inRound, index, total, live
   return (
     <header className="round-bar">
       <LeaveLink scope={scope} leave={leave} back={back} />
-      {/* A title with its own qualifier ("Pinpoint · Most") drops the scope on a phone, so it never changes mid-round. */}
+      {/* A title with its own qualifier ("Pinpoint · Well-known") drops the scope on a phone, so it never changes mid-round. */}
       <h1 className={!practising && title.includes('·') ? 'round-title qualified' : 'round-title'}>
         {practising ? (
           'Practice'

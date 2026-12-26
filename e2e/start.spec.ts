@@ -14,7 +14,7 @@ const skipBox = (page: Page) => intro(page).getByRole('checkbox', { name: 'Skip 
 const roundBar = (page: Page) => page.locator('.round-bar');
 const help = (page: Page) => roundBar(page).getByRole('button', { name: 'How to play' });
 /** What a game's window has to choose from, where it asks. */
-const LEVELS: Record<string, string[]> = { Pinpoint: ['Well-known', 'Most', 'All', 'No borders'], 'Name It': ['Well-known', 'Most'], Silhouette: ['Upright', 'Rotated'] };
+const LEVELS: Record<string, string[]> = { Pinpoint: ['Well-known', 'All but the smallest', 'All', 'Borders hidden'], 'Name It': ['Well-known', 'All but the smallest'], Silhouette: ['Upright', 'Rotated'] };
 /** A window's buttons: one for each level, which says the level's name and no more, then Play. */
 const expectLevels = (page: Page, levels: string[]): Promise<void> => expect(intro(page).getByRole('button')).toHaveText([...levels, 'Play']);
 
@@ -107,7 +107,11 @@ test.describe('how a game starts', () => {
     for (const [width, height] of [[390, 664], [375, 548], [320, 568]]) {
       await page.setViewportSize({ width, height });
       for (const [hash, label, asks] of [
-        ['#/pinpoint/world/easy/all', 'Which countries?', ['125 countries, each over 3 million people.', '175 countries, each over 1,000 km².', 'All 212 countries, small islands included.', '159 countries, their borders hidden.']],
+        ['#/pinpoint/world/easy/all', 'Which countries?', ['125 countries, each over 3 million people.', '175 countries, each over 1,000 km².', 'All 212 countries and territories.', 'The 159 countries joined to another.']],
+        // One region: its own counts; territories are named only where there are some; and the longest title over four levels,
+        // which takes two lines on the smaller phones.
+        ['#/pinpoint/world/easy/north-america', 'Which countries?', ['10 countries, each over 3 million people.', '18 countries, each over 1,000 km².', 'All 34 countries and territories.', 'The 14 countries joined to another.']],
+        ['#/pinpoint/world/easy/south-america', 'Which countries?', ['10 countries, each over 3 million people.', '12 countries, each over 1,000 km².', 'All 12 countries.', 'The 12 countries joined to another.']],
         ['#/pinpoint/china/easy/all', 'Which names?', ['In English: Jilin.', 'In Chinese, in full: 吉林省.', 'In Chinese, in full (吉林省) or short (吉).']],
         ['#/choice/world/all', 'Which countries?', ['125 countries, each over 3 million people.', '175 countries, each over 1,000 km².']],
         ['#/characters', 'Which names?', ['In full: 吉林省.', 'One character: 吉.']],

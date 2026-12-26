@@ -490,9 +490,9 @@ test.describe('pinpoint', () => {
     await expect(page).toHaveURL(/#\/pinpoint\/world\/easy\/all$/);
     // The setup is in the window before the round (WM, 13 Dec 2026).
     await expect(page.getByRole('dialog', { name: 'Pinpoint Find countries on the map' }).getByRole('button', { name: 'Play', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Most', exact: true }).click();
+    await page.getByRole('button', { name: 'All but the smallest', exact: true }).click();
     await expect(page).toHaveURL(/#\/pinpoint\/world\/medium\/all$/);
-    await expect(page.getByRole('button', { name: 'Most', exact: true })).toHaveAccessibleDescription('175 countries, each over 1,000 km².');
+    await expect(page.getByRole('button', { name: 'All but the smallest', exact: true })).toHaveAccessibleDescription('175 countries, each over 1,000 km².');
     // The region isn't chosen here any more (WM, 23 Dec 2026).
     await expect(page.locator('.intro-setup .results-label')).toHaveText(['Which countries?']);
     await expect(page.getByRole('dialog').getByRole('combobox')).toHaveCount(0);
@@ -502,12 +502,12 @@ test.describe('pinpoint', () => {
     // From the Passport or a public page, one region: the window's title says so, and the count is its own.
     await page.goto('/#/pinpoint/world/medium/africa');
     await expect(page.getByRole('dialog', { name: 'Pinpoint Find countries in Africa' })).toContainText('Five countries, one at a time.');
-    await expect(page.getByRole('button', { name: 'Most', exact: true })).toHaveAccessibleDescription('51 countries, each over 1,000 km².');
+    await expect(page.getByRole('button', { name: 'All but the smallest', exact: true })).toHaveAccessibleDescription('51 countries, each over 1,000 km².');
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     const seen = await playFive(page);
     expect(seen).toEqual(['Location', 'Location', 'Location', 'Location', 'Location']);
     await expect(page.getByRole('heading', { name: /^Round complete: \d+ out of 50$/ })).toBeVisible();
-    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Pinpoint complete · Most');
+    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Pinpoint complete · All but the smallest');
     await expect(page.getByText(/Your best with this setup|New best for this setup/)).toBeVisible();
     await expectSummaryFits(page, 'pinpoint summary');
     await expectNoAxeViolations(page, 'pinpoint summary');
@@ -518,14 +518,14 @@ test.describe('pinpoint', () => {
     await expect(questionHeading(page)).toHaveText('Location');
   });
 
-  test('No borders: the flat map is land and sea until each answer is in; its round ends like any other, and China opens at a level of its own (WM, 24 Dec 2026)', async ({ page }) => {
+  test('Borders hidden: the flat map is land and sea until each answer is in; its round ends like any other, and China opens at a level of its own (WM, 24 Dec 2026)', async ({ page }) => {
     await page.addInitScript(() => {
       if (localStorage.length === 0)
         localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: { muted: true, surfaces: { pinpoint: 'flat' } } }));
     });
     await page.goto('/#/pinpoint/world/easy/all');
-    await page.getByRole('button', { name: 'No borders', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'No borders', exact: true })).toHaveAccessibleDescription('159 countries, their borders hidden.');
+    await page.getByRole('button', { name: 'Borders hidden', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Borders hidden', exact: true })).toHaveAccessibleDescription('The 159 countries joined to another.');
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     /** How many colours the countries and the grey land are filled and edged with, and how many small places are circled. */
     const drawn = () =>
@@ -543,14 +543,14 @@ test.describe('pinpoint', () => {
       await answerByKeyboard(page);
       await next(page);
     }
-    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Pinpoint complete · No borders');
+    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Pinpoint complete · Borders hidden');
     await page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /China/ }).click();
     await expect(page).toHaveURL(/#\/pinpoint\/china\/easy\/all$/);
     await page.goto('/#/pinpoint/china/borderless/all');
     await expect(page.getByRole('button', { name: 'English', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await page.goto('/#/');
     await page.getByRole('button', { name: /^Pinpoint/ }).click();
-    await expect(page.getByRole('button', { name: 'No borders', exact: true }), 'remembered for the World').toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: 'Borders hidden', exact: true }), 'remembered for the World').toHaveAttribute('aria-pressed', 'true');
   });
 
   test('a link’s small region gives a shorter round (China Northeast: three provinces); China asks in Chinese, by short names, or in English; an old Larger only link plays', async ({ page }) => {
@@ -2335,7 +2335,7 @@ test.describe('phase 3c: play', () => {
     }).toPass({ timeout: 60_000 }); // a picture of the globe can take ten seconds on a busy machine
   });
 
-  test('globe: with No borders the land is blank until the answer is in, and again for the next question, which starts from the whole globe (WM, 24 Dec 2026)', async ({ page }) => {
+  test('globe: with Borders hidden the land is blank until the answer is in, and again for the next question, which starts from the whole globe (WM, 24 Dec 2026)', async ({ page }) => {
     test.setTimeout(180_000); // the 3D globe renders in software here: slow under parallel load
     await pinpointOn(page, 'MAR', 'Morocco', 'borderless');
     /**
@@ -2688,25 +2688,25 @@ test.describe('phase 3c: play', () => {
     await expect(page).toHaveURL(/#\/choice\/world\/all$/);
     // A new player starts with the well-known ones, as in Pinpoint; the smallest countries aren't offered: they'd be a dot.
     // Both levels are listed, each with what it asks.
-    await expect(intro.getByRole('button')).toHaveText(['Well-known', 'Most', 'Play']);
+    await expect(intro.getByRole('button')).toHaveText(['Well-known', 'All but the smallest', 'Play']);
     await expect(intro.getByRole('button', { name: 'Well-known' })).toHaveAttribute('aria-pressed', 'true');
     await expect(intro.locator('.level-asks')).toHaveText(['125 countries, each over 3 million people.', '175 countries, each over 1,000 km².']);
-    await intro.getByRole('button', { name: 'Most' }).click();
-    await expect(intro.getByRole('button', { name: 'Most' })).toHaveAttribute('aria-pressed', 'true');
+    await intro.getByRole('button', { name: 'All but the smallest' }).click();
+    await expect(intro.getByRole('button', { name: 'All but the smallest' })).toHaveAttribute('aria-pressed', 'true');
     await intro.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(page.locator('.choice-option')).toHaveCount(4);
     await page.goto('/#/');
     await expect(page.locator('.mode-choice .mode-tile-paused')).toHaveText('Resume');
     await page.getByRole('button', { name: /^Name It/ }).click();
-    await expect(page.locator('.round-title')).toContainText('Most');
+    await expect(page.locator('.round-title')).toContainText('All but the smallest');
     // Ended, the next one starts at the level last played.
     await page.getByRole('button', { name: 'Leave this round' }).click();
     await page.getByRole('button', { name: 'Quit round' }).click();
     await page.getByRole('button', { name: /^Name It/ }).click();
-    await expect(intro.getByRole('button', { name: 'Most' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(intro.getByRole('button', { name: 'All but the smallest' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  test('Name It keeps a best for each level: someone who played before there were any goes on at Most, with theirs', async ({ page }) => {
+  test('Name It keeps a best for each level: someone who played before there were any goes on at All but the smallest, with theirs', async ({ page }) => {
     test.setTimeout(120_000);
     await page.addInitScript(() => {
       if (localStorage.length === 0)
@@ -2714,7 +2714,7 @@ test.describe('phase 3c: play', () => {
     });
     const intro = page.getByRole('dialog', { name: 'Name It Name countries on the map' });
     await page.goto('/#/choice/world/all');
-    await expect(intro.getByRole('button', { name: 'Most' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(intro.getByRole('button', { name: 'All but the smallest' })).toHaveAttribute('aria-pressed', 'true');
     await intro.getByRole('button', { name: 'Well-known' }).click();
     await intro.getByRole('button', { name: 'Play', exact: true }).click();
     for (let i = 0; i < 10; i += 1) {
@@ -2727,7 +2727,7 @@ test.describe('phase 3c: play', () => {
     await expect(page.locator('.quiz-card .eyebrow').first()).toHaveText('Name It complete · Well-known · World');
     const round = Number(/(\d+) out of 100/.exec((await page.getByRole('heading', { name: /^Round complete/ }).innerText()).replace(/\s+/g, ' '))![1]);
     const bests = await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).bests as Record<string, number>);
-    expect(bests['marks:nameit:world:all'], 'the best at Most is left alone').toBe(100);
+    expect(bests['marks:nameit:world:all'], 'the best at All but the smallest is left alone').toBe(100);
     expect(bests['marks:nameit:world:all:easy'] ?? 0, 'and this round set its own').toBe(round);
     // The way to the other level: back to the window, where the one just played is chosen.
     await page.waitForTimeout(400); // the results' buttons ignore the second half of a double tap on See results

@@ -448,7 +448,7 @@ export const reportsTests = [
       equal(await played('round', round), '<strong>Pinpoint</strong> · World: 41 of 50 <span class="meta">5 questions, 1 min 35 s</span> <span class="meta">small phone · v1</span>', 'as it always was');
       equal(
         await played('round', { ...round, setup: 'medium:north-america', map: 'globe', medals: [3, 0, 1], hints: 1, skips: 2, hour: 23, back: 2, again: true, shared: true }),
-        '<strong>Pinpoint</strong> · Most, North America · World: 41 of 50 <span class="meta">5 questions, 1 min 35 s</span> <span class="meta">small phone · v1</span>' +
+        '<strong>Pinpoint</strong> · All but the smallest, North America · World: 41 of 50 <span class="meta">5 questions, 1 min 35 s</span> <span class="meta">small phone · v1</span>' +
           '<div class="meta">3 gold, 1 bronze · 1 hint · 2 skipped · on the globe · taken up again twice · their clock: 23:00 to 00:00 · then played again, shared</div>',
         'everything known of it',
       );
@@ -458,8 +458,8 @@ export const reportsTests = [
       for (const what of NEXT_STEPS) equal(await detail({ [what]: true }), next[what], what);
       for (const [mode, scope, setup, words] of [
         ['pinpoint', 'world', 'easy', 'Well-known · World'], ['pinpoint', 'china', 'hard', 'Short names · 中国'], ['pinpoint', 'china', 'easy:hk-macau-taiwan', 'English, Hong Kong, Macau and Taiwan · 中国'],
-        ['nameit', 'world', 'medium', 'Most · World'], ['nameit', 'world', 'north-america', 'North America · World'],
-        ['pinpoint', 'world', 'borderless', 'No borders · World'], ['silhouette', 'world', 'rotated', 'Rotated · World'], ['silhouette', 'china', 'upright', 'Upright · 中国'],
+        ['nameit', 'world', 'medium', 'All but the smallest · World'], ['nameit', 'world', 'north-america', 'North America · World'],
+        ['pinpoint', 'world', 'borderless', 'Borders hidden · World'], ['silhouette', 'world', 'rotated', 'Rotated · World'], ['silhouette', 'china', 'upright', 'Upright · 中国'],
         ['characters', 'china', 'advanced', 'Short names · 中国'], ['characters', 'china', 'easy', 'Full names · 中国'], ['tomorrow', 'world', 'constructor', 'constructor · World'],
       ]) check((await played('round', { ...round, mode, scope, setup })).startsWith(`<strong>${mode in GAME_NAMES ? GAME_NAMES[mode as keyof typeof GAME_NAMES] : mode}</strong> · ${words}: `), `${mode}, ${setup}`);
 

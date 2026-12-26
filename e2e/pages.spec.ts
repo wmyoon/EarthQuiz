@@ -107,10 +107,10 @@ playerTest('a place’s page opens its card in Learn, and Pinpoint for its regio
   await page.goBack();
   await page.getByRole('link', { name: 'Play Pinpoint' }).click();
   await expect(page).toHaveURL(/\/#\/pinpoint\/world\/medium\/oceania$/);
-  await expect(page.getByRole('button', { name: 'Most', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'All but the smallest', exact: true })).toHaveAttribute('aria-pressed', 'true');
   // The window names the region, and its counts are the region's own.
   await expect(page.getByRole('dialog', { name: 'Pinpoint Find countries in Oceania' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Most', exact: true })).toHaveAccessibleDescription('9 countries, each over 1,000 km².');
+  await expect(page.getByRole('button', { name: 'All but the smallest', exact: true })).toHaveAccessibleDescription('9 countries, each over 1,000 km².');
 });
 
 playerTest('a region’s page opens its games for that region', async ({ page }) => {
@@ -118,8 +118,8 @@ playerTest('a region’s page opens its games for that region', async ({ page })
   await page.getByRole('link', { name: 'Play Pinpoint' }).click();
   await expect(page).toHaveURL(/\/#\/pinpoint\/world\/easy\/oceania$/);
   await expect(page.getByRole('dialog', { name: 'Pinpoint Find countries in Oceania' })).toBeVisible();
-  // No borders isn't offered: only Papua New Guinea is joined to another country (WM, 24 Dec 2026).
-  await expect(page.getByRole('dialog').getByRole('button')).toHaveText(['Well-known', 'Most', 'All', 'Play']);
+  // Borders hidden isn't offered: only Papua New Guinea is joined to another country (WM, 24 Dec 2026).
+  await expect(page.getByRole('dialog').getByRole('button')).toHaveText(['Well-known', 'All but the smallest', 'All', 'Play']);
   await page.goBack();
   await page.getByRole('link', { name: 'Play Name It' }).click();
   await expect(page).toHaveURL(/\/#\/choice\/world\/oceania$/);

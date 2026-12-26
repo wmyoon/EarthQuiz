@@ -187,11 +187,11 @@ export const pagesTests: TestCase[] = [
         // Its buttons open that region's games, at a level that has enough places to play.
         const easy = regionOptions('world', WORLD, 'easy').find((region) => region.id === id);
         assert(easy?.playable, `${label}: Well-known can be played`);
-        says(`Choose Well-known (${inWords(easy.count)} countries${easy.count < 5 ? `, so a round is ${inWords(easy.count)}` : ''}), Most (`);
+        says(`Choose Well-known (${inWords(easy.count)} countries${easy.count < 5 ? `, so a round is ${inWords(easy.count)}` : ''}), All but the smallest (`);
         const places = WORLD.filter((unit) => inRegion(unit, 'world', id));
         const joined = places.filter((unit) => inTier(unit, 'world', 'borderless')).length;
         // Oceania has only one, Papua New Guinea: too few for a round.
-        says(id === 'oceania' ? `) or All (${places.length}).` : `), All (${places.length}) or No borders (${joined}, their borders hidden until you answer).`);
+        says(id === 'oceania' ? `) or All (${places.length}).` : `), All (${places.length}) or Borders hidden (${joined}, each joined to another).`);
         says(`a round is ${inWords(choiceRoundSize('world', WORLD, id))} questions.`);
         for (const game of [`/#/choice/world/${id}`, `/#/pinpoint/world/easy/${id}`]) assert(html.includes(`href="${game}"`), `${label}: a button to ${game}`);
       }

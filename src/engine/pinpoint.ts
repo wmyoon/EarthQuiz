@@ -18,16 +18,21 @@ export const MIN_POOL = 3;
 /**
  * The tiers in the player's words: what is asked, never how hard it is (WM, 23 Dec 2026: none of the games is easy; they
  * were Easy, Normal and Hard). Rounds already in the list on Results keep the words they were recorded with.
+ * Two of the World's say what they hold wherever the name stands (WM, 26 Dec 2026): "Most" left "most of what?" open,
+ * and "No borders" read as the countries that have none.
  */
 export const TIER_LABEL: Record<GeoScope, Record<Tier, string>> = {
-  world: { easy: 'Well-known', medium: 'Most', hard: 'All', borderless: 'No borders' },
+  world: { easy: 'Well-known', medium: 'All but the smallest', hard: 'All', borderless: 'Borders hidden' },
   china: { easy: 'English', medium: 'Chinese', hard: 'Short names', borderless: 'English' }, // (it hasn't got the last: tierIn)
 };
 /** What the tiers choose between, asked of the player over the list of them (WM, 26 Dec 2026; it was "Countries" and "Names"). */
 export const TIER_CHOICE: Record<GeoScope, string> = { world: 'Which countries?', china: 'Which names?' };
 
-/** What a tier holds, on one line under its name. `count`: how many places it has, in the region played. */
-export const tierLine = (scope: GeoScope, tier: Tier, count: (tier: Tier) => number): string => {
+/**
+ * What a tier holds, on one line under its name. `count`: how many places it has, in the region played. `territories`:
+ * whether one of all the places there is not a country (Greenland, Guam), which is why the World has 212.
+ */
+export const tierLine = (scope: GeoScope, tier: Tier, count: (tier: Tier) => number, territories = false): string => {
   if (scope === 'china') {
     if (tier === 'medium') return 'In Chinese, in full: 吉林省.';
     return tier === 'hard' ? 'In Chinese, in full (吉林省) or short (吉).' : 'In English: Jilin.';
@@ -35,8 +40,9 @@ export const tierLine = (scope: GeoScope, tier: Tier, count: (tier: Tier) => num
   const places = count(tier);
   if (tier === 'easy') return `${places} countries, each over 3 million people.`;
   if (tier === 'medium') return `${places} countries, each over 1,000 km².`;
-  if (tier === 'borderless') return `${places} countries, their borders hidden.`;
-  return `All ${places} countries${places > count('medium') ? ', small islands included' : ''}.`;
+  // The level's name says what happens to the map; its line, which countries: the islands on their own are left out.
+  if (tier === 'borderless') return `The ${places} countries joined to another.`;
+  return `All ${places} countries${territories ? ' and territories' : ''}.`;
 };
 
 /**

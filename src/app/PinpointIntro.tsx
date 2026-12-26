@@ -1,3 +1,4 @@
+import { TERRITORIES } from '../engine/flight';
 import { pinpointPool, Tier, TIER_CHOICE, TIER_LABEL, tierLine, tiersFor } from '../engine/pinpoint';
 import { areaLimit, inMeasure } from '../lib/measure';
 import type { GeoScope, GeoUnitRecord } from '../types';
@@ -27,6 +28,7 @@ export const setupChanged = (): void => {
  */
 export const PinpointSetup = ({ scope, units, tier, region, onNavigate }: Props) => {
   const measure = useMeasure();
+  const territories = scope === 'world' && pinpointPool(scope, units, 'hard', region).some((unit) => TERRITORIES.has(unit.id));
   return (
     <LevelChoice
       label={TIER_CHOICE[scope]}
@@ -34,7 +36,7 @@ export const PinpointSetup = ({ scope, units, tier, region, onNavigate }: Props)
       options={tiersFor(scope, units, region).map((option) => [
         option,
         TIER_LABEL[scope][option],
-        inMeasure(tierLine(scope, option, (counted) => pinpointPool(scope, units, counted, region).length), measure, areaLimit),
+        inMeasure(tierLine(scope, option, (counted) => pinpointPool(scope, units, counted, region).length, territories), measure, areaLimit),
       ])}
       onChange={(next) => {
         if (next === tier) return;

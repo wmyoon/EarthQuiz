@@ -27,7 +27,7 @@ export type XpResult = { gained: number; before: LevelInfo; after: LevelInfo; no
 
 type Props = {
   mode: AppMode;
-  /** "Classic", "Daily #12 · 8 Dec", "Pinpoint · Most", "Review". */
+  /** "Classic", "Daily #12 · 8 Dec", "Pinpoint · Well-known", "Review". */
   modeTitle: string;
   scope: GeoScope;
   summary: RoundSummary;
