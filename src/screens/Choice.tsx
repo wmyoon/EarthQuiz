@@ -69,8 +69,11 @@ const ChoiceSetup = ({ units, level, onChange }: { units: GeoUnitRecord[]; level
     <LevelChoice
       label={TIER_CHOICE.world}
       value={level}
-      options={CHOICE_LEVELS.map((option) => [option, TIER_LABEL.world[option]])}
-      says={inMeasure(tierLine('world', level, () => choicePool('world', units, level).length), measure, areaLimit)}
+      options={CHOICE_LEVELS.map((option) => [
+        option,
+        TIER_LABEL.world[option],
+        inMeasure(tierLine('world', option, () => choicePool('world', units, option).length), measure, areaLimit),
+      ])}
       onChange={(next) => next !== level && onChange(next)}
     />
   );
@@ -368,7 +371,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
         <RoundBar
           scope={scope}
           title={levels ? <>Name It <span className="round-scope">· {TIER_LABEL.world[level]}</span></> : 'Name It'}
-          help={done ? undefined : <HelpButton how={howNameIt(scope, playRegion)} help="nameit" skip="choice" />}
+          help={done ? undefined : <HelpButton how={howNameIt(scope, playRegion, round?.length)} help="nameit" skip="choice" />}
           leave={
             done
               ? undefined
@@ -392,7 +395,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
 
       {waiting ? (
         <GameIntro
-          how={howNameIt(scope, playRegion)}
+          how={howNameIt(scope, playRegion, round?.length)}
           skip="choice"
           setup={levels && registry ? <ChoiceSetup units={registry.units} level={level} onChange={changeLevel} /> : undefined}
           onPlay={playFromIntro}

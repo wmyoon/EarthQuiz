@@ -1,7 +1,7 @@
 // Pinpoint (src/engine/pinpoint.ts): tiers, rounds, regions.
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import { CHINA_ABBREVIATIONS } from '../../src/data/china-abbreviations.ts';
-import { inRegion, pinpointPool, playableRegion, regionOptions, regionsOf, buildPinpointRound, chineseAsk, inTier, pinpointBestKey, Tier, TIER_LABEL, tierIn, tierLine, TIERS, tiersFor, pinpointLead, nameItLead } from '../../src/engine/pinpoint.ts';
+import { inRegion, pinpointPool, playableRegion, regionOptions, regionsOf, buildPinpointRound, chineseAsk, inTier, pinpointBestKey, Tier, TIER_LABEL, tierIn, tierLine, TIERS, tiersFor, pinpointAim, nameItAim, countOf } from '../../src/engine/pinpoint.ts';
 import { mulberry32 } from '../../src/lib/random.ts';
 import { parseHash, routeHash } from '../../src/app/router.ts';
 import { TestCase, assertEqual, assert, factsFile, realWorld, realChina } from './harness.ts';
@@ -123,16 +123,24 @@ export const pinpointTests: TestCase[] = [
     },
   },
   {
-    name: 'A round of one region says so in its window’s first line, as the region isn’t chosen there (WM, 23 Dec 2026)',
+    name: 'What a game is for is its window’s title, and a round of one region says so there, as the region isn’t chosen in the window (WM, 23 and 26 Dec 2026)',
     run: () => {
-      const leads = (['all', 'africa', 'north-america'] as const).map((region) => pinpointLead('world', region));
-      assertEqual(leads.join(' '), 'Find each country on the map. Find each country in Africa on the map. Find each country in North America on the map.', 'World');
-      assertEqual(pinpointLead('china', 'all'), 'Find each province on the map.', 'China');
-      assertEqual(pinpointLead('china', 'northeast'), 'Find each place in the Northeast region on the map.', 'one of its regions');
-      assertEqual(pinpointLead('china', 'hk-macau-taiwan'), 'Find each place in Hong Kong, Macau and Taiwan on the map.', 'not called provinces');
-      assertEqual(pinpointLead('china', 'larger'), 'Find each of the larger provinces on the map.', 'an old link');
-      assertEqual(nameItLead('world', 'europe'), 'Name the place in Europe filled in on the map, against the clock.', 'Name It');
-      assertEqual(nameItLead('world', 'all'), 'Name the place filled in on the map, against the clock.', 'Name It, the whole World');
+      const aims = (['all', 'africa', 'north-america'] as const).map((region) => pinpointAim('world', region));
+      assertEqual(aims.join('. '), 'Find countries on the globe. Find countries in Africa. Find countries in North America', 'World');
+      assertEqual(pinpointAim('china', 'all'), 'Find provinces on the map', 'China');
+      // The World is on a globe, unless the device or the player has it on the flat map; a region's title doesn't say.
+      assertEqual(pinpointAim('world', 'all', true), 'Find countries on the map', 'the World on its flat map');
+      assertEqual(pinpointAim('world', 'africa', true), 'Find countries in Africa', 'a region on the flat map');
+      assertEqual(pinpointAim('china', 'northeast'), 'Find places in the Northeast region', 'one of its regions');
+      assertEqual(pinpointAim('china', 'hk-macau-taiwan'), 'Find places in Hong Kong, Macau and Taiwan', 'not called provinces');
+      assertEqual(pinpointAim('china', 'larger'), 'Find the larger provinces', 'an old link');
+      assertEqual(nameItAim('world', 'europe'), 'Name countries in Europe', 'Name It');
+      assertEqual(nameItAim('world', 'all'), 'Name countries on the map', 'Name It, the whole World');
+      assertEqual(nameItAim('china', 'all'), 'Name provinces on the map', 'Name It, China');
+      // The line under it counts the round, in the same words.
+      assertEqual(countOf(5, 'world'), 'Five countries', 'a World round');
+      assertEqual(countOf(3, 'china', 'hk-macau-taiwan'), 'Three places', 'a small region');
+      assertEqual(countOf(1, 'china', 'larger'), 'One province', 'one alone');
     },
   },
   {

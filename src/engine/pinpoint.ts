@@ -23,10 +23,10 @@ export const TIER_LABEL: Record<GeoScope, Record<Tier, string>> = {
   world: { easy: 'Well-known', medium: 'Most', hard: 'All', borderless: 'No borders' },
   china: { easy: 'English', medium: 'Chinese', hard: 'Short names', borderless: 'English' }, // (it hasn't got the last: tierIn)
 };
-/** What the tiers choose between. */
-export const TIER_CHOICE: Record<GeoScope, string> = { world: 'Countries', china: 'Names' };
+/** What the tiers choose between, asked of the player over the list of them (WM, 26 Dec 2026; it was "Countries" and "Names"). */
+export const TIER_CHOICE: Record<GeoScope, string> = { world: 'Which countries?', china: 'Which names?' };
 
-/** What a tier holds, on one line under the switch. `count`: how many places it has, in the region played. */
+/** What a tier holds, on one line under its name. `count`: how many places it has, in the region played. */
 export const tierLine = (scope: GeoScope, tier: Tier, count: (tier: Tier) => number): string => {
   if (scope === 'china') {
     if (tier === 'medium') return 'In Chinese, in full: 吉林省.';
@@ -103,17 +103,28 @@ export const regionLabel = (id: RegionId, scope: GeoScope): string => {
 };
 
 /**
- * A round of one region, from the Passport or a public page's link, says so in the first line of the window before it: the
- * region isn't chosen there any more (WM, 23 Dec 2026). China's are places, not provinces: one group is Hong Kong, Macau
- * and Taiwan.
+ * What Pinpoint and Name It are for, in a few words: the title of the window before a round (WM, 26 Dec 2026). A round of
+ * one region, from the Passport or a public page's link, names it there: the region isn't chosen in the window (WM,
+ * 23 Dec 2026). China's are places, not provinces: one group is Hong Kong, Macau and Taiwan.
  */
-const within = (scope: GeoScope, region: RegionId): string =>
-  region === ALL_REGIONS ? '' : ` ${scope === 'china' && region !== 'hk-macau-taiwan' ? 'in the' : 'in'} ${regionLabel(region, scope)}`;
-export const pinpointLead = (scope: GeoScope, region: RegionId): string =>
+const within = (scope: GeoScope, region: RegionId): string => ` ${scope === 'china' && region !== 'hk-macau-taiwan' ? 'in the' : 'in'} ${regionLabel(region, scope)}`;
+/** What a round asks about, one of them: "country", "province", or "place" in one of China's regions. */
+export const placeWord = (scope: GeoScope, region: RegionId = ALL_REGIONS): string =>
+  scope === 'world' ? 'country' : region === ALL_REGIONS || region === LARGER_ONLY ? 'province' : 'place';
+const plural = (word: string): string => (word === 'country' ? 'countries' : `${word}s`);
+const aim = (verb: string, where: Record<GeoScope, string>, scope: GeoScope, region: RegionId): string =>
   region === LARGER_ONLY
-    ? 'Find each of the larger provinces on the map.'
-    : `Find each ${scope === 'world' ? 'country' : region === ALL_REGIONS ? 'province' : 'place'}${within(scope, region)} on the map.`;
-export const nameItLead = (scope: GeoScope, region: RegionId): string => `Name the place${within(scope, region)} filled in on the map, against the clock.`;
+    ? `${verb} the larger provinces`
+    : `${verb} ${plural(placeWord(scope, region))}${region === ALL_REGIONS ? ` ${where[scope]}` : within(scope, region)}`;
+/** `flat`: the World is on its flat map, not the globe (China always is). */
+export const pinpointAim = (scope: GeoScope, region: RegionId = ALL_REGIONS, flat = false): string =>
+  aim('Find', { world: flat ? 'on the map' : 'on the globe', china: 'on the map' }, scope, region);
+export const nameItAim = (scope: GeoScope, region: RegionId = ALL_REGIONS): string => aim('Name', { world: 'on the map', china: 'on the map' }, scope, region);
+/** How many a round asks, in words with what they are: "Five countries", "Three places". */
+export const countOf = (count: number, scope: GeoScope, region: RegionId = ALL_REGIONS): string => {
+  const word = placeWord(scope, region);
+  return `${['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'][count] ?? count} ${count === 1 ? word : plural(word)}`;
+};
 
 export type RegionOption = { id: RegionId; label: string; count: number; playable: boolean };
 

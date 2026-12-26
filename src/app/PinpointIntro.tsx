@@ -22,7 +22,7 @@ export const setupChanged = (): void => {
 };
 
 /**
- * Pinpoint's setup, in the window before a round (WM, 13 Dec 2026): which countries, or how China's places are named.
+ * Pinpoint's levels, in the window before a round (WM, 13 Dec 2026): which countries, or how China's places are named.
  * A change navigates, so the round drawn behind the window is always the one Play begins.
  */
 export const PinpointSetup = ({ scope, units, tier, region, onNavigate }: Props) => {
@@ -31,8 +31,11 @@ export const PinpointSetup = ({ scope, units, tier, region, onNavigate }: Props)
     <LevelChoice
       label={TIER_CHOICE[scope]}
       value={tier}
-      options={tiersFor(scope, units, region).map((option) => [option, TIER_LABEL[scope][option]])}
-      says={inMeasure(tierLine(scope, tier, (option) => pinpointPool(scope, units, option, region).length), measure, areaLimit)}
+      options={tiersFor(scope, units, region).map((option) => [
+        option,
+        TIER_LABEL[scope][option],
+        inMeasure(tierLine(scope, option, (counted) => pinpointPool(scope, units, counted, region).length), measure, areaLimit),
+      ])}
       onChange={(next) => {
         if (next === tier) return;
         changing = true;

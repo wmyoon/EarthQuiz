@@ -17,7 +17,10 @@ export const oneDown = (text: string): string => text.replace(/(<\/?|\.how-steps
 
 const Steps = ({ how }: { how: HowTo }) => (
   <>
-    <p>{how.lead}</p>
+    {/* What the game is for (the app's window has it as its title), then the line on a round. */}
+    <p>
+      <strong>{how.title}.</strong> {how.lead}
+    </p>
     <ol className="how-steps">
       {how.steps.map((step, index) => (
         <li key={index}>
@@ -26,6 +29,7 @@ const Steps = ({ how }: { how: HowTo }) => (
         </li>
       ))}
     </ol>
+    {how.note ? <p>{how.note}</p> : null}
   </>
 );
 
@@ -50,7 +54,7 @@ export const GAMES: Array<{ id: string; hash: string; how: ReactNode }> = [
   { id: 'classic', hash: '#/classic/world', how: <Steps how={howClassic('world', 5)} /> },
   { id: 'pinpoint', hash: '#/pinpoint/world', how: <Steps how={howPinpoint('world')} /> },
   { id: 'name-it', hash: '#/choice/world', how: <Steps how={howNameIt('world')} /> },
-  { id: 'size-off', hash: '#/bigger/world', how: <Steps how={howSizeOff()} /> },
+  { id: 'size-off', hash: '#/bigger/world', how: <Steps how={howSizeOff('world')} /> },
   { id: 'silhouette', hash: '#/silhouette/world', how: <Steps how={howSilhouette('world')} /> },
   { id: 'capital-flight', hash: '#/flight/world', how: <CapitalFlight /> },
   { id: 'characters', hash: '#/characters', how: <Steps how={howCharacters()} /> },

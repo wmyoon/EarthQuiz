@@ -1,7 +1,8 @@
 // How every game starts (WM, 13 Dec 2026). Its intro is the see-through window the Daily's "How to play" uses,
-// over the game itself: a line and a few short steps on how to play (no scoring), then Play. Under Play,
-// "Skip this screen next time", per game. A game with a setup (Pinpoint, Characters) has it in the window and can be
-// skipped too (WM, 19 Dec 2026): it then starts at the setup last played. A ? in the game brings the same window back.
+// over the game itself: the game's name, what it is for as the window's title, a line on the round and a few short
+// steps on how to play (no scoring), then Play. Under Play, "Skip this screen next time", per game. A game with levels
+// (Pinpoint, Characters) lists them in the window and can be skipped too (WM, 19 Dec 2026): it then starts at the
+// level last played. A ? in the game brings the same window back.
 import { ReactNode, useState } from 'react';
 import type { HelpPage } from '../api/contract';
 import '../app/daily-rules.css';
@@ -30,9 +31,23 @@ export const SkipStart = ({ game }: { game: StartGame }) => {
   );
 };
 
-/** How to play a game: one line, then short steps (a heading each, with a line or a picture under it if needed).
- * `title`: the window's own, where it isn't "How to play" (Free Play's: WM, 21 Dec 2026). */
-export type HowTo = { title?: string; lead: ReactNode; steps: Array<{ title: ReactNode; body?: ReactNode }> };
+/**
+ * How to play a game, for someone who has never seen it (WM, 26 Dec 2026). Every window says the same things in the
+ * same order:
+ * - `game`: the game's name, small, over the title: the game itself is blurred behind the window.
+ * - `title`: what the game is for, in a few words. Free Play's was the first, "Practise the Daily" (WM, 21 Dec 2026).
+ * - `lead`: one line on a round: how many questions, and what ends it.
+ * - `steps`: what to do, a heading each, with a line or a picture under it only where the heading isn't enough.
+ * - `note`: what leaving a question means, apart from the steps: it is a rule to know, not a thing to do.
+ */
+export type HowTo = { game: string; title: string; lead: ReactNode; steps: Array<{ title: ReactNode; body?: ReactNode }>; note?: string };
+
+/** The window's title: the game's name over what it is for. Both are read out as the window's name. */
+const GameTitle = ({ how }: { how: HowTo }) => (
+  <>
+    <span className="how-game">{how.game}</span> {how.title}
+  </>
+);
 
 export const HowToPlay = ({ how }: { how: HowTo }) => (
   <>
@@ -45,6 +60,7 @@ export const HowToPlay = ({ how }: { how: HowTo }) => (
         </li>
       ))}
     </ol>
+    {how.note ? <p className="how-note">{how.note}</p> : null}
   </>
 );
 
@@ -52,7 +68,7 @@ type IntroProps = {
   how: HowTo;
   /** The game whose box goes under Play. */
   skip: StartGame;
-  /** A game's setup (difficulty, region), under the steps. */
+  /** A game's levels, under the steps (ui/LevelChoice). */
   setup?: ReactNode;
   /** The one button: "Play" before a round. */
   onPlay: () => void;
@@ -63,7 +79,7 @@ type IntroProps = {
 /** The window before a round. */
 export const GameIntro = ({ how, skip, setup, onPlay, onLeave }: IntroProps) => (
   <GlassDialog
-      title={how.title ?? 'How to play'}
+      title={<GameTitle how={how} />}
       className="daily-intro game-intro-dialog"
       onClose={onLeave}
       foot={
@@ -109,7 +125,7 @@ export const HelpButton = ({ how, help, skip, children }: { how?: HowTo; help: H
       </button>
       {open ? (
         <GlassDialog
-          title={how?.title ?? 'How to play'}
+          title={how ? <GameTitle how={how} /> : 'How to play'}
           className="daily-intro game-intro-dialog"
           onClose={() => setOpen(false)}
           foot={

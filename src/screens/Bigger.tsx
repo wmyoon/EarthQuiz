@@ -500,13 +500,13 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
           scope={scope}
           title="Size Off"
           leave={over ? undefined : { onQuit: leaveIntro, note: LEAVE_NOTE }}
-          help={over ? undefined : <HelpButton how={howSizeOff()} help="bigger" skip="bigger" />}
+          help={over ? undefined : <HelpButton how={howSizeOff(scope)} help="bigger" skip="bigger" />}
         />
       ) : (
         <h1 className="page-title">Size Off · {scope === 'world' ? 'World' : 'China'}</h1>
       )}
 
-      {intro ? <GameIntro how={howSizeOff()} skip="bigger" onPlay={playFromIntro} onLeave={leaveIntro} /> : null}
+      {intro ? <GameIntro how={howSizeOff(scope)} skip="bigger" onPlay={playFromIntro} onLeave={leaveIntro} /> : null}
 
       <section className="card quiz-card bigger">
         {/* Falls on passing the best, and again over the results that record it. */}
