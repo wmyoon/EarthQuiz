@@ -40,14 +40,28 @@ export class Session {
     return new Session(`${driver}/session/${value.sessionId}`, value.sessionId, value.capabilities);
   }
 
-  private do = (method: string, path: string, body?: Json) => call(this.base, method, path, body);
+  private do = (method: string, path: string, body?: Json, timeoutMs?: number) => call(this.base, method, path, body, timeoutMs);
 
+  /** Ends the session. Not waited for long: a session that has stopped answering won't answer this either. */
   close = async (): Promise<void> => {
-    await this.do('DELETE', '').catch(() => undefined);
+    await this.do('DELETE', '', undefined, 10_000).catch(() => undefined);
   };
+
+  /** True when Safari's session is gone: the driver no longer knows it, or no longer answers. */
+  ended = (): Promise<boolean> =>
+    this.do('GET', '/url', undefined, 10_000).then(
+      () => false,
+      (error: Error) => /invalid session id/.test(error.message) || error.name === 'TimeoutError',
+    );
 
   go = async (url: string): Promise<void> => {
     await this.do('POST', '/url', { url });
+  };
+
+  /** Loads the page again, from the server or the service worker (going to an address that differs only after
+   *  its "#" doesn't). */
+  reload = async (): Promise<void> => {
+    await this.do('POST', '/refresh', {});
   };
 
   url = async (): Promise<string> => (await this.do('GET', '/url')) as string;

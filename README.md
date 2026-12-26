@@ -90,9 +90,17 @@ npm run test:ios -- --no-build                     # reuse dist/
 `scripts/ios-safari/` drives real Safari in the iOS Simulator through `safaridriver`, Safari's own WebDriver
 (it ships with macOS, nothing to install). It builds with the beta off, serves `dist/` on 127.0.0.1:4480,
 boots each simulator and checks that home fits the screen, that tablets get the larger column (`tabletFit`),
-that the tabs navigate and that a Classic round starts. Screenshots go to `test-results/ios-safari/`.
+that the tabs navigate, that a Free Practice round starts and that the app opens with the site unreachable.
+Screenshots go to `test-results/ios-safari/`.
 
-- Needs Xcode with an iOS 18 or later simulator of each device; safaridriver can't start a session on iOS 17.
+- Needs Xcode with a simulator of each device on an iOS that this Mac's safaridriver can drive. A device name
+  installed on several iOS versions runs on the newest.
+  - Safari 27.3 (macOS 27.3): only iOS 26. On iOS 18 the session starts but every command answers "no such
+    window"; the run says so for that device and goes on to the next. (The run last passed on iOS 18 on
+    14 Dec 2026, on macOS 27.2.1.)
+  - No version starts a session on iOS 17.
+- On the iOS 26.2 simulator a page's process now and then dies as it loads, and Safari's session ends or stops
+  answering. The run then opens Safari again and repeats the test (three times at most), and notes it on the PASS line.
 - The Linux CI doesn't run it. Sideways phones stay in Playwright: the simulator can't be rotated from a script.
 - Buttons are pressed from inside the page: safaridriver's taps never lift the finger in the simulator.
 
