@@ -435,7 +435,7 @@ test('there is no warm-up in 中国, with the Daily under way or once it is play
     localStorage.setItem('geofusion-v3', JSON.stringify({ ...store, dailies: { [`world:${day}`]: daily } }));
   });
   await page.reload();
-  await expect(play(page)).toHaveText('Answers');
+  await expect(play(page)).toHaveText('Scorecard');
   await plain('played');
 });
 
