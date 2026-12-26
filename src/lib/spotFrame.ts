@@ -144,32 +144,17 @@ export const aboveFoot = (width: number, height: number, foot: number, halfSpan:
   shift: foot ? -foot : 0,
 });
 
-/** How far two fingers can draw the map back, to show where its place lies (WM, 26 Dec 2026): until it is three times
- * as wide and as tall. It can't be drawn larger than it opens. */
+/** How much more of the world the map's button shows (WM, 26 Dec 2026): up to three times as much each way. */
 export const WIDEST_SPOT = 3;
 
 /**
- * The smallest the map may be drawn, as a share of how it opens: a third at most, and never so small that the edge of
- * the half of the world it can show (Lambert's 90° circle, √2 from its centre) comes into the part in view. `reach` is
- * from the place to the furthest corner of the part in view and `perRadian` the map's scale, both in the drawing's
- * units. 1 for a map that opens as wide as a map can be (a remote island's): it can't be drawn back at all.
+ * How large the place is on the map from further off, as a share of how it opens: a third at least, and never so small
+ * that the edge of the half of the world a map can show (Lambert's 90° circle, √2 from its centre) comes into the part
+ * in view. `reach` is from the place to the furthest corner of the part in view and `perRadian` the map's scale, both in
+ * the drawing's units. 1 for a map that opens as wide as a map can be (a remote island's).
  */
 export const smallestSpot = (reach: number, perRadian: number): number => Math.min(1, Math.max(1 / WIDEST_SPOT, reach / (Math.SQRT2 * perRadian)));
 
-/** A size kept between the smallest and how the map opens. */
-export const keptSpotSize = (size: number, smallest: number): number => Math.min(1, Math.max(Math.min(1, smallest), size));
-
-/**
- * The same map on a frame `times` as wide and as tall about the same centre, at the same scale: what localScene is to
- * draw, and how far to move it, so the land round the opening frame is there when the map is drawn back.
- */
-export const widerFrame = (
-  width: number,
-  frame: { height: number; halfSpan: number; shift: number },
-  times: number,
-): { width: number; height: number; halfSpan: number; shift: [number, number] } => ({
-  width: width * times,
-  height: frame.height * times,
-  halfSpan: frame.halfSpan * times,
-  shift: [(-(times - 1) * width) / 2, frame.shift - ((times - 1) * frame.height) / 2],
-});
+/** A map that would show the place at more than four fifths of the size it opens at has no button: nothing more would
+ * come into view to place it by. */
+export const FAR_WORTH = 0.8;

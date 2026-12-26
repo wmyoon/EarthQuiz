@@ -5,7 +5,7 @@ import { reviewCard } from '../../src/engine/srs.ts';
 import { pinpointPool } from '../../src/engine/pinpoint.ts';
 import { applyRoundToPassport, stampedIds } from '../../src/engine/passport.ts';
 import { parseHash, routeHash } from '../../src/app/router.ts';
-import { aboveFoot, keptSpotSize, landShare, MAX_HALF_SPAN, MIN_LAND_SHARE, smallestSpot, spotHalfSpan, widerFrame, WIDEST_SPOT } from '../../src/lib/spotFrame.ts';
+import { aboveFoot, FAR_WORTH, landShare, MAX_HALF_SPAN, MIN_LAND_SHARE, smallestSpot, spotHalfSpan, WIDEST_SPOT } from '../../src/lib/spotFrame.ts';
 import { buildChoiceRound, CHOICE_LEVELS, CHOICE_SIZE, choicePool, settleSpotLedger, SpotLedger, timedPoints } from '../../src/engine/choice.ts';
 import { haversineDistanceKm, localScene, outlineSpan } from '../../src/lib/geo.ts';
 import { shortEnglishName } from '../../src/lib/strings.ts';
@@ -232,54 +232,55 @@ export const nameItTests: TestCase[] = [
     },
   },
   {
-    name: 'Quick Pick’s map, drawn back: to a third at most, never past the edge of the half of the world it can show, never larger than it opens; the land round its frame is then drawn, at the same scale, with the place where it was (WM, 26 Dec 2026)',
+    name: 'Quick Pick’s map from further off: up to three times as much of the world each way, never past the edge of the half of the world a map can show; the place stays where it is and the land beyond the frame it opens on comes into view; a map that would hardly change has no button (WM, 26 Dec 2026)',
     run: () => {
-      // How small it may be drawn: a third, unless the map's edge (√2 from its centre) would come into view first.
+      // How small the place is then: a third, unless the map's edge (√2 from its centre) would come into view first.
       assertEqual(smallestSpot(223, 1333), 1 / WIDEST_SPOT, 'a small country: a third');
       assert(Math.abs(smallestSpot(223, 400) - 223 / (Math.SQRT2 * 400)) < 1e-12, 'a large one: until the edge reaches the corner of the part in view');
-      assertEqual(smallestSpot(223, 150), 1, 'a map that opens as wide as a map can be: not at all');
-      // Kept between that and how it opens.
-      assertEqual(keptSpotSize(5, 0.4), 1, 'never larger than it opens');
-      assertEqual(keptSpotSize(0.05, 0.4), 0.4, 'never smaller than the smallest');
-      assertEqual(keptSpotSize(0.7, 0.4), 0.7, 'left alone between them');
-      assertEqual(keptSpotSize(0.5, 1), 1, 'a map that can’t be drawn back stays as it opens');
+      assertEqual(smallestSpot(223, 150), 1, 'a map that opens as wide as a map can be: no further');
 
-      // The frame the game draws for Belgium on a phone, with a window over its foot (SpotMap.tsx).
+      // The frame the game draws on a phone, with a window over its foot (SpotMap.tsx).
       const [w, h, foot] = [320, 460, 150];
       const room = h - foot;
-      const belgium = realWorld.units.find((u) => u.id === 'BEL')!;
-      const others = realWorld.units.filter((u) => u.id !== 'BEL');
       const context = (realWorld.contextLand ?? []).map((c) => c.geometry);
-      const halfSpan = spotHalfSpan(belgium.labelPoint, Math.min(0.9, Math.max(0.12, outlineSpan(belgium.outlineGeometry ?? belgium.geometry) * 1.5)), w / room, [...context, ...others.map((u) => u.geometry)]);
-      const frame = aboveFoot(w, h, foot, halfSpan);
-      const smallest = smallestSpot(Math.hypot(w / 2, room / 2), Math.min(w, frame.height) / (2 * frame.halfSpan));
-      assertEqual(smallest, 1 / WIDEST_SPOT, 'Belgium’s map can be drawn back to a third');
-      const draw = (times: number) => {
-        const wide = widerFrame(w, frame, times);
-        const scene = localScene(belgium.labelPoint, wide.halfSpan, [belgium.geometry, ...others.map((u) => u.geometry)], wide.width, wide.height);
-        const at = (point: { lng: number; lat: number }): [number, number] => [scene.toScreen(point)[0] + wide.shift[0], scene.toScreen(point)[1] + wide.shift[1]];
+      const framed = (id: string) => {
+        const unit = realWorld.units.find((u) => u.id === id)!;
+        const others = realWorld.units.filter((u) => u.id !== id);
+        const halfSpan = spotHalfSpan(unit.labelPoint, Math.min(0.9, Math.max(0.12, outlineSpan(unit.outlineGeometry ?? unit.geometry) * 1.5)), w / room, [...context, ...others.map((u) => u.geometry)]);
+        const frame = aboveFoot(w, h, foot, halfSpan);
+        return { unit, others, frame, size: smallestSpot(Math.hypot(w / 2, room / 2), Math.min(w, frame.height) / (2 * frame.halfSpan)) };
+      };
+      const { unit: belgium, others, frame, size } = framed('BEL');
+      assertEqual(size, 1 / WIDEST_SPOT, 'Belgium from further off is a third of the size');
+      assert(size <= FAR_WORTH, 'so its map has the button');
+      // Russia's map opens nearly as wide as a map can be; a remote island's (Tonga's) as wide.
+      assert(framed('RUS').size > FAR_WORTH, `Russia’s map has no button: ${framed('RUS').size.toFixed(2)}`);
+      assertEqual(framed('TON').size, 1, 'nor Tonga’s');
+
+      const shapes = [belgium.geometry, ...others.map((u) => u.geometry)];
+      const draw = (halfSpan: number) => {
+        const scene = localScene(belgium.labelPoint, halfSpan, shapes, w, frame.height);
+        const at = (point: { lng: number; lat: number }): [number, number] => [scene.toScreen(point)[0], scene.toScreen(point)[1] + frame.shift];
         const path = (id: string): string => scene.paths[1 + others.findIndex((u) => u.id === id)];
         return { at, path };
       };
-      const [opens, wide] = [draw(1), draw(1 / smallest)];
-      // The place is where it was, in the middle of the part in view, and a degree is as long as it was.
+      const [opens, far] = [draw(frame.halfSpan), draw(frame.halfSpan / size)];
+      // The place is where it was, in the middle of the part in view, and a degree is a third as long.
       const north = { lng: belgium.labelPoint.lng, lat: belgium.labelPoint.lat + 1 };
-      for (const scene of [opens, wide]) {
+      for (const scene of [opens, far]) {
         const [x, y] = scene.at(belgium.labelPoint);
         assert(Math.abs(x - w / 2) < 0.01 && Math.abs(y - room / 2) < 0.01, `Belgium in the middle of the part in view: ${x}, ${y}`);
       }
-      assert(Math.abs(opens.at(north)[1] - wide.at(north)[1]) < 0.01, 'the same scale');
-      // France is in both; Iceland, Greece and Morocco are beyond the frame the map opens on, and drawn once it is wide.
-      assert(opens.path('FRA') !== '' && wide.path('FRA') !== '', 'France is drawn either way');
-      for (const far of ['ISL', 'GRC', 'MAR']) {
-        assertEqual(opens.path(far), '', `${far} is beyond the frame the map opens on`);
-        assert(wide.path(far) !== '', `${far} is drawn once the map is drawn back`);
-        // And in view at a third of the size: shrunk towards the place, its label point is inside the frame.
-        const land = realWorld.units.find((u) => u.id === far)!;
-        const [x, y] = wide.at(land.labelPoint);
-        const shown = [w / 2 + (x - w / 2) * smallest, room / 2 + (y - room / 2) * smallest];
-        assert(shown[0] > 0 && shown[0] < w && shown[1] > 0 && shown[1] < h, `${far} is in view at a third: ${shown[0].toFixed(0)}, ${shown[1].toFixed(0)}`);
+      assert(Math.abs((room / 2 - far.at(north)[1]) / (room / 2 - opens.at(north)[1]) - size) < 0.001, 'a third of the scale');
+      // France is in both; Iceland, Greece and Morocco are beyond the frame the map opens on, and in view from further off.
+      assert(opens.path('FRA') !== '' && far.path('FRA') !== '', 'France is drawn either way');
+      for (const id of ['ISL', 'GRC', 'MAR']) {
+        assertEqual(opens.path(id), '', `${id} is beyond the frame the map opens on`);
+        assert(far.path(id) !== '', `${id} is drawn from further off`);
+        const [x, y] = far.at(realWorld.units.find((u) => u.id === id)!.labelPoint);
+        assert(x > 0 && x < w && y > 0 && y < h, `${id} is in view: ${x.toFixed(0)}, ${y.toFixed(0)}`);
       }
+
     },
   },
 ];

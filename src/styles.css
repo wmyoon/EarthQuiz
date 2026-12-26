@@ -2615,26 +2615,14 @@ html[data-in-round] .outdated-note {
   min-height: 0;
   margin: 0;
   overflow: hidden;
-  /* A slow touch is a long press to Safari, which would select the question above the map: nothing here is text. */
-  -webkit-user-select: none;
-  user-select: none;
-  -webkit-touch-callout: none;
+  position: relative; /* for its button */
 }
-/* A map that can be drawn back (SpotMap.tsx; WM, 26 Dec 2026): two fingers closing on it shrink the map itself, not the
-   page. On a screen so short that the question needs scrolling, a finger drawn up or down it still scrolls the page. */
-.spot-map.pinches {
-  touch-action: pan-y;
-}
-@media (min-height: 500px) {
-  .spot-map.pinches {
-    touch-action: none;
-  }
-}
-/* The land's lines keep their width on the screen as the map is drawn back. Divided here, not left to vector-effect,
-   which leaves specks behind in Safari on iOS 18. The place's own edge is not kept: it shrinks with the place, or a
-   ragged coast (Norway's) would be all edge and no place. */
-.spot-map :is(.hero-land, .hero-context) {
-  stroke-width: calc(0.4px / var(--zoom, 1));
+/* The map's button (SpotMap.tsx; WM, 26 Dec 2026): at its top right, clear of the window over its foot. */
+.spot-zoom {
+  position: absolute;
+  z-index: 2;
+  top: 0.5rem;
+  right: 0.5rem;
 }
 /* The glass of the window that lists places in the Daily (.pick-window). */
 :is(.spot-window, .pair-window) {
@@ -2735,17 +2723,16 @@ html[data-in-round] .outdated-note {
 .spot-map.china .spot-target {
   stroke-width: 0.6;
 }
-/* A two-tone ring for specks: the outer edge contrasts with the ocean, the inner with land. It keeps its size on the
-   screen as the map is drawn back, as its radius does (SpotMap.tsx). */
+/* A two-tone ring for specks: the outer edge contrasts with the ocean, the inner with land. */
 .spot-ring-edge {
   fill: none;
   stroke: var(--color-target-edge);
-  stroke-width: calc(6px / var(--zoom, 1));
+  stroke-width: 6;
 }
 .spot-ring {
   fill: none;
   stroke: var(--color-target);
-  stroke-width: calc(3px / var(--zoom, 1));
+  stroke-width: 3;
 }
 /* The question with the seconds left beside it, and the countdown under both: one height, running or stopped, so nothing
    moves (WM, 7 Dec 2026). Size Off's has the chain's length there, and the chain under both. */

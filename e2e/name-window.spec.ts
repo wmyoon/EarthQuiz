@@ -145,32 +145,17 @@ test('Capital Flight’s four capitals are in the same panel, under the globe, o
   }
 });
 
-// Two fingers closing draw the World's map back, to show more of the world round the place (WM, 26 Dec 2026).
-type Touch = { x: number; y: number };
-/** Real touches, for Chromium: every finger lands, moves in ten steps and lifts. */
-const fingers = async (page: Page, from: Touch[], to: Touch[]): Promise<void> => {
-  const cdp = await page.context().newCDPSession(page);
-  const at = (part: number) => from.map((f, id) => ({ x: f.x + (to[id].x - f.x) * part, y: f.y + (to[id].y - f.y) * part, id }));
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
-  for (let i = 1; i <= 10; i += 1) {
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(i / 10) });
-    await page.waitForTimeout(20);
-  }
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await cdp.detach();
-};
-/** Two fingers side by side, `gap` px apart, about a point. */
-const pair = (x: number, y: number, gap: number): Touch[] => [
-  { x: x - gap / 2, y },
-  { x: x + gap / 2, y },
-];
-/** The map's size, as a share of how it opens. */
-const sizeOf = async (page: Page): Promise<number> => Number(await page.locator('.spot-map').getAttribute('data-zoom'));
-/** How much land is drawn: the length of its path. */
-const landDrawn = (page: Page): Promise<number> => page.locator('.spot-map .hero-land').evaluate((el) => el.getAttribute('d')!.length);
-const middleOf = (b: Box): Touch => ({ x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2 });
-/** The middle of the part of the map in view, above the window: where the place is drawn, and what the map shrinks towards. */
-const placeOf = async (page: Page): Promise<Touch> => {
+// A button at the map's top right shows the place from further off, and the map as it opened again (WM, 26 Dec 2026).
+type Point = { x: number; y: number };
+const zoom = (page: Page) => page.locator('.spot-map .spot-zoom');
+/** The map in sight: the one as it opened, or the one from further off. The other is kept, out of sight. */
+const SHOWN = '.spot-map svg > g:not([visibility="hidden"])';
+/** How much land the map in sight draws: the length of its path. */
+const landShown = (page: Page): Promise<number> => page.locator(`${SHOWN} > .hero-land`).evaluate((el) => el.getAttribute('d')!.length);
+const placeShown = (page: Page): Promise<Box> => box(page, `${SHOWN} > .spot-target`);
+const middleOf = (b: Box): Point => ({ x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2 });
+/** The middle of the part of the map in view, above the window: where the place is drawn. */
+const placeOf = async (page: Page): Promise<Point> => {
   const [map, pane] = [await box(page, '.spot-map'), await box(page, '.spot-window')];
   const stage = await box(page, '.spot-stage');
   const covered = Math.min((map.bottom - map.top) / 2, Math.round(stage.bottom - pane.top));
@@ -179,136 +164,110 @@ const placeOf = async (page: Page): Promise<Touch> => {
 const expectSameBox = (now: Box, then: Box, words: string): void => {
   for (const side of ['left', 'top', 'right', 'bottom'] as const) expect(Math.abs(now[side] - then[side]), `${words}: ${side}`).toBeLessThan(0.5);
 };
-/** What a place's box shrank towards, from where it was and where it is at `size`. */
-const shrankTowards = (was: Box, now: Box, size: number): Touch => {
-  const [a, b] = [middleOf(was), middleOf(now)];
-  return { x: (b.x - size * a.x) / (1 - size), y: (b.y - size * a.y) / (1 - size) };
-};
+const apart = (a: Box, b: Box): boolean => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
 
-test('Quick Pick’s World map: two fingers closing draw it back about its place, to a third at most; it is never larger than it opens; one finger moves nothing; each question opens as before (WM, 26 Dec 2026)', async ({ page }, info) => {
-  test.skip(info.project.name !== 'phone', 'real touches: Chromium only');
+test('Quick Pick’s World map has a button at its top right: a press shows the place from further off, where it was, with more of the world round it; the next shows the map as it opened; a name can be picked either way, and each question opens as before (WM, 26 Dec 2026)', async ({ page }) => {
   await ask(page, 'world', 'CAF', WORLD);
   const map = await box(page, '.spot-map');
-  const opens = await box(page, '.spot-target');
+  const opens = await placeShown(page);
   const place = await placeOf(page);
-  expect(await page.locator('.spot-map').evaluate((el) => getComputedStyle(el).touchAction), 'the map takes two fingers itself').toBe('none');
-  expect(await sizeOf(page)).toBe(1);
-  const lineOf = (of: string): Promise<number> => page.locator(`.spot-map ${of}`).evaluate((el) => parseFloat(getComputedStyle(el).strokeWidth));
-  const [edgeOpens, bordersOpen] = [await lineOf('.spot-target'), await lineOf('.hero-land')];
-  const landOpens = await landDrawn(page);
+  const landOpens = await landShown(page);
 
-  // Fingers parting on a map as it opens: it can't be made larger.
-  await fingers(page, pair(place.x, place.y, 60), pair(place.x, place.y, 220));
-  expect(await sizeOf(page), 'never larger than it opens').toBe(1);
-  expectSameBox(await box(page, '.spot-target'), opens, 'fingers parted');
+  // The button: named for what it does, a full tap's size, at the map's top right, clear of the place and the names.
+  await expect(zoom(page)).toHaveAccessibleName('Zoom out');
+  await expect(zoom(page)).toHaveText('−');
+  const button = await box(page, '.spot-zoom');
+  expect(button.right - button.left, 'a full tap wide').toBeGreaterThanOrEqual(44);
+  expect(button.bottom - button.top, 'and tall').toBeGreaterThanOrEqual(44);
+  expect([map.right - button.right, button.top - map.top], 'at the map’s top right').toEqual([8, 8]);
+  expect(apart(button, opens), 'clear of the place').toBe(true);
+  expect(apart(button, await box(page, '.spot-window')), 'clear of the names').toBe(true);
 
-  // Fingers closing to half as far apart: half the size, shrunk towards the place, which stays where it is.
-  await fingers(page, pair(place.x, place.y, 240), pair(place.x, place.y, 120));
-  expect(await sizeOf(page)).toBeCloseTo(0.5, 1);
-  const half = await box(page, '.spot-target');
-  const size = await sizeOf(page);
-  expect((half.right - half.left) / (opens.right - opens.left), 'half as wide').toBeCloseTo(size, 1);
-  const towards = shrankTowards(opens, half, size);
-  expect(Math.abs(towards.x - place.x) + Math.abs(towards.y - place.y), 'it shrank towards the middle of the part in view').toBeLessThan(3);
-  // The borders are as wide on the screen as before; the place's own edge has shrunk with the place, so that a ragged
-  // coast isn't all edge.
-  expect((await lineOf('.hero-land')) * size, 'the borders keep their width on the screen').toBeCloseTo(bordersOpen, 2);
-  expect(await lineOf('.spot-target'), 'the place’s edge shrinks with it').toBe(edgeOpens);
-  // The land round the frame it opened on is drawn now.
-  expect(await landDrawn(page), 'more land is drawn').toBeGreaterThan(landOpens * 1.5);
-  // The page itself wasn't shrunk or scrolled, and the map's box is where it was.
-  expect(await page.evaluate(() => visualViewport!.scale)).toBe(1);
-  expect(await scrolls(page)).toEqual([0, 0]);
+  // A press: the place from further off, smaller about the point it stands on, and more of the world round it.
+  await zoom(page).click();
+  await expect(zoom(page)).toHaveAccessibleName('Zoom in');
+  await expect(zoom(page)).toHaveText('+');
+  const far = await placeShown(page);
+  const size = (far.right - far.left) / (opens.right - opens.left);
+  expect(size, 'a third of the size at least').toBeGreaterThan(0.32);
+  expect(size, 'and smaller by a fifth or more').toBeLessThan(0.81);
+  expect((far.bottom - far.top) / (opens.bottom - opens.top), 'as much shorter as narrower').toBeCloseTo(size, 1);
+  const [was, now] = [middleOf(opens), middleOf(far)];
+  const towards = { x: (now.x - size * was.x) / (1 - size), y: (now.y - size * was.y) / (1 - size) };
+  expect(Math.abs(towards.x - place.x) + Math.abs(towards.y - place.y), 'about the middle of the part in view').toBeLessThan(3);
+  expect(await landShown(page), 'more land in sight').toBeGreaterThan(landOpens * 1.5);
+  // One map in sight, not two; nothing else moved, and the page was neither scrolled nor made larger.
+  await expect(page.locator(SHOWN)).toHaveCount(1);
   expect(await box(page, '.spot-map')).toEqual(map);
+  expect(await box(page, '.spot-zoom'), 'the button stays where it is').toEqual(button);
+  expect(await scrolls(page)).toEqual([0, 0]);
+  expect(await page.evaluate(() => visualViewport!.scale)).toBe(1);
 
-  // One finger moves nothing.
-  await fingers(page, [place], [{ x: place.x + 60, y: place.y - 40 }]);
-  expectSameBox(await box(page, '.spot-target'), half, 'one finger');
+  // The next press: the map as it opened, to the pixel.
+  await zoom(page).click();
+  await expect(zoom(page)).toHaveAccessibleName('Zoom out');
+  expectSameBox(await placeShown(page), opens, 'as it opened');
+  expect(await landShown(page)).toBe(landOpens);
+  await expect(page.locator(SHOWN)).toHaveCount(1);
 
-  // Fingers closing as far as they go, twice: a third at most, and no further.
-  await fingers(page, pair(place.x, place.y, 300), pair(place.x, place.y, 30));
-  const least = await sizeOf(page);
-  expect(least, 'no smaller than a third').toBeGreaterThanOrEqual(0.33);
-  expect(least).toBeLessThan(0.5);
-  await fingers(page, pair(place.x, place.y, 300), pair(place.x, place.y, 30));
-  expect(await sizeOf(page), 'and no further').toBe(least);
-  const far = await box(page, '.spot-target');
-  const from = shrankTowards(opens, far, least);
-  expect(Math.abs(from.x - place.x) + Math.abs(from.y - place.y), 'still about its place').toBeLessThan(3);
-
-  // Fingers parting: as it opens again, where it was, and no larger.
-  await fingers(page, pair(place.x, place.y, 30), pair(place.x, place.y, 320));
-  expect(await sizeOf(page)).toBe(1);
-  expectSameBox(await box(page, '.spot-target'), opens, 'drawn back out');
-
-  // Drawn back, it stays so through the answer (here the question's ten seconds run out); the next question opens as
-  // it always did, though it asks the same place again.
-  await fingers(page, pair(place.x, place.y, 200), pair(place.x, place.y, 120));
-  expect(await sizeOf(page)).toBeCloseTo(0.6, 1);
-  await expect(page.locator('.spot-answer')).toBeVisible({ timeout: 15_000 });
-  expect(await sizeOf(page), 'still drawn back, to look at the answer').toBeCloseTo(0.6, 1);
+  // From further off again, a name is picked: the map stays so under the answer, to look at where the place was.
+  await zoom(page).click();
+  await expect(zoom(page)).toHaveAccessibleName('Zoom in');
+  await page.locator('.choice-option').nth(1).click();
+  await expect(page.locator('.spot-answer')).toBeVisible();
+  await expect(zoom(page)).toHaveAccessibleName('Zoom in');
+  expectSameBox(await placeShown(page), far, 'under the answer');
+  // The next question opens as it always did, though it asks the same place again.
   await page.waitForTimeout(450);
   await page.locator('.spot-answer > .button').click();
   await expect(page.locator('.choice-option:not(.waiting)')).toHaveCount(4);
-  expect(await sizeOf(page), 'the next question opens as before').toBe(1);
-  expectSameBox(await box(page, '.spot-target'), opens, 'the next question');
+  await expect(zoom(page)).toHaveAccessibleName('Zoom out');
+  expectSameBox(await placeShown(page), opens, 'the next question');
 });
 
-test('China’s Quick Pick map shows the whole country already: it can’t be drawn back, and two fingers on it are the page’s, as before', async ({ page }) => {
+test('the map’s button is at its top right, a full tap’s size and clear of the names, on every size of screen', async ({ page }) => {
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height });
+    await ask(page, 'world', 'CAF', WORLD);
+    const at = `${width}×${height}`;
+    const [map, button] = [await box(page, '.spot-map'), await box(page, '.spot-zoom')];
+    expect([button.right - button.left >= 44, button.bottom - button.top >= 44], at).toEqual([true, true]);
+    expect([map.right - button.right, button.top - map.top], at).toEqual([8, 8]);
+    expect(apart(button, await box(page, '.spot-window')), `${at}: clear of the names`).toBe(true);
+    expect(apart(button, await placeShown(page)), `${at}: clear of the place`).toBe(true);
+    await zoom(page).click();
+    await expect(zoom(page), at).toHaveAccessibleName('Zoom in');
+    expect(await box(page, '.spot-zoom'), at).toEqual(button);
+    expect(await scrolls(page), at).toEqual([0, 0]);
+  }
+});
+
+test('China’s Quick Pick map shows the whole country already, and Russia’s opens as wide as a map can be: neither has the button', async ({ page }) => {
   await ask(page, 'china', 'CN-NM', CHINA);
-  await expect(page.locator('.spot-map')).not.toHaveClass(/pinches/);
-  expect(await page.locator('.spot-map').evaluate((el) => getComputedStyle(el).touchAction)).toBe('auto');
-  expect(await sizeOf(page)).toBe(1);
+  await expect(page.locator('.spot-map')).toBeVisible();
+  await expect(zoom(page)).toHaveCount(0);
+  await ask(page, 'world', 'RUS', ['COD', 'RUS', 'BIH', 'ARE']);
+  await expect(page.locator('.spot-map')).toBeVisible();
+  await expect(zoom(page)).toHaveCount(0);
   await ask(page, 'world', 'CAF', WORLD);
-  await expect(page.locator('.spot-map')).toHaveClass(/pinches/);
+  await expect(zoom(page)).toHaveCount(1);
 });
 
-test('Quick Pick’s World map on a computer: a trackpad’s pinch (the wheel with Ctrl) draws it back about its place and out again; the plain wheel and the mouse leave it alone', { tag: '@desktop' }, async ({ page }, info) => {
-  test.skip(info.project.name !== 'desktop', 'a mouse and a trackpad');
+test('the map’s button on a computer: Enter and Space on it show the place from further off and the map as it opened, and the keys 1 to 4 still pick a name', { tag: '@desktop' }, async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'a keyboard');
   await ask(page, 'world', 'CAF', WORLD);
-  const opens = await box(page, '.spot-target');
-  const place = await placeOf(page);
-  await page.mouse.move(place.x + 80, place.y - 30);
-  await page.mouse.wheel(0, 120);
-  expect(await sizeOf(page), 'the plain wheel is the page’s').toBe(1);
-  // Fingers parting on the trackpad: no larger than it opens.
-  await page.keyboard.down('Control');
-  await page.mouse.wheel(0, -200);
-  await page.keyboard.up('Control');
-  await page.waitForTimeout(100);
-  expect(await sizeOf(page)).toBe(1);
-  // Fingers closing a little: smaller, about its place, wherever the pointer is.
-  await page.keyboard.down('Control');
-  await page.mouse.wheel(0, 20);
-  await page.keyboard.up('Control');
-  await expect.poll(() => sizeOf(page)).toBeLessThan(1);
-  const size = await sizeOf(page);
-  const small = await box(page, '.spot-target');
-  expect((small.right - small.left) / (opens.right - opens.left), 'as much narrower as it says').toBeCloseTo(size, 1);
-  const towards = shrankTowards(opens, small, size);
-  expect(Math.abs(towards.x - place.x) + Math.abs(towards.y - place.y), 'about its place, not the pointer').toBeLessThan(4);
-  expect(await page.evaluate(() => visualViewport!.scale), 'the page is not shrunk').toBe(1);
-  // A held mouse moves nothing.
-  await page.mouse.down();
-  await page.mouse.move(place.x - 40, place.y + 25, { steps: 5 });
-  await page.mouse.up();
-  expectSameBox(await box(page, '.spot-target'), small, 'a held mouse');
-  // As far as it goes: a third at most, and no further.
-  await page.keyboard.down('Control');
-  await page.mouse.wheel(0, 2000);
-  await page.keyboard.up('Control');
-  await expect.poll(() => sizeOf(page)).toBeLessThanOrEqual(size);
-  const least = await sizeOf(page);
-  expect(least).toBeGreaterThanOrEqual(0.33);
-  await page.keyboard.down('Control');
-  await page.mouse.wheel(0, 2000);
-  await page.keyboard.up('Control');
-  await page.waitForTimeout(100);
-  expect(await sizeOf(page)).toBe(least);
-  // And out again.
-  await page.keyboard.down('Control');
-  await page.mouse.wheel(0, -2000);
-  await page.keyboard.up('Control');
-  await expect.poll(() => sizeOf(page)).toBe(1);
-  expectSameBox(await box(page, '.spot-target'), opens, 'drawn back out');
+  const opens = await placeShown(page);
+  await zoom(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(zoom(page)).toHaveAccessibleName('Zoom in');
+  expect((await placeShown(page)).right - (await placeShown(page)).left).toBeLessThan((opens.right - opens.left) * 0.81);
+  await page.keyboard.press('Space');
+  await expect(zoom(page)).toHaveAccessibleName('Zoom out');
+  expectSameBox(await placeShown(page), opens, 'as it opened');
+  await page.keyboard.press('Enter');
+  await expect(zoom(page)).toHaveAccessibleName('Zoom in');
+  // With the button still in focus, 2 picks the second name, and the map stays as it is.
+  await page.keyboard.press('2');
+  await expect(page.locator('.spot-answer')).toBeVisible();
+  await expect(zoom(page)).toHaveAccessibleName('Zoom in');
 });
