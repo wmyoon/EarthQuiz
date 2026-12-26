@@ -1819,41 +1819,27 @@ html[data-keyboard] .pick-window .name-picker-list {
   padding: 0.75rem var(--space-2);
 }
 /* While it's open the question's card ends where the window starts: the field and the buttons, behind the window, take no
-   room, and the picture gets what the rest leaves. 60px: the round bar above the card. */
-.in-round .quiz-card:has(.pick-window[open]) {
+   room, and the picture gets what the rest leaves. 60px: the round bar above the card. Not Silhouette's card: its
+   window (.roomy, below) stands over what is under the outline, and nothing in the card moves. */
+.in-round .quiz-card:has(.pick-window[open]:not(.roomy)) {
   box-sizing: border-box;
   min-height: 0;
   height: calc(100svh - var(--pick-height) - var(--pick-foot) - 60px);
 }
-.in-round .quiz-card:has(.pick-window[open]) :is(.name-picker, .answer-dock) {
+.in-round .quiz-card:has(.pick-window[open]:not(.roomy)) :is(.name-picker, .answer-dock) {
   position: absolute;
   visibility: hidden;
 }
-.in-round .quiz-card:has(.pick-window[open]) > .outline-preview {
+.in-round .quiz-card:has(.pick-window[open]:not(.roomy)) > .outline-preview {
   min-height: 0;
 }
-/* The hint is in the window meanwhile, and the arrows have been explained. */
-.in-round .quiz-card:has(.pick-window[open]) :is(.answer-form > .hint, .guess-key) {
-  display: none;
-}
-/* Silhouette: the outline keeps the card's full width above the window, with its six clue slots under it; the heading
-   makes way, as the window's own title asks the question. */
-.in-round .quiz-card.silhouette:has(.pick-window[open]) > .silhouette-head {
-  display: none;
-}
-.in-round .quiz-card.silhouette:has(.pick-window[open]) > .outline-preview {
-  min-height: 0;
-}
-/* The outline has less room meanwhile, so it pulls back less for its neighbours: it is what's being named. */
-.in-round .quiz-card.silhouette:has(.pick-window[open]) > .outline-preview svg > path {
-  --pull: max(var(--zoom, 1), 0.7);
-}
-.in-round .quiz-card.silhouette:has(.pick-window[open]) .clue-key {
+/* The hint is in the window meanwhile. */
+.in-round .quiz-card:has(.pick-window[open]:not(.roomy)) .answer-form > .hint {
   display: none;
 }
 @media (max-height: 600px) {
   /* A short phone: the kind of question and the squares make way, so the picture is still worth looking at. */
-  .quiz-card:has(.pick-window[open]) > :is(.quiz-head, .silhouette-head) {
+  .quiz-card:has(.pick-window[open]:not(.roomy)) > .quiz-head {
     display: none;
   }
 }
@@ -1904,30 +1890,27 @@ html[data-keyboard] .pick-window .name-picker-list {
   outline-offset: -2px;
 }
 
-/* --- Silhouette's window (WM, 24 Dec 2026): the outline keeps most of the screen while a name is chosen. The top bar,
-   the question and the boxes still empty make way; the window is three rows of names, two across, over the row of
-   letters, and its search box comes when Search is tapped. */
-.app-shell:has(.pick-window.roomy[open]) > .round-bar {
-  display: none;
-}
+/* --- Silhouette's window (WM, 24 and 25 Dec 2026). The outline keeps its place and its size while a name is chosen:
+   nothing in the round moves, and the window stands over the six boxes and the buttons under them, from the top of
+   the boxes to the foot of the screen and as wide as they are (NamePicker.tsx measures them and says where). The
+   names are one to a line, over the row of letters, and its search box comes when Search is tapped. */
 html:not([data-keyboard]) .quiz-card:has(.pick-window.roomy) {
-  --pick-height: calc(36px + 3.4 * var(--tap-min) + 44px + var(--space-1) + 2px);
+  /* The least it is tall, and its height until the boxes are measured: three rows of them, the space under them and
+     the buttons. */
+  --pick-height: calc(3 * var(--tap-min) + 10px + 0.6rem + 64px + var(--space-1));
 }
-.in-round .quiz-card.silhouette:has(.pick-window.roomy[open]) {
-  height: calc(100svh - var(--pick-height) - var(--pick-foot) - var(--space-2));
-  padding-top: var(--space-2);
-}
-/* The next box holds the window itself, so it is taken out of the row, not off the page. */
-.in-round .quiz-card.silhouette:has(.pick-window.roomy[open]) .clue-slot:not(.filled):not(.next) {
-  display: none;
-}
-.in-round .quiz-card.silhouette:has(.pick-window.roomy[open]) .clue-slot.next {
-  position: absolute;
-  visibility: hidden;
-}
-.in-round .quiz-card.silhouette:has(.pick-window.roomy[open]) .clue-grid {
-  grid-auto-rows: 28px;
-  gap: 4px;
+html:not([data-keyboard]) .sheet.pick-window.roomy[data-over] {
+  /* From the top of the boxes; higher only where they are so low on the screen (a short window on a computer, its
+     page slid up) that the list would have no room. */
+  inset: min(var(--over-top), 100% - var(--pick-foot) - var(--pick-height)) auto var(--pick-foot) var(--over-left);
+  width: var(--over-width);
+  max-width: none;
+  height: auto;
+  margin: 0;
+  /* Not glass here: what is under it is the boxes and the buttons, not what is asked, and they showed through as smudges. */
+  background: var(--color-surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 .pick-window.roomy .sheet-body {
   padding-top: var(--space-1);
@@ -1963,24 +1946,6 @@ html:not([data-keyboard]) .quiz-card:has(.pick-window.roomy) {
 }
 .pick-window.roomy .name-picker-list {
   margin-top: 0;
-}
-/* Two across: six names in three rows. A long name takes two lines. With the keyboard up the window is tall, and the
-   names are one to a line again. */
-html:not([data-keyboard]) .pick-window.roomy .name-picker-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-content: start;
-  column-gap: var(--space-2);
-}
-html:not([data-keyboard]) .pick-window.roomy .name-picker-option {
-  height: var(--tap-min);
-  padding-block: 0;
-  font-size: 0.9375rem;
-  line-height: 1.15;
-  overflow: hidden;
-}
-html:not([data-keyboard]) .pick-window.roomy .pick-none {
-  grid-column: 1 / -1;
 }
 /* The row of letters, A to Z: slid along, or tapped. It reads the finger itself, so a slide that starts on one
    letter carries on over the others; a keyboard still reaches each letter. */
