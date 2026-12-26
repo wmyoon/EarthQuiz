@@ -8,9 +8,15 @@
 //
 // Learn › Tables (WM, 8 Dec 2026: Tables was a tab of its own): a Map / Tables switch heads the screen,
 // and #/learn/{scope}/tables shows the study tables in the space the map uses.
+//
+// Learn opens behind a short window that says how to use it (WM, 26 Dec 2026), as a game does, until its "Skip this
+// screen next time" is ticked or Settings switches it off. Never over a place: one opened from an answer or a link
+// is what was asked for, and is shown at once.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useMeasure } from '../ui/measure';
 import { SheetButton } from '../ui/Sheet';
+import { PageIntro, skipsStart } from '../ui/StartScreen';
+import { howLearn } from '../app/howToPlay';
 import { Route, routeHash } from '../app/router';
 import { PlaceOutline } from '../components/OutlinePreview';
 import { FactsFile, loadFacts } from '../data/facts';
@@ -41,9 +47,24 @@ const matches = (unit: GeoUnitRecord, query: string): boolean => {
   return names.some((name) => normalizeGuess(name).includes(q)) || equalsAlias(query, names);
 };
 
+/**
+ * True while Learn is on the screen. World / 中国 draws it anew (Root keys it by map), and the window just put away
+ * must not come back for that: it is for opening Learn, not for moving about in it.
+ */
+let inLearn = false;
+
 export const Learn = ({ scope, place, view, onNavigate }: LearnProps) => {
   const tables = view === 'tables';
   const measure = useMeasure();
+  // The window that says how to use Learn: decided once, as Learn opens. Not over a place (opened from an answer or a
+  // link), not when switched off, and not for the other map's Learn opened from this one.
+  const [intro, setIntro] = useState(() => !inLearn && !place && !skipsStart('learn'));
+  useEffect(() => {
+    inLearn = true;
+    return () => {
+      inLearn = false;
+    };
+  }, []);
   // The table last chosen, and which side of the switch was last up: the Learn tab comes back to them.
   const [table, setTable] = useState<Table>(() => loadSettings().learnTable ?? 'capitals');
   const chooseTable = (next: Table): void => {
@@ -227,6 +248,7 @@ export const Learn = ({ scope, place, view, onNavigate }: LearnProps) => {
 
   return (
     <main className={tables ? 'app-shell learn study-tables screen-fit' : 'app-shell learn screen-fit'}>
+      {intro ? <PageIntro how={howLearn(scope)} skip="learn" button="Start" onClose={() => setIntro(false)} /> : null}
       <h1 className="page-title">{tables ? TABLES_TITLE[scope] : SCOPE_TITLE[scope]}</h1>
       {bar}
 

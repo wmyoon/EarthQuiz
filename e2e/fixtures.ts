@@ -14,6 +14,9 @@
 // beta's API is answered here (nothing is sent to a server, the deployed one the smoke tests open included).
 // Nothing about the app changes: the store is read exactly as the app stores it, with `beta` added when it
 // is missing. e2e/beta.spec.ts uses `mutedTest` (sound muted only) and sees the real first launch.
+//
+// Learn's window (how to use it, over Learn each time it opens: WM, 26 Dec 2026) is switched off here, as its box or
+// Settings would switch it off, so that the many tests that open Learn find Learn. e2e/start.spec.ts switches it on.
 import { BrowserContext, test as base } from '@playwright/test';
 import { BETA_TERMS_VERSION } from '../src/api/contract';
 
@@ -84,12 +87,15 @@ const joinBeta = (tester: typeof TESTER): void => {
     const value = getItem.call(this, key);
     if (key !== KEY || this !== window.localStorage) return value;
     if (value === null) {
-      return JSON.stringify({ version: 3, savedAt: '2026-01-01T00:00:00.000Z', scopes: { world: {}, china: {} }, beta: tester, settings: { dailyHelp: 'seen' } });
+      return JSON.stringify({ version: 3, savedAt: '2026-01-01T00:00:00.000Z', scopes: { world: {}, china: {} }, beta: tester, settings: { dailyHelp: 'seen', skipStart: { learn: true } } });
     }
     try {
-      const store = JSON.parse(value) as { beta?: unknown; settings?: object } | null;
+      const store = JSON.parse(value) as { beta?: unknown; settings?: { skipStart?: object } } | null;
       // Nor is a first Daily's line of rule (tested in beta.spec.ts): it is over the first question of the first one only.
-      if (store && typeof store === 'object' && !store.beta) return JSON.stringify({ ...store, beta: tester, settings: { dailyHelp: 'seen', ...store.settings } });
+      // Nor Learn's window, unless the test's own store says so.
+      if (store && typeof store === 'object' && !store.beta) {
+        return JSON.stringify({ ...store, beta: tester, settings: { dailyHelp: 'seen', ...store.settings, skipStart: { learn: true, ...store.settings?.skipStart } } });
+      }
     } catch {
       // not JSON: the app handles it as it always has
     }

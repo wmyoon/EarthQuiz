@@ -1,12 +1,14 @@
 // How to play (/how-to-play): every game's "How to play" window, on one page. The words are the app's own
-// (app/howToPlay.tsx, app/DailyRules.tsx), so the two can't say different things.
+// (app/howToPlay.tsx, app/DailyRules.tsx), so the two can't say different things. After the games, how to improve
+// (WM, 26 Dec 2026): About's own words (pages/Improve.tsx), with the way into Learn.
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { DailyRules } from '../app/DailyRules';
 import { howCapitalFlight, howCharacters, howClassic, howNameIt, howPinpoint, howReview, howSilhouette, howSizeOff } from '../app/howToPlay';
 import { screenTitle } from '../app/pageTitle';
-import { parseHash } from '../app/router';
+import { parseHash, routeHash } from '../app/router';
 import type { HowTo } from '../ui/StartScreen';
+import { IMPROVE_HEADING, IMPROVE_ID, improveText } from './Improve';
 import type { PublicPage } from './render';
 
 /**
@@ -85,6 +87,7 @@ export const howToPlay: PublicPage = {
             {nameOf(hash)}
           </a>
         ))}
+        <a href={`#${IMPROVE_ID}`}>{IMPROVE_HEADING}</a>
       </nav>
       {GAMES.map(({ id, hash, how }) => (
         <section key={id} id={id} className="page-game" aria-labelledby={`${id}-name`}>
@@ -97,6 +100,16 @@ export const howToPlay: PublicPage = {
           </p>
         </section>
       ))}
+      {/* Not a game: it ends with the way into Learn, where a game ends with its Play button. */}
+      <section id={IMPROVE_ID} className="page-game" aria-labelledby={`${IMPROVE_ID}-name`}>
+        <h2 id={`${IMPROVE_ID}-name`}>{IMPROVE_HEADING}</h2>
+        {improveText}
+        <p>
+          <a className="button primary" href={`/${routeHash({ name: 'learn', scope: 'world' })}`}>
+            Open Learn
+          </a>
+        </p>
+      </section>
     </>
   ),
 };

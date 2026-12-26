@@ -71,7 +71,8 @@ test('the gear on every tab opens Settings, and its title goes back to where it 
 });
 
 test('each choice holds after a reload, and a game’s instructions are switched back on', async ({ page }) => {
-  await seed(page, { ...PLAYED, settings: { skipStart: { classic: true, choice: true } } });
+  // (Learn's window is on, as a player has it: the shared fixture switches it off unless the store says.)
+  await seed(page, { ...PLAYED, settings: { skipStart: { classic: true, choice: true, learn: false } } });
   for (const size of [{ width: 390, height: 664 }, { width: 375, height: 548 }, { width: 320, height: 568 }]) {
     await page.setViewportSize(size);
     await page.goto('/#/settings/world');
@@ -88,7 +89,8 @@ test('each choice holds after a reload, and a game’s instructions are switched
   await sound.click();
   await expect(sound).toHaveAttribute('aria-checked', 'false');
   await option(page, 'Measurements', 'Imperial').click();
-  // The row says how things stand, and opens a switch for each game with a start screen (WM, 26 Dec 2026).
+  // The row says how things stand, and opens a switch for each game with a start screen (WM, 26 Dec 2026), and last
+  // one for Learn's window (e2e/start.spec.ts).
   const row = page.getByRole('button', { name: /^Instructions before a game/ });
   await expect(row).toHaveText('Instructions before a gameOff for Free Practice and Quick Pick');
   await row.click();
@@ -104,8 +106,9 @@ test('each choice holds after a reload, and a game’s instructions are switched
     'Silhouette on',
     'Characters on',
     'Review on',
+    'Learn on',
   ]);
-  expect(await games.evaluateAll((all) => all.map((el) => el.parentElement!.textContent))).toEqual(['Free Practice', 'Pinpoint', 'Size Off', 'Quick Pick', 'Capital Flight', 'Silhouette', 'Characters', 'Review']);
+  expect(await games.evaluateAll((all) => all.map((el) => el.parentElement!.textContent))).toEqual(['Free Practice', 'Pinpoint', 'Size Off', 'Quick Pick', 'Capital Flight', 'Silhouette', 'Characters', 'Review', 'Learn']);
   await expectNoAxeViolations(page, 'Instructions before a game');
   await onOff(page, 'Free Practice').click();
   await onOff(page, 'Silhouette').click();
@@ -128,7 +131,7 @@ test('each choice holds after a reload, and a game’s instructions are switched
   await tab(page, 'Games').click();
   await page.getByRole('button', { name: /^Free Practice/ }).click();
   await expect(page.getByRole('dialog', { name: 'Practise the Daily' })).toBeVisible();
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).settings.skipStart)).toEqual({ classic: false, choice: false, silhouette: false });
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).settings.skipStart)).toEqual({ classic: false, choice: false, silhouette: false, learn: false });
 });
 
 test('Settings is in a phone’s order: who you are, what you choose, a copy, help and about, and last what can’t be undone (WM, 26 Dec 2026)', async ({ page }) => {
@@ -175,7 +178,9 @@ test('About EarthQuiz opens in the app, and its arrow leads back to Settings (WM
     // The site's own words (src/pages/About.tsx), under the app's top bar: the arrow with the page's name, at the top left.
     const about = page.locator('main.about-info');
     await expect(about).toContainText('EarthQuiz is the daily geography quiz at earthquiz.org.');
-    await expect(about.getByRole('heading', { level: 2 })).toHaveText(['What’s in it', 'How the Daily works', 'Where the facts come from', 'How borders are drawn', 'Common questions']);
+    await expect(about.getByRole('heading', { level: 2 })).toHaveText(['What’s in it', 'How the Daily works', 'How to improve', 'Where the facts come from', 'How borders are drawn', 'Common questions']);
+    // How to improve (WM, 26 Dec 2026): six questions, the site's own (pages/Improve.tsx).
+    await expect(about).toContainText('The more you struggle with a place, the more often it appears in Review.');
     await expect(title).toHaveText('About EarthQuiz');
     await expect(title).toHaveAccessibleName('About EarthQuiz, back to Settings');
     const [arrow, logo] = [(await title.boundingBox())!, (await page.locator('.site-bar .site-wordmark').boundingBox())!];
