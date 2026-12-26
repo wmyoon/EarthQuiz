@@ -475,7 +475,9 @@ test.describe('Learn’s window', () => {
     await tile(page, 'Size Off').click();
     await expect(play(page)).toBeVisible();
     await expect(skipBox(page)).not.toBeChecked();
+    // Putting a game's window away goes back to the Games page: wait for it, or it can land after the next address.
     await page.keyboard.press('Escape');
+    await expect(page).toHaveURL(/#\/$/);
 
     // Settings: Learn is the last switch, after the games.
     await page.goto('/#/settings/world');
