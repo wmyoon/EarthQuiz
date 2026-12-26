@@ -21,6 +21,8 @@ const expectLevels = (page: Page, levels: string[]): Promise<void> => expect(int
 test.describe('how a game starts', () => {
   test('every game opens behind the same window: the game’s name, what it is for, how to play, Play, and nothing about scoring; put away, nothing has begun', async ({ page }) => {
     await page.goto('/#/');
+    // The games in their order: Size Off before Name It (WM, 26 Dec 2026).
+    await expect(page.locator('nav.mode-tiles .mode-tile-title')).toHaveText(['Free Practice', 'Pinpoint', 'Size Off', 'Name It', 'Capital Flight', 'Silhouette']);
     for (const [name, aim, round, says] of [
       ['Free Practice', 'Practise the Daily', 'five questions, each about a different country.', ''],
       ['Pinpoint', 'Find countries on the globe', 'Five countries, one at a time.', 'You’re given the name of a country'],

@@ -53,8 +53,8 @@ export const GAMES: Array<{ id: string; hash: string; how: ReactNode }> = [
   { id: 'daily', hash: '#/daily/world', how: <TheDaily /> },
   { id: 'classic', hash: '#/classic/world', how: <Steps how={howClassic('world', 5)} /> },
   { id: 'pinpoint', hash: '#/pinpoint/world', how: <Steps how={howPinpoint('world')} /> },
-  { id: 'name-it', hash: '#/choice/world', how: <Steps how={howNameIt('world')} /> },
   { id: 'size-off', hash: '#/bigger/world', how: <Steps how={howSizeOff('world')} /> },
+  { id: 'name-it', hash: '#/choice/world', how: <Steps how={howNameIt('world')} /> },
   { id: 'silhouette', hash: '#/silhouette/world', how: <Steps how={howSilhouette('world')} /> },
   { id: 'capital-flight', hash: '#/flight/world', how: <CapitalFlight /> },
   { id: 'characters', hash: '#/characters', how: <Steps how={howCharacters()} /> },
@@ -72,7 +72,7 @@ export const howToPlay: PublicPage = {
   type: 'WebPage',
   title: 'How to play EarthQuiz: the Daily and every game',
   description:
-    'How to play each EarthQuiz geography game: the Daily, Free Practice, Pinpoint, Name It, Size Off, Silhouette, Capital Flight, Characters and Review.',
+    'How to play each EarthQuiz geography game: the Daily, Free Practice, Pinpoint, Size Off, Name It, Silhouette, Capital Flight, Characters and Review.',
   name: 'How to play',
   group: 'EarthQuiz',
   heading: 'How to play EarthQuiz',

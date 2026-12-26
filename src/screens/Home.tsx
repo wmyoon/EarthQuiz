@@ -107,8 +107,8 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
   const closeDailyLink = (): void => window.location.replace(scope === 'world' ? '#/' : `#/${scope}`);
 
   // The games, as a list (WM, 22 Dec 2026; a row of picture tiles that scrolled sideways from 21 Dec). Each has its
-  // name and one line. Order (WM, 21 Dec 2026): Review when due, Free Practice, Pinpoint, Name It, Size Off, Capital Flight,
-  // Characters (China), and Silhouette last. Every game opens at its start screen, unless its "Skip this screen next
+  // name and one line. Order (WM, 21 Dec 2026; Size Off before Name It since 26 Dec 2026): Review when due, Free Practice,
+  // Pinpoint, Size Off, Name It, Capital Flight, Characters (China), and Silhouette last. Every game opens at its start screen, unless its "Skip this screen next
   // time" is ticked (WM, 13 Dec 2026); a screen with a round under way shows itself anyway, to offer it.
   type Tile = { id: string; title: string; detail: string; image: string; badge?: string; isNew?: boolean; go: () => void };
   // A round left under way shows on its row (WM, 13 Dec 2026); the tap opens the start screen, which offers it.
@@ -147,8 +147,8 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
     // Free Practice (WM, 26 Dec 2026; Free Play before that, Classic until 21 Dec 2026): as many rounds as you like in the Daily's format. Its id, route and saved
     // rounds keep the name classic. As many cards as questions in its picture: China's has a sixth, 中 (WM, 16 Dec 2026).
     { id: 'classic', title: 'Free Practice', detail: line.classic, image: scope === 'china' ? tileClassicChina : tileClassic, go: () => onNavigate({ name: 'classic', scope }) },
-    // Pinpoint and Name It open on the whole scope, or on the setup of a round left under way (one region's, from the
-    // Passport or a public page's link), so that Resume finds it.
+    // Pinpoint and Name It (after Size Off) open on the whole scope, or on the setup of a round left under way (one
+    // region's, from the Passport or a public page's link), so that Resume finds it.
     {
       id: 'pinpoint',
       title: 'Pinpoint',
@@ -164,8 +164,8 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
         });
       },
     },
-    { id: 'choice', title: 'Name It', detail: line.choice, image: tileNameIt, go: () => onNavigate({ name: 'choice', scope, region: savedChoiceRegion(scope) ?? ALL_REGIONS }) },
     { id: 'bigger', title: 'Size Off', detail: line.bigger, image: tileBigger, go: () => onNavigate({ name: 'bigger', scope }) },
+    { id: 'choice', title: 'Name It', detail: line.choice, image: tileNameIt, go: () => onNavigate({ name: 'choice', scope, region: savedChoiceRegion(scope) ?? ALL_REGIONS }) },
     { id: 'flight', title: 'Capital Flight', detail: line.flight, image: tileFlight, isNew: flightNew, go: () => onNavigate({ name: 'flight', scope }) },
     ...(scope === 'china'
       ? [{ id: 'characters', title: 'Characters', detail: line.characters, image: tileCharacters, go: () => onNavigate({ name: 'characters', scope: 'china' as const }) }]
