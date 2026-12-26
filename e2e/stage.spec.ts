@@ -63,8 +63,9 @@ test.describe('stage badge', () => {
       expect(badge.top, `${label}: badge not at the top`).toBeLessThanOrEqual(1);
       expect(badge.right, `${label}: badge reaches the title`).toBeLessThanOrEqual(boxes['.site-title'].left + 8);
       expect(await page.locator('.stage-badge').evaluate((el) => getComputedStyle(el).pointerEvents), `${label}: badge blocks taps`).toBe('none');
-      expect(boxes['.settings-link'].right, `${label}: the gear overlaps the switch`).toBeLessThanOrEqual(boxes['.scope-switch'].left);
-      expect(boxes['.scope-switch'].right, `${label}: switch off screen`).toBeLessThanOrEqual(size.width);
+      // The gear is last, in the top right corner (WM, 26 Dec 2026).
+      expect(boxes['.scope-switch'].right, `${label}: the switch overlaps the gear`).toBeLessThanOrEqual(boxes['.settings-link'].left + 1);
+      expect(boxes['.settings-link'].right, `${label}: gear off screen`).toBeLessThanOrEqual(size.width);
       expect(badge.bottom, `${label}: badge below the bar`).toBeLessThanOrEqual(boxes['.site-bar'].bottom);
       expect(boxes['.site-title'].width, `${label}: no room left for the title`).toBeGreaterThan(40);
       // The "beta" mark after EarthQuiz shows whole: the title isn't cut short (WM, 9 Dec 2026).

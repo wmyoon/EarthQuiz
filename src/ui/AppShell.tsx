@@ -198,9 +198,10 @@ const GEAR =
 const GAME_SCREENS: Array<Route['name']> = ['classic', 'daily', 'pinpoint', 'review', 'silhouette', 'bigger', 'flight', 'characters', 'choice'];
 
 /**
- * The top bar: the logo, the screen's name, the gear that opens Settings and the one World / 中国 switch. A game's start
- * screen and summary have the speaker in the gear's place, as its rounds do: with both, "EarthQuiz" is cut short on Play
- * (16 Dec 2026). Mid-round the bar steps aside (shell.css).
+ * The top bar: the logo, the screen's name, the one World / 中国 switch and, in the top right corner, the gear that opens
+ * Settings (WM, 26 Dec 2026; it stood before the switch). A game's start screen and summary have the speaker in the
+ * gear's place, as its rounds do: with both, "EarthQuiz" is cut short on Play (16 Dec 2026). Mid-round the bar steps
+ * aside (shell.css).
  */
 export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (route: Route) => void }) => {
   const scope = routeScope(route);
@@ -276,16 +277,6 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
             <LeagueHelp />
           </Suspense>
         ) : null}
-        {inGame ? (
-          <SoundToggle />
-        ) : aside ? null : (
-          <a className="settings-link" href={routeHash({ name: 'settings', scope })} aria-label="Settings" title="Settings">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d={GEAR} />
-              <circle cx="12" cy="12" r="2.9" />
-            </svg>
-          </a>
-        )}
         {aside ? null : (
           <div className="scope-switch" role="group" aria-label="World or China">
             {SCOPES.map((item) => (
@@ -311,6 +302,17 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
               </button>
             ))}
           </div>
+        )}
+        {/* Last, in the top right corner (WM, 26 Dec 2026), where a phone's apps keep their settings. */}
+        {inGame ? (
+          <SoundToggle />
+        ) : aside ? null : (
+          <a className="settings-link" href={routeHash({ name: 'settings', scope })} aria-label="Settings" title="Settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d={GEAR} />
+              <circle cx="12" cy="12" r="2.9" />
+            </svg>
+          </a>
         )}
       </div>
     </header>
