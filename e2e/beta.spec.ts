@@ -968,7 +968,7 @@ test.describe('beta', () => {
     await page.goto('/#/settings/world');
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
     await expect(page.getByText('Player name')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Change name' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Player name' })).toHaveCount(0);
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
     await page.goto('/#/classic/world/play');
@@ -2220,10 +2220,10 @@ test.describe('beta', () => {
     await expect(page).toHaveURL(/#\/league\/world\/FRND42\/welcome$/);
     await expect(page.getByRole('heading', { level: 2, name: 'You’re in!' })).toBeVisible();
     expect(api.count('PATCH', '/api/player')).toBe(2);
-    // And Settings shows the name, with Change name.
+    // And Settings shows the name, on the row that opens its window.
     await page.goto('/#/settings/world');
     await expect(page.locator('.setting').filter({ hasText: 'Player name' })).toContainText('Mei');
-    await expect(page.getByRole('button', { name: 'Change name' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Player name' })).toBeVisible();
   });
 
   test('joining a first league, by its code or its invitation: the name is asked for first (WM, 20 Dec 2026)', async ({ page }) => {
@@ -2355,12 +2355,26 @@ test.describe('beta', () => {
 
   test('Settings: the tester’s name and changing it; the server’s rules are shown on error', async ({ page }) => {
     await seedJoined(page);
-    const api = await mockApi(page);
+    const api = await mockApi(page, { leagues: [FRIDAY, OFFICE] });
     await page.goto('/#/settings/world');
     const setting = page.locator('.setting').filter({ hasText: 'Player name' });
     await expect(setting).toContainText('Amber Heron 27');
-    await setting.getByRole('button', { name: 'Change name' }).click();
+    // The row is pressed whole (WM, 26 Dec 2026): there is no Change button on it.
+    await expect(setting.locator('.mini-button')).toHaveCount(0);
+    const row = setting.getByRole('button', { name: 'Player name' });
+    await expect(row).toHaveText('Player nameAmber Heron 27');
+    await row.click();
     const sheet = page.getByRole('dialog', { name: 'Change your name' });
+    // The player's leagues, each with how many play in it (WM, 26 Dec 2026): they are who sees the name. Over the name,
+    // and not to press: the window is for the name.
+    const leagues = sheet.getByRole('list', { name: 'Your leagues' });
+    await expect(leagues.getByRole('listitem')).toHaveText(['Friday quiz4 players', 'Office2 players']);
+    await expect(leagues.getByRole('link')).toHaveCount(0);
+    expect((await leagues.boundingBox())!.y, 'over the name').toBeLessThan((await sheet.getByRole('textbox', { name: 'Player name' }).boundingBox())!.y);
+    expect(await axeViolations(page)).toEqual([]);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    expect(await axeViolations(page), 'dark').toEqual([]);
+    await page.emulateMedia({ colorScheme: 'light' });
     // WM, 16 Dec 2026: the first change is free (server/api/membership.ts), and the rule is said up front.
     await expect(sheet).toContainText('You can change your name once a day. The first change after you join doesn’t count.');
     await expectMainOnRight(sheet.getByRole('button', { name: 'Save' }), sheet.getByRole('button', { name: 'Cancel' }));
@@ -2377,6 +2391,23 @@ test.describe('beta', () => {
     await expect(sheet).toHaveCount(0);
     await expect(setting.locator('.meta')).toHaveText('Mei');
     expect(api.bodies('PATCH', '/api/player').at(-1)).toEqual({ name: 'Mei', nameKind: 'own' });
+  });
+
+  test('Settings: the name’s window says so when the player is in no league, or the leagues can’t be read', async ({ page }) => {
+    await seedJoined(page);
+    const options: MockOptions = { leagues: [], leaguesOffline: true };
+    await mockApi(page, options);
+    await page.goto('/#/settings/world');
+    await page.getByRole('button', { name: 'Player name' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Change your name' });
+    const leagues = sheet.getByRole('region', { name: 'Your leagues' });
+    // Not read: it says so, so that it doesn't look as if they have none. The name can still be changed.
+    await expect(leagues.getByRole('alert')).toContainText('Couldn’t reach EarthQuiz. Check your connection and try again.');
+    await expect(sheet.getByRole('textbox', { name: 'Player name' })).toHaveValue('Amber Heron 27');
+    options.leaguesOffline = false;
+    await leagues.getByRole('button', { name: 'Try again' }).click();
+    await expect(leagues).toHaveText('Your leaguesYou aren’t in a league.');
+    await expect(leagues.getByRole('alert')).toHaveCount(0);
   });
 
   // ---- What a tester sends in their own words (WM, 24 Dec 2026): src/ui/TesterNote.tsx ----------------------------

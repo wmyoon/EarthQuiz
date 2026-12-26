@@ -204,3 +204,44 @@
 .settings .beta-sheet a:not(.button) {
   color: var(--color-link);
 }
+
+/* The name's window (ui/ChangeName.tsx): the player's leagues above the name, under a heading set like the box's own
+   label. The rows aren't pressed, so they are lower than a button. */
+.name-leagues {
+  display: grid;
+  gap: var(--space-1);
+}
+.name-leagues h3 {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-ink-soft);
+}
+.name-leagues li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 2.5rem;
+  padding: var(--space-1) var(--space-3);
+}
+.name-leagues li + li {
+  border-top: var(--line-w) solid var(--color-line);
+}
+.name-leagues .board-name {
+  min-width: 0;
+  font-weight: var(--weight-strong);
+}
+.name-leagues li .meta {
+  flex: none;
+  color: var(--color-ink-soft);
+}
+/* More than three: the list scrolls in place, the fourth row half showing, as Results' own does (ui/beta.css). */
+.name-leagues .board-list:has(> li:nth-child(4)) {
+  max-height: calc(3.5 * 2.5rem + 3 * var(--line-w));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

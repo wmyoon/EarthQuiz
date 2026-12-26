@@ -1,12 +1,49 @@
-// The tester's name, changed in a window of its own (Settings). The server's rules apply: one change a day, and the
-// first after joining is free (WM, 16 Dec 2026: the name they were offered may have been taken by mistake).
+// The tester's name: Settings' row for it, pressed whole (WM, 26 Dec 2026: no Change button), and the window it opens,
+// where the name is changed. The server's rules apply: one change a day, and the first after joining is free (WM,
+// 16 Dec 2026: the name they were offered may have been taken by mistake).
+//
+// The window also lists the player's leagues, each with how many play in it (WM, 26 Dec 2026): a name is only chosen
+// for a league, and they are who sees it. Asked for as Settings opens, so the window doesn't grow once it's open.
 import { FormEvent, useState } from 'react';
 import { api, errorMessage } from '../api/client';
+import type { LeagueSummary } from '../api/contract';
+import { loadMyLeagues } from '../beta/send';
 import { activeBeta } from '../beta/state';
+import { playerCount } from '../beta/text';
 import { loadBeta, saveBeta } from '../store/progress';
 import { BetaSheet } from './BetaSheet';
 import { NameFields, useNamePick } from './NameChoice';
+import { GoButton } from './SettingRow';
+import { Load, useLoad } from './useLoad';
 import './beta.css';
+
+/** The player's leagues, as Results lists them, but not to press: this window is for the name. */
+const NameLeagues = ({ load, retry }: { load: Load<{ leagues: LeagueSummary[] }>; retry: () => void }) => (
+  <section className="name-leagues" aria-labelledby="name-leagues">
+    <h3 id="name-leagues">Your leagues</h3>
+    {load.state === 'error' ? (
+      <p className="form-error" role="alert">
+        {load.message}{' '}
+        <button type="button" className="mini-button" onClick={retry}>
+          Try again
+        </button>
+      </p>
+    ) : load.state === 'loading' ? (
+      <p className="meta">Loading…</p>
+    ) : load.data.leagues.length ? (
+      <ul className="board-list" aria-labelledby="name-leagues">
+        {load.data.leagues.map((league) => (
+          <li key={league.code}>
+            <span className="board-name">{league.name}</span>
+            <span className="meta">{playerCount(league.members)}</span>
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <p className="meta">You aren’t in a league.</p>
+    )}
+  </section>
+);
 
 export const ChangeName = ({ name }: { name: string }) => {
   const [open, setOpen] = useState(false);
@@ -14,6 +51,7 @@ export const ChangeName = ({ name }: { name: string }) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState('');
+  const [leagues, retryLeagues] = useLoad<{ leagues: LeagueSummary[] }>('leagues', loadMyLeagues);
 
   const save = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
@@ -39,27 +77,24 @@ export const ChangeName = ({ name }: { name: string }) => {
   };
 
   return (
-    <>
-      {/* One verb to a button in Settings (WM, 26 Dec 2026): the row beside it says what is changed. */}
-      <button
-        type="button"
-        className="mini-button"
-        aria-label="Change name"
-        onClick={() => {
-          pick.reset(name);
-          setError('');
-          setDone('');
-          setOpen(true);
-        }}
-      >
-        Change
-      </button>
+    <GoButton
+      name="Player name"
+      about={name}
+      onClick={() => {
+        pick.reset(name);
+        setError('');
+        setDone('');
+        setOpen(true);
+      }}
+    >
       {done ? (
         <span className="sr-only" role="status">
           {done}
         </span>
       ) : null}
       <BetaSheet open={open} title="Change your name" onClose={() => setOpen(false)}>
+        {/* Above the name, so that the box and its buttons stay together over the keyboard. */}
+        <NameLeagues load={leagues} retry={retryLeagues} />
         <form className="beta-form" onSubmit={(event) => void save(event)}>
           <p>You can change your name once a day. The first change after you join doesn’t count.</p>
           <NameFields pick={pick} />
@@ -78,6 +113,6 @@ export const ChangeName = ({ name }: { name: string }) => {
           </div>
         </form>
       </BetaSheet>
-    </>
+    </GoButton>
   );
 };

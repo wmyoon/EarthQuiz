@@ -140,9 +140,8 @@ test('Settings is in a phone’s order: who you are, what you choose, a copy, he
   await expect(parts).toHaveText(['Preferences', 'Back up your progress', 'Help and about', 'Delete']);
   await expect(rows('Preferences')).toHaveText(['Sound', 'Measurements', 'Instructions before a game']);
   await expect(rows('Back up your progress')).toHaveText(['Export progress', 'Import progress']);
-  await expect(rows('Help and about')).toHaveText(['How to play', 'Feedback', 'About EarthQuiz', 'Data policy']);
+  await expect(rows('Help and about')).toHaveText(['Feedback', 'About EarthQuiz', 'Data policy']); // no How to play (WM, 26 Dec 2026): each game says how
   await expect(rows('Delete')).toHaveText(['Delete everything']); // nothing to reset until a round is played
-  await expect(part(page, 'Help and about').locator('.setting').filter({ hasText: 'How to play' })).toContainText('The Daily and every game');
   await expect(part(page, 'Delete')).toContainText('Your scores, name, leagues and records of play on the server, and all your progress on this device.');
   // A button is one verb, and the buttons are one width; what deletes is last on the page, over the version.
   const buttons = page.locator('main.settings .setting > .mini-button');
@@ -155,22 +154,65 @@ test('Settings is in a phone’s order: who you are, what you choose, a copy, he
     expect(box.height, await row.innerText()).toBeGreaterThanOrEqual(44);
     expect(box.width, await row.innerText()).toBeGreaterThanOrEqual(card.width - 34);
   }
-  // How to play and About are the site's own pages; the Data policy is the app's.
-  await expect(page.getByRole('link', { name: /^How to play/ })).toHaveAttribute('href', '/how-to-play');
-  await expect(page.getByRole('link', { name: 'About EarthQuiz' })).toHaveAttribute('href', '/about');
+  // Nothing in Settings leaves the app: every page a row opens is the app's own, with its way back here.
+  expect(await page.locator('main.settings a.go-hit').evaluateAll((all) => all.map((el) => el.getAttribute('href')))).toEqual(['#/about/world', '#/beta']);
   await page.getByRole('link', { name: 'Data policy', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Data policy' })).toBeVisible();
   await page.getByRole('button', { name: 'Data policy, back to Settings' }).click();
-  // With no connection the site's pages can't open (they are not in the offline copy): the row says so, and the app stays.
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+});
+
+test('About EarthQuiz opens in the app, and its arrow leads back to Settings (WM, 26 Dec 2026)', async ({ page }) => {
+  const title = page.locator('.site-bar .site-back');
+  for (const scope of ['world', 'china']) {
+    // From a tab, so that Settings' own way back is seen to hold: About is not where Settings was opened from.
+    await page.goto(`/#/learn/${scope}`);
+    await page.locator('.site-bar').getByRole('link', { name: 'Settings' }).click();
+    await page.getByRole('link', { name: 'About EarthQuiz' }).click();
+    await expect(page).toHaveURL(new RegExp(`#/about/${scope}$`));
+    await expect(page).toHaveTitle('About EarthQuiz · EarthQuiz');
+    await expect(page.getByRole('heading', { level: 1, name: 'About EarthQuiz' })).toBeFocused();
+    // The site's own words (src/pages/About.tsx), under the app's top bar: the arrow with the page's name, at the top left.
+    const about = page.locator('main.about-info');
+    await expect(about).toContainText('EarthQuiz is the daily geography quiz at earthquiz.org.');
+    await expect(about.getByRole('heading', { level: 2 })).toHaveText(['What’s in it', 'How the Daily works', 'Where the facts come from', 'How borders are drawn', 'Common questions']);
+    await expect(title).toHaveText('About EarthQuiz');
+    await expect(title).toHaveAccessibleName('About EarthQuiz, back to Settings');
+    const [arrow, logo] = [(await title.boundingBox())!, (await page.locator('.site-bar .site-wordmark').boundingBox())!];
+    expect(arrow.x, 'beside the logo, at the left').toBeLessThan(logo.x + logo.width + 24);
+    expect(arrow.x + arrow.width, 'its name isn’t cut short').toBeLessThanOrEqual(page.viewportSize()!.width);
+    expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth), 'its name isn’t cut short').toBe(true);
+    // As on Settings and the data policy: no gear, no World / 中国, and under none of the tabs.
+    await expect(page.locator('.site-bar').getByRole('link', { name: 'Settings' })).toHaveCount(0);
+    await expect(page.getByRole('group', { name: 'World or China' })).toHaveCount(0);
+    await expect(page.locator('nav.tab-bar a[aria-current="page"]')).toHaveCount(0);
+    // Nothing of the site's page that leads out of the app: its two closing buttons are left out.
+    await expect(about.locator('.page-buttons')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'scrolls sideways').toBeLessThanOrEqual(0);
+    if (scope === 'world') await expectNoAxeViolations(page, 'About EarthQuiz');
+    // The arrow at the top, and Back at the foot of the long page: both to Settings, on the same map.
+    await title.click();
+    await expect(page).toHaveURL(new RegExp(`#/settings/${scope}$`));
+    await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeFocused();
+    await page.getByRole('link', { name: 'About EarthQuiz' }).click();
+    await about.getByRole('link', { name: 'Back', exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`#/settings/${scope}$`));
+    // And Settings still leads back to where it was opened.
+    await page.getByRole('button', { name: 'Settings, back to Learn' }).click();
+    await expect(page).toHaveURL(new RegExp(`#/learn/${scope}$`));
+  }
+  // The data policy, read from About, leads back to About.
+  await page.goto('/#/about/world');
+  await page.locator('main.about-info').getByRole('link', { name: 'data policy' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Data policy' })).toBeVisible();
+  await page.getByRole('button', { name: 'Data policy, back to About EarthQuiz' }).click();
+  await expect(page).toHaveURL(/#\/about\/world$/);
+  // With no connection it still opens: it is part of the app, where the site's page needed the network.
+  await page.locator('.site-bar .site-back').click();
   await page.context().setOffline(true);
-  await page.getByRole('link', { name: /^How to play/ }).click();
-  await expect(part(page, 'Help and about').getByRole('alert')).toHaveText('Couldn’t reach EarthQuiz. Check your connection and try again.');
-  await expect(page).toHaveURL(/#\/settings\/world$/);
-  await expectNoAxeViolations(page, 'Settings, offline');
+  await page.getByRole('link', { name: 'About EarthQuiz' }).click();
+  await expect(page.locator('main.about-info')).toContainText('Common questions');
   await page.context().setOffline(false);
-  await page.getByRole('link', { name: /^How to play/ }).click();
-  await expect(page).toHaveURL(/\/how-to-play$/);
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('How to play');
 });
 
 test('Settings after a while: the player’s name comes first, and Reset stands with Delete', async ({ page }) => {
@@ -179,9 +221,11 @@ test('Settings after a while: the player’s name comes first, and Reset stands 
     await page.setViewportSize(size);
     await page.goto('/#/settings/world');
     await expect(page.locator('main.settings > section > h2')).toHaveText(['Player', 'Preferences', 'Back up your progress', 'Help and about', 'Reset and delete']);
-    await expect(part(page, 'Player').locator('.setting')).toHaveText(/^Player nameAmber Heron 27Change$/);
+    // The name's row is pressed whole (WM, 26 Dec 2026): no Change button on it.
+    await expect(part(page, 'Player').getByRole('button')).toHaveText('Player nameAmber Heron 27');
+    await expect(part(page, 'Player').locator('.setting')).toHaveClass(/is-go/);
     await expect(part(page, 'Reset and delete').locator('.setting strong')).toHaveText(['Reset your skills', 'Delete everything']);
-    await expect(page.locator('main.settings .setting > .mini-button')).toHaveText(['Change', 'Export', 'Import', 'Reset', 'Delete']);
+    await expect(page.locator('main.settings .setting > .mini-button')).toHaveText(['Export', 'Import', 'Reset', 'Delete']);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${size.width} wide: scrolls sideways`).toBeLessThanOrEqual(0);
     // No row's words run under its control.
     for (const row of await page.locator('main.settings .setting:not(.is-go)').all()) {
