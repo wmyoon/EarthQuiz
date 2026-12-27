@@ -11,6 +11,8 @@ import {
   askable,
   Askable,
   ASK_OVER_KM2,
+  Attract,
+  attractOn,
   CARRIED_DEG,
   choiceOf,
   degreesApart,
@@ -29,6 +31,7 @@ import {
   nextQuestion,
   NOT_BEGUN,
   painted,
+  PROMPT_AFTER_MS,
   SHOW_CORRECT_MS,
   SHOW_WRONG_MS,
   STILL_AFTER_MS,
@@ -38,6 +41,7 @@ import {
 } from '../../src/engine/warmUp.ts';
 import { GlobeLens, onBall, placeInPicture, putter, ringsOnBall } from '../../src/lib/globeLens.ts';
 import { orthographic } from '../../src/lib/projection.ts';
+import { TURN_THE_GLOBE } from '../../src/screens/handWords.ts';
 import { lightUnitsFromFacts } from '../../src/lib/registry.ts';
 import { TestCase, assert, assertEqual, readData } from './harness.ts';
 
@@ -270,6 +274,48 @@ export const warmUpTests: TestCase[] = [
         const { x, y, front } = placeInPicture(of, { lng: lng + 150, lat: 10 });
         assert(!front, 'behind');
         near(Math.hypot(x, y), rim, 0.2, 'on the rim');
+      }
+    },
+  },
+  {
+    name: 'Before the warm-up is begun: the words come two seconds after the globe is drawn, or begins to turn by itself, and a touch ends them (WM, 27 Dec 2026)',
+    run: () => {
+      assertEqual(PROMPT_AFTER_MS, 2000, 'two seconds');
+      // The flat globe says once that it is drawn, and never turns by itself.
+      assertEqual(attractOn('unseen', false), 'still', 'drawn');
+      assertEqual(attractOn('still', false), 'still', 'and still drawn: the two seconds are not begun again');
+      // The moving globe takes its place and turns: the two seconds are counted from then.
+      assertEqual(attractOn('unseen', true), 'turning', 'turning from the first');
+      assertEqual(attractOn('still', true), 'turning', 'the moving globe has come');
+      assertEqual(attractOn('turning', true), 'turning', 'each picture it turns in changes nothing');
+      assertEqual(attractOn('turning', false), 'turning', 'nor does a rest: only a hand ends it');
+      // A hand has been on the globe: nothing the globe does brings the words back.
+      for (const turns of [true, false]) assertEqual(attractOn('over', turns), 'over', 'over stays over');
+      const all: Attract[] = ['unseen', 'still', 'turning', 'over'];
+      assert(all.every((was) => attractOn(was, true) !== 'unseen' && attractOn(was, false) !== 'unseen'), 'a globe that has been seen is never unseen again');
+    },
+  },
+  {
+    name: 'The words written by hand under the globe: “turn the globe”, as closed outlines inside their own box',
+    run: () => {
+      const { text, width, height, d } = TURN_THE_GLOBE;
+      assertEqual(text, 'turn the globe', 'the words WM approved');
+      assert(/^(M\d+ \d+l[-\d ]+z)+$/.test(d), 'only rings of straight lines, in whole tenths of a px');
+      const rings = d.split('z').filter(Boolean);
+      // Twelve letters, and the hollows of e, g, o, b and e.
+      assertEqual(rings.length, 17, 'rings');
+      for (const ring of rings) {
+        const [start, steps] = ring.slice(1).split('l');
+        let [x, y] = start.split(' ').map(Number);
+        const numbers = steps.match(/-?\d+/g)!.map(Number);
+        assertEqual(numbers.length % 2, 0, 'each step goes across and down');
+        const inside = (): boolean => x >= 0 && y >= 0 && x <= Math.round(width * 10) && y <= Math.round(height * 10);
+        assert(inside(), 'a ring starts inside the box');
+        for (let i = 0; i < numbers.length; i += 2) {
+          x += numbers[i];
+          y += numbers[i + 1];
+          assert(inside(), `a corner at ${x}, ${y} is outside the box`);
+        }
       }
     },
   },

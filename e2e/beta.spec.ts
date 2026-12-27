@@ -10,6 +10,7 @@ import type { Page, Request, Route } from '@playwright/test';
 import { BETA_TERMS_VERSION, type League } from '../src/api/contract';
 import { KEPT } from '../src/beta/kept';
 import { shiftDay } from '../src/lib/days';
+import { moveOnTo, moveOnUntil, note, stopClock } from './clock';
 import { expect, mutedTest as test } from './fixtures';
 import { turnDial } from './dial';
 import { beginAnswer } from './begin';
@@ -619,6 +620,27 @@ test.describe('beta', () => {
     ]);
     expect(api.count('POST', '/api/count/policy')).toBe(0); // a tester is never counted as a visitor
     expect(api.visits).toEqual([]);
+  });
+
+  test('first launch on Home: “turn the globe” waits for the welcome to be answered, and is written two seconds after it has gone (WM, 27 Dec 2026)', async ({ page }) => {
+    // The page's clock stands still but when it is moved on from here (e2e/clock.ts).
+    await stopClock(page);
+    await note(page, 'globe', '.turn-prompt[data-attract="still"]');
+    await note(page, 'joined', '.beta-behind:not([inert])');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await mockApi(page);
+    await page.goto('/'); // the bare address opens on Home until a first Daily is finished
+    await moveOnUntil(page, 'globe');
+    await expect(prompt(page)).toBeVisible();
+    await page.clock.runFor(10_000);
+    await expect(page.locator('.turn-words'), 'under the welcome').toHaveCount(0);
+    await joinFromPrompt(page);
+    await moveOnUntil(page, 'joined');
+    await expect(prompt(page)).toHaveCount(0);
+    await moveOnTo(page, 'joined', 1900);
+    await expect(page.locator('.turn-words'), '1.9 seconds after joining').toHaveCount(0);
+    await moveOnTo(page, 'joined', 2100);
+    await expect(page.locator('.turn-words'), '2.1 seconds after joining').toBeVisible();
   });
 
   test('a round left unfinished: its start and how many questions were answered are sent, never the answers', async ({ page }) => {
