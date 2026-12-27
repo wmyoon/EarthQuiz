@@ -1,8 +1,7 @@
 {
   "geometryIsoByName": {
     "Kosovo": "XKX",
-    "Somaliland": "SOM",
-    "N. Cyprus": "CYP"
+    "Somaliland": "SOM"
   },
   "countryOverrides": {
     "XKX": {
