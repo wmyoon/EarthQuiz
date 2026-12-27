@@ -2,6 +2,8 @@
 // globe begins it. A large country is asked for; the player turns the globe to bring it under a ring in the middle and
 // presses Guess. The globe then turns to the country and comes nearer, and the next question follows by itself. It is
 // not scored, has no end and keeps nothing: it is there to be played with, and to lead to the Daily.
+// Until that first touch nothing says it is there. So once the globe has turned by itself for two seconds, "turn the
+// globe" is written under it by hand, with an arrow the way it turns (WM, 27 Dec 2026; screens/TurnPrompt.tsx).
 //
 // These are its rules, with the settings WM tunes on a phone. Nothing here touches the page: screens/useWarmUp.ts
 // keeps the state and the clock, screens/HeroGlobe.tsx turns the globe and says what is under the ring.
@@ -170,6 +172,19 @@ export const painted = (now: WarmUp, slow: boolean): Painted => {
   if (now.phase === 'done') return { found: now.target?.id ?? null, lit: isRight(now) ? null : now.picked, ring: false };
   return { found: null, lit: null, ring: false };
 };
+
+// Before it is begun.
+/** ms: left untouched for this long, the globe has "turn the globe" written under it (two seconds: WM, 27 Dec 2026). */
+export const PROMPT_AFTER_MS = 2000;
+/**
+ * How the globe stands before the warm-up is begun: not ready yet (it is not drawn, or what the warm-up asks from is
+ * not read, so a touch would begin nothing); there, and still (the flat globe never turns by itself); turning by
+ * itself; or a hand has been on it. The prompt's time is counted from when this last changed, so the moving globe has
+ * turned for all of it, and a touch ends it for as long as Home is open.
+ */
+export type Attract = 'unseen' | 'still' | 'turning' | 'over';
+/** How it stands once the globe has said what it is doing. `turns`: it is turning by itself. */
+export const attractOn = (was: Attract, turns: boolean): Attract => (was === 'over' ? was : turns ? 'turning' : was === 'unseen' ? 'still' : was);
 
 // The words.
 /** What it is, over the headline: in the Daily's own small capitals, and never in its claret. */

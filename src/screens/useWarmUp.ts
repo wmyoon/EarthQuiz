@@ -9,6 +9,8 @@ import {
   ask,
   Askable,
   askable,
+  Attract,
+  attractOn,
   CARRIED_DEG,
   choiceOf,
   degreesApart,
@@ -77,6 +79,8 @@ export type WarmUpHere = {
   nameOf: (id: string) => string;
   /** Where the place asked for is in the globe's picture, in px from its middle (y down): the fireworks come out of it. */
   whereAsked: () => { x: number; y: number } | null;
+  /** How the globe stands before the warm-up is begun: the prompt under it goes by this (TurnPrompt.tsx). */
+  attract: Attract;
 };
 
 /** `on`: it can be played (the World's Home, before today's Daily is begun). `day`: today, by the Daily's clock. */
@@ -92,6 +96,16 @@ export const useWarmUp = (on: boolean, day: string): WarmUpHere => {
   const live = useRef({ hand: false, pace: 0, begins: false, owed: false, late: false, left: [] as Askable[] });
   const at = useRef<{ view: GlobeView; motion: GlobeMotion; pace: number } | null>(null);
   const timers = useRef({ next: 0, still: 0 });
+  // Before it is begun (engine/warmUp.ts, Attract): nothing until there is something to ask, so that the words under
+  // the globe never invite a touch that would begin nothing. The globe says where it faces in every picture it turns
+  // in: this is told on only when it changes.
+  const [attract, setAttract] = useState<Attract>('unseen');
+  const attracts = useRef<Attract>('unseen');
+  const attractIs = useCallback((next: Attract): void => {
+    if (attracts.current === next) return;
+    attracts.current = next;
+    setAttract(next);
+  }, []);
   /** The flat globe is the one drawn: it turns to a place at once, and never by itself. */
   const isFlat = (): boolean => !Number.isFinite(driver.current?.lens().eye ?? Infinity);
 
@@ -148,12 +162,13 @@ export const useWarmUp = (on: boolean, day: string): WarmUpHere => {
       .then((loaded) => {
         if (loads.current !== mine) return;
         atlas.current = loaded;
+        if (at.current) attractIs(attractOn(attracts.current, at.current.motion === 'own'));
         if (live.current.owed) begin();
       })
       .catch(() => {
         mine.failed = true;
       });
-  }, [day, begin]);
+  }, [day, begin, attractIs]);
   useEffect(() => {
     if (!on) return undefined;
     const clocks = timers.current;
@@ -165,9 +180,10 @@ export const useWarmUp = (on: boolean, day: string): WarmUpHere => {
       atlas.current = null;
       state.current = NOT_BEGUN;
       live.current = { hand: false, pace: 0, begins: false, owed: false, late: false, left: [] };
+      attractIs('unseen'); // not begun again (a new day), and nothing to ask until it is read again
       show();
     };
-  }, [on, load, show]);
+  }, [on, load, show, attractIs]);
 
   const onGuess = useCallback((): void => {
     const was = state.current;
@@ -184,6 +200,7 @@ export const useWarmUp = (on: boolean, day: string): WarmUpHere => {
     () => ({
       label: LABEL,
       onHand: () => {
+        attractIs('over');
         live.current.hand = true;
         live.current.pace = 0;
         live.current.begins = state.current.phase === 'idle';
@@ -225,6 +242,7 @@ export const useWarmUp = (on: boolean, day: string): WarmUpHere => {
       },
       onView: (view, motion, pace) => {
         at.current = { view, motion, pace };
+        if (atlas.current) attractIs(attractOn(attracts.current, motion === 'own'));
         if (state.current.phase === 'idle') return;
         if (motion === 'own') {
           // It turns by itself: what it was left on stays chosen, until it has gone round out of sight.
@@ -238,7 +256,7 @@ export const useWarmUp = (on: boolean, day: string): WarmUpHere => {
       },
       onEnter: () => onGuess(),
     }),
-    [begin, load, next, nextWhenFree, onGuess, see, show],
+    [attractIs, begin, load, next, nextWhenFree, onGuess, see, show],
   );
 
   const game = useMemo<GlobeGame | null>(() => (on ? { ...heard, painted: shown.painted, waiting: shown.now.phase === 'done' } : null), [on, heard, shown]);
@@ -248,5 +266,5 @@ export const useWarmUp = (on: boolean, day: string): WarmUpHere => {
     const lens = driver.current?.lens();
     return target && lens ? placeInPicture(lens, target.at) : null;
   }, []);
-  return { driver, game, now: shown.now, ready: shown.ready, onGuess, nameOf, whereAsked };
+  return { driver, game, now: shown.now, ready: shown.ready, onGuess, nameOf, whereAsked, attract };
 };

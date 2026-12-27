@@ -77,8 +77,9 @@ src/
     globeHand.ts           the hand on Home's globe: a press read as a tap, a drag or a push (HeroGlobe.tsx)
     WarmUp.tsx             the warm-up on Home's globe, before today's Daily is begun: its words and Guess, under the globe (rules: engine/warmUp.ts)
     useWarmUp.ts           the warm-up as it is played: where it stands, its clock, and what it tells the globe
+    TurnPrompt.tsx         "turn the globe" and an arrow, written by hand under Home's globe once it has been left untouched for two seconds, until the warm-up is begun
     GlobePaint.tsx         the places the warm-up is about, drawn over either globe in gold and claret
-    Fireworks.tsx, HandArrow.tsx   a correct answer in the warm-up: fireworks out of the place, and an arrow drawn by hand (its words, as outlines: handWords.ts)
+    Fireworks.tsx, HandArrow.tsx   a correct answer in the warm-up: fireworks out of the place, and an arrow drawn by hand (its words, and TurnPrompt.tsx's, as outlines: handWords.ts)
     Choice.tsx             Quick Pick
     Silhouette.tsx         Silhouette: the round (its six boxes and table of guesses: SilhouetteGuesses.tsx; the answer's row: SilhouetteReveal.tsx)
     Flight.tsx             Capital Flight (its reveal's 3D globe is FlightGlobe3D.tsx)
@@ -104,7 +105,7 @@ src/
     dial.ts                the dial an estimate is answered on: its stops, and the rules a hand is read by
     estimateScale.ts       the scale on an estimate's answer: each medal's stretch, and where the figure said fell
     globeTurn.ts           Home's globe turned by hand: the place in front, a tap's meaning, the push and its run-on, with the settings to tune
-    warmUp.ts              the warm-up on Home's globe: what it asks, what Guess answers with and what is shown, with the settings to tune
+    warmUp.ts              the warm-up on Home's globe: what it asks, what Guess answers with and what is shown, and when the globe is ready for "turn the globe", with the settings to tune
     picker.ts              which places a round asks about
     redeal.ts              what replaces a question seen and left unanswered
     daily.ts, share.ts     the Daily puzzle and its share text
