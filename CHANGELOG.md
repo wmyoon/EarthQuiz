@@ -3,6 +3,21 @@
 Every release of EarthQuiz to earthquiz.org, newest first. How releases are numbered and recorded:
 [docs/VERSIONING.md](docs/VERSIONING.md).
 
+## 0.8.4 (27 December 2026)
+
+On the calendar in Results, a perfect Daily shows your time in a yellow circle, and your streak is a gold band behind
+its days. Saved progress, the beta terms, the database and the data are as in 0.8.3: nothing to migrate.
+
+### Changed
+
+- Results' calendar: a Daily of 50 out of 50 is a yellow circle with your time in place of the number 50. The circle
+  is empty where the time wasn't kept, as for a day from before EarthQuiz kept times, and where it was 100 minutes or
+  more. A screen reader says the time with the score ([#120](https://github.com/wmyoon/EarthQuiz/pull/120)).
+- Results' calendar: your streak is a pale gold band behind the days that counted, in place of the line under them. It
+  runs on from week to week, and is closed where a streak starts and ends. A day a freeze covered has its snowflake
+  beside the date, and a thin line through it joins the streak on either side
+  ([#120](https://github.com/wmyoon/EarthQuiz/pull/120)).
+
 ## 0.8.3 (27 December 2026)
 
 Small fixes: Pinpoint's instructions say what happens if you leave a round, and How to play and Settings list the games
