@@ -1018,7 +1018,7 @@ export const recordDaily = (
   return { record, streak: currentDayStreak(store.streak, today), counted: countsForStreak };
 };
 
-// --- The closed beta ---------------------------------------------------------------------------------
+// --- The beta ----------------------------------------------------------------------------------------
 
 const betaListeners = new Set<() => void>();
 /** Called after the beta state may have changed in this tab (joined, renamed, imported). */

@@ -1,4 +1,4 @@
-// The closed beta ("Beta API" in README.md): the join prompt over Games or Home,
+// The beta ("Beta API" in README.md): the join prompt over Games or Home,
 // Not now (the tab leaves for About, nothing stored), joining, links (which ask like any first launch),
 // records of play, the Daily's start token and its score going to the player's leagues by itself (the public boards are
 // hidden: WM, 11 Dec 2026), leagues, Leave the beta, a

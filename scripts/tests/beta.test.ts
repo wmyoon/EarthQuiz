@@ -1,4 +1,4 @@
-// The closed beta's pure parts: the device key, the records-of-play queue, the beta state in the v3
+// The beta's pure parts: the device key, the records-of-play queue, the beta state in the v3
 // store (old stores still load; Export/Import carries it), Daily answers, and the beta's routes.
 import { api, ApiError, base64url, makeDeviceKey, SIGNED_OUT_MESSAGE } from '../../src/api/client.ts';
 import {
