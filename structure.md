@@ -87,8 +87,8 @@ src/
     Learn.tsx              Learn: a page per place
     StudyTables.tsx        Learn › Tables
     Passport.tsx           Passport: stamps and medals (PaintedGlobe3D.tsx, AlbersPainted.tsx)
-    Results.tsx, results.css   Results: leagues, the Daily (DailyPart.tsx), level, streak, skills, history (ui/JumpBar.tsx goes to each)
-    DailyHistory.tsx, daily-history.css   Daily History, opened from Results: the Daily's figures, and a calendar of past Dailies to play
+    Results.tsx, results.css   Results: leagues, the Daily (DailyPart.tsx), level, skills, history (ui/JumpBar.tsx goes to each)
+    DailyCalendar.tsx      in Results' Daily part, under the streak: every Daily by month, each day's score and whether it counted for the streak; a past day is played from it
     Settings.tsx, settings.css   Settings, behind the gear, in a phone's order: name, sound, metric or imperial, instructions, backup, help and about, reset, delete
     About.tsx, about.css   About EarthQuiz in the app, opened from Settings: the words of the site's own page (pages/About.tsx)
     MiniGlobe.tsx          small static globe for reveals
@@ -110,7 +110,7 @@ src/
     daily.ts, share.ts     the Daily puzzle and its share text
     dailyResult.ts         a Daily's result: its name for each ten marks, and a perfect day's time
     leagueWeek.ts          a player's week in a league: the best six days of seven, for the server and the app
-    dailyHistory.ts        the figures on Results' Daily part and on Daily History, from the kept Dailies
+    dailyHistory.ts        the figures on Results' Daily part, from the kept Dailies, and the weeks of its calendar
     dailyDraw.ts           the Daily's draw from its set day: a fixed order, and a memory of what was asked
     dailyRecord.json       the days the Daily has already asked (made by scripts/build-daily-record.ts; never by hand)
     pinpoint.ts, choice.ts, silhouette.ts, flight.ts, bigger.ts, characters.ts   one per mode
