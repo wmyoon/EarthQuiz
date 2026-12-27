@@ -64,6 +64,7 @@ import { NamePicker, PickerOption } from '../ui/NamePicker';
 import { play } from '../ui/sound';
 import { howSilhouette } from '../app/howToPlay';
 import { GameIntro, HelpButton, skipsStart } from '../ui/StartScreen';
+import { useIntroWindow } from '../ui/useIntroWindow';
 
 /** The middle of the smallest circle that holds all of China. */
 const CHINA_MIDDLE = { lng: 104, lat: 40 };
@@ -97,16 +98,7 @@ type Props = { scope: GeoScope; autoStart?: 'new' | 'resume'; onNavigate: (route
 export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   const measure = useMeasure();
   const [best, setBest] = useState<Best>({ best: null, isNew: false });
-  // The window that says how to play, over a round drawn behind it: until Play, nothing has begun.
-  const [intro, setIntro] = useState(false);
-  /** The first start has been tried: no round after that is one ended elsewhere, and Play starts another. */
-  const [opened, setOpened] = useState(false);
-  const introUp = useRef(false);
-  introUp.current = intro;
-  // Left by some other way with the window still up (the browser's Back): nothing is kept.
-  useEffect(() => () => {
-    if (introUp.current) writeSaved(null);
-  }, []);
+  const { intro, setIntro, opened, setOpened } = useIntroWindow('silhouette');
   const [round, setRound] = useState<Saved | null>(null);
   const [savedForResume, setSavedForResume] = useState<Saved | null>(() => readSaved(scope));
   const [text, setText] = useState('');

@@ -57,6 +57,7 @@ import { chipWords, ScoreChip } from '../ui/ScoreChip';
 import { play } from '../ui/sound';
 import { howCapitalFlight } from '../app/howToPlay';
 import { GameIntro, HelpButton, skipsStart } from '../ui/StartScreen';
+import { useIntroWindow } from '../ui/useIntroWindow';
 import { hasWebGL, isLowPower, prefersReducedMotion } from '../surfaces/capability';
 import { loadWorldLand } from '../surfaces/landLoader';
 import { untilReloaded } from '../ui/Recovery';
@@ -125,13 +126,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
   const byId = useMemo(() => new Map((units ?? []).map((unit) => [unit.id, unit])), [units]);
   const pointOf = useMemo(() => new Map(pool.map((c) => [c.id, c.point])), [pool]);
 
-  const [intro, setIntro] = useState(false);
-  const [opened, setOpened] = useState(false);
-  const introUp = useRef(false);
-  introUp.current = intro;
-  useEffect(() => () => {
-    if (introUp.current) writeSaved(null);
-  }, []);
+  const { intro, setIntro, opened, setOpened } = useIntroWindow('flight');
   const [round, setRound] = useState<Saved | null>(null);
   const [savedForResume, setSavedForResume] = useState<Saved | null>(() => readSaved(scope));
   const [best, setBest] = useState<Best>({ best: null, isNew: false });
