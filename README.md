@@ -131,6 +131,26 @@ Output files:
 - `public/data/prc-province-registry.json` (full resolution, ~4.5 MB)
 - `public/data/*.min.json` (simplified for the browser, ~1.8 MB total; regenerate with `npm run build:data:min`)
 
+### After a rebuild
+
+`npm run build:data` starts again from the sources, so it undoes four later corrections to the shapes. Put them back
+in this order, then make the browser's files again:
+
+```bash
+npm i --no-save polygon-clipping
+node scripts/replace-monaco-boundary.mjs
+node scripts/cut-major-lakes.mjs
+node scripts/add-macau-outline.mjs
+node scripts/add-china-outlines.mjs
+npm run build:data:min && npm run build:data:globe
+```
+
+The first two scripts need `polygon-clipping`, which isn't one of the project's dependencies. The unit tests fail if a
+correction is missing. They also say when new figures mean adding to the Daily's list of days
+([The Daily's questions](#the-dailys-questions)).
+
+### How the shapes are made
+
 Simplification is topology-preserving: shared borders are split into arcs and each arc is simplified once,
 so neighbours keep identical borders (no gaps or overlaps). Tolerance is ~2.5 km (World) / 0.8 km (China),
 tighter for small shapes; any self-intersection is refined away; island states keep all their islands.
@@ -170,7 +190,8 @@ globe and the scoring don't use them.
 China's places are drawn as on its map, except five: Beijing, Tianjin, Shanghai, Hong Kong and Macau have an
 `outlineGeometry` from OpenStreetMap (ODbL 1.0) in the China registry, and Hebei, Jiangsu and Zhejiang one whose edges
 fit the cities'. `scripts/build-china-outlines.py` and `scripts/add-china-outlines.mjs` make them (Macau's:
-`derive-macau-outline.py`, `add-macau-outline.mjs`). Run the two `add-` scripts again after `npm run build:data`.
+`derive-macau-outline.py`, `add-macau-outline.mjs`). Both `add-` scripts are among those to run
+[after a rebuild](#after-a-rebuild).
 
 ## Scoring rules
 

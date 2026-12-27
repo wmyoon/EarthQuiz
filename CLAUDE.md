@@ -54,8 +54,8 @@ Don't edit these unless the task is about them; they cause the most merge confli
   files, `wrangler.template.toml`
 - `src/app/router.ts`, `migrations/`
 - Generated files, never edited by hand: `public/data` (rebuild it once, at the end, with
-  `npm run build:data`), `dist`, and `docs/screenshots` (don't commit new ones for a PR; see "Screenshots"
-  in the README).
+  `npm run build:data` and then the scripts under "After a rebuild" in the README), `dist`, and
+  `docs/screenshots` (don't commit new ones for a PR; see "Screenshots" in the README).
 
 If you must change one, keep the edit minimal, commit it separately and say so in the PR description.
 
