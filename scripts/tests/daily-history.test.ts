@@ -42,6 +42,8 @@ export const dailyHistoryTests: TestCase[] = [
       assertEqual(facts.average, 28, '85 marks over 3 Dailies, to the nearest');
       assertEqual(facts.best?.day, '2026-12-03', 'best');
       assertEqual(JSON.stringify(facts.medals), JSON.stringify({ great: 7, good: 1, close: 2, miss: 5 }), 'every answer by its medal');
+      const timed = daily('2026-12-04', [5000, 5000], { answers: [{ seconds: 40.2 }, { seconds: 61.5 }] as DailyRecord['answers'] });
+      assertEqual(dailyFacts(keyed([timed, daily('2026-12-05', [5000, 5000])]), 'world').days.map((d) => String(d.seconds)).join(), '101.7,null', 'each day’s time, where its answers’ times were kept');
       const none = dailyFacts({}, 'world');
       assertEqual(`${none.days.length} ${none.average} ${none.best}`, '0 0 null', 'nothing played');
       assertEqual(dailyFacts(keyed([daily('2026-12-05', [5000]), daily('2026-12-02', [5000])]), 'world').best?.day, '2026-12-02', 'of two bests alike, the first to reach it');
