@@ -51,6 +51,7 @@ import { useRoundRecord } from '../beta/roundRecord';
 import { GeoScope, GeoUnitRecord, QuestionResult } from '../types';
 import { LevelChoice } from '../ui/LevelChoice';
 import { LevelProgress } from '../ui/LevelProgress';
+import { readSavedRun, writeSavedRun } from '../store/savedRuns';
 import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
 import { NewStamps } from '../ui/NewStamps';
 import { MiniGlobe } from './MiniGlobe';
@@ -68,7 +69,6 @@ import { GameIntro, HelpButton, skipsStart } from '../ui/StartScreen';
 const CHINA_MIDDLE = { lng: 104, lat: 40 };
 
 const ROUND = 5;
-const SAVE_KEY = 'geofusion-silhouette-round';
 
 type Item = OutlineItem;
 /** Shared with other tabs through sharedRun (R9-2). `level`: absent from rounds saved before there were two, which
@@ -79,25 +79,13 @@ const levelOf = (round: Saved): OutlineLevel => (round.level === 'rotated' ? 'ro
 /** A best for each level. The upright one goes on where it was before there were two. */
 const bestKey = (round: Saved): string => marksBestKey(`silhouette:${round.scope}${levelOf(round) === 'rotated' ? ':rotated' : ''}`);
 
-const readSaved = (scope: GeoScope): Saved | null => {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(SAVE_KEY) ?? 'null') as Saved | null;
-    if (!saved || saved.scope !== scope || !Array.isArray(saved.items) || typeof saved.runId !== 'string') return null;
-    // Another tab may have moved this run on (or finished it): resume from the newest state.
-    const newest = latestRun(saved);
-    return newest.gone || newest.items.every((i) => i.done) ? null : newest;
-  } catch {
-    return null;
-  }
-};
-const writeSaved = (saved: Saved | null): void => {
-  try {
-    if (saved) sessionStorage.setItem(SAVE_KEY, JSON.stringify(saved));
-    else sessionStorage.removeItem(SAVE_KEY);
-  } catch {
-    // resume just isn't offered
-  }
-};
+const readSaved = (scope: GeoScope): Saved | null =>
+  readSavedRun<Saved>(
+    'silhouette',
+    (saved) => saved.scope === scope && Array.isArray(saved.items),
+    (round) => round.items.every((i) => i.done),
+  );
+const writeSaved = (saved: Saved | null): void => writeSavedRun('silhouette', saved);
 
 const unitWord = (scope: GeoScope): string => (scope === 'world' ? 'country' : 'province-level division');
 

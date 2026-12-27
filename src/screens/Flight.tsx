@@ -40,6 +40,7 @@ import { answerCount, holdAnswer } from '../beta/answers';
 import { medalsWon, recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
 import { awardPracticeXp, loadBest, loadSettings, recordBest, saveSettings } from '../store/progress';
+import { readSavedRun, writeSavedRun } from '../store/savedRuns';
 import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
 import { GeoScope, GeoUnitRecord } from '../types';
 import { useInRound } from '../ui/AppShell';
@@ -64,7 +65,6 @@ import { MiniGlobe } from './MiniGlobe';
 
 const FlightGlobe3D = lazy(() => import('./FlightGlobe3D').then(untilReloaded));
 
-const SAVE_KEY = 'geofusion-flight-round';
 const KEYS = ['1', '2', '3', '4'];
 /** China's globe: the whole country, twice as big, as in Silhouette's reveal. */
 const CHINA_MIDDLE = { lng: 104, lat: 36 };
@@ -90,24 +90,13 @@ const lastLevel = (scope: GeoScope): FlightLevel => {
   return loadBest(flightBestKey(scope, 'medium')) === null && loadBest(`flight:${scope}`) === null ? FLIGHT_LEVELS[scope][0] : 'medium';
 };
 
-const readSaved = (scope: GeoScope): Saved | null => {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(SAVE_KEY) ?? 'null') as Saved | null;
-    if (!saved || saved.scope !== scope || !Array.isArray(saved.questions) || !Array.isArray(saved.picks) || typeof saved.runId !== 'string') return null;
-    const newest = latestRun(saved);
-    return newest.gone || newest.picks.filter(Boolean).length >= newest.questions.length ? null : newest;
-  } catch {
-    return null;
-  }
-};
-const writeSaved = (saved: Saved | null): void => {
-  try {
-    if (saved) sessionStorage.setItem(SAVE_KEY, JSON.stringify(saved));
-    else sessionStorage.removeItem(SAVE_KEY);
-  } catch {
-    // resume just isn't offered
-  }
-};
+const readSaved = (scope: GeoScope): Saved | null =>
+  readSavedRun<Saved>(
+    'flight',
+    (saved) => saved.scope === scope && Array.isArray(saved.questions) && Array.isArray(saved.picks),
+    (round) => round.picks.filter(Boolean).length >= round.questions.length,
+  );
+const writeSaved = (saved: Saved | null): void => writeSavedRun('flight', saved);
 
 const newSeed = (): number => Date.now() % 2_147_483_647;
 

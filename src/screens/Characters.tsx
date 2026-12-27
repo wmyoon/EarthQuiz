@@ -27,6 +27,7 @@ import { useRoundRecord } from '../beta/roundRecord';
 import { GeoRegistryBundle, GeoUnitRecord, Point } from '../types';
 import { LevelChoice } from '../ui/LevelChoice';
 import { LevelProgress } from '../ui/LevelProgress';
+import { readSavedRun, writeSavedRun } from '../store/savedRuns';
 import { latestRun, newRunId, publishRun, advanceRun, Versioned } from '../store/sharedRun';
 import { useInRound } from '../ui/AppShell';
 import { LEAVE_NOTE } from '../ui/LeaveRound';
@@ -37,8 +38,6 @@ import { appWidth } from '../ui/column';
 import { howCharacters } from '../app/howToPlay';
 import { GameIntro, HelpButton, skipsStart } from '../ui/StartScreen';
 
-const SAVE_KEY = 'geofusion-characters-round';
-
 /** `misses`: wrong map clicks, as the place clicked (null = outside every place). */
 type Item = CharacterItem;
 /** Shared with other tabs through sharedRun (R9-2); `recorded` once XP and best are in. `shown`: its question has
@@ -46,27 +45,14 @@ type Item = CharacterItem;
  * unanswered. */
 type Saved = Versioned & { level: CharacterLevel; items: Item[]; index: number; recorded?: boolean; shown?: boolean; dropped?: string[] };
 
-const readSaved = (): Saved | null => {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(SAVE_KEY) ?? 'null') as Saved | null;
+const readSaved = (): Saved | null =>
+  readSavedRun<Saved>(
+    'characters',
     // Rounds saved in an older format (ten questions, before there were levels) are dropped.
-    if (!saved || typeof saved.runId !== 'string' || !Array.isArray(saved.items) || !saved.items.length) return null;
-    if (saved.level !== 'easy' && saved.level !== 'advanced') return null;
-    // Another tab may have moved this run on (or finished it): resume from the newest state.
-    const newest = latestRun(saved);
-    return newest.gone || newest.index >= newest.items.length ? null : newest;
-  } catch {
-    return null;
-  }
-};
-const writeSaved = (saved: Saved | null): void => {
-  try {
-    if (saved) sessionStorage.setItem(SAVE_KEY, JSON.stringify(saved));
-    else sessionStorage.removeItem(SAVE_KEY);
-  } catch {
-    // resume just isn't offered
-  }
-};
+    (saved) => Array.isArray(saved.items) && saved.items.length > 0 && (saved.level === 'easy' || saved.level === 'advanced'),
+    (round) => round.index >= round.items.length,
+  );
+const writeSaved = (saved: Saved | null): void => writeSavedRun('characters', saved);
 
 /** Question over: found, or out of tries. */
 const mapDone = (item: Item): boolean => item.found || missCount(item) >= MAP_TRIES;

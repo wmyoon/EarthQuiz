@@ -23,6 +23,7 @@ import { recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
 import { GeoScope, GeoUnitRecord } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
+import { readSavedRun, writeSavedRun } from '../store/savedRuns';
 import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
 import { useInRound } from '../ui/AppShell';
 import { RoundBar } from '../ui/RoundBar';
@@ -30,7 +31,6 @@ import { play } from '../ui/sound';
 import { howSizeOff } from '../app/howToPlay';
 import { GameIntro, HelpButton, skipsStart } from '../ui/StartScreen';
 
-const SAVE_KEY = 'geofusion-bigger-chain';
 /** A pair seen and not answered is dealt again once the page has been hidden this long (WM, 20 Dec 2026). */
 const AWAY_MS = 3000;
 /** A second tap this soon is part of the first, a double tap: it doesn't count for what has just appeared under it. */
@@ -85,24 +85,14 @@ type Saved = Versioned & {
   shown?: boolean;
 };
 
-const readSaved = (scope: GeoScope): Saved | null => {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(SAVE_KEY) ?? 'null') as Saved | null;
-    if (!saved || saved.scope !== scope || typeof saved.runId !== 'string') return null;
-    const newest = latestRun(saved);
-    return newest.gone ? null : newest;
-  } catch {
-    return null;
-  }
-};
-const writeSaved = (saved: Saved | null): void => {
-  try {
-    if (saved) sessionStorage.setItem(SAVE_KEY, JSON.stringify(saved));
-    else sessionStorage.removeItem(SAVE_KEY);
-  } catch {
-    // resume just isn't offered
-  }
-};
+/** A chain that another tab has ended still opens, on the answer that ended it (applySaved). */
+const readSaved = (scope: GeoScope): Saved | null =>
+  readSavedRun<Saved>(
+    'bigger',
+    (saved) => saved.scope === scope,
+    () => false,
+  );
+const writeSaved = (saved: Saved | null): void => writeSavedRun('bigger', saved);
 
 // Phase 3f: a separate best-chain record, since the rules changed (the old one stays in storage).
 const BEST_KEY = (scope: GeoScope): string => `bigger2:${scope}`;
