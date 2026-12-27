@@ -76,6 +76,9 @@
   --color-land: var(--wheat);
   --color-land-line: rgba(29, 43, 58, 0.85);
   --color-context-land: var(--slate-ctx);
+  /* What is written and dotted on a map (Learn's capitals): dark in both themes, as the land under it is light in
+     both. The page's own ink turns light in dark mode, and a name in it was lost on the land (WM, 27 Dec 2026). */
+  --color-map-ink: var(--ink-900);
   /* Home's globe, in both themes: the night side, laid over land and sea alike, and the globe's shadow on the page. */
   --color-night: #070c14;
   /* How much of that colour is laid over the half turned from the sun: the drawn globe and the moving one read it.
