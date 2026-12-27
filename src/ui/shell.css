@@ -2453,6 +2453,14 @@ html:has(dialog.game-intro-dialog[open]) {
     padding-block: 0;
   }
 }
+/* Pinpoint's World has four levels, and the line on leaving would push the last one out of view on a phone shorter than
+   an iPhone 15 in Safari (390 × 664). There the line gives way before a round. The ? in the game, whose window has no
+   levels, still has it. */
+@media (max-height: 659px) {
+  .daily-intro .glass-body:has(.level-row:nth-child(4)) > .how-note {
+    display: none;
+  }
+}
 /* A game's start screen and summary: the round bar's arrow, where the logo is elsewhere. */
 .site-home-arrow {
   justify-content: flex-start;

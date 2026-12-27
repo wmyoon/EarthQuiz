@@ -203,6 +203,27 @@ test.describe('how a game starts', () => {
     await expect(drop(page)).toHaveText(onMap('province'));
   });
 
+  test('Pinpoint says what leaving means, before a round and in its ?; where four levels leave no room for it, in the ? alone', async ({ page }) => {
+    const leaving = (page: Page) => intro(page).getByText('If you leave during a round, the place you were on is replaced by a new one.');
+    const scrolls = (page: Page) => intro(page).locator('.glass-body').evaluate((el) => el.scrollHeight - el.clientHeight);
+    // China's three levels leave room for it on every phone. The World's four don't on the smallest.
+    for (const [width, height, world] of [[390, 664, true], [375, 548, false], [320, 568, false]] as const) {
+      await page.setViewportSize({ width, height });
+      for (const [scope, shown] of [['china', true], ['world', world]] as const) {
+        await page.goto(`/#/pinpoint/${scope}/easy/all`);
+        await expect(intro(page).locator('.level-row').first()).toBeVisible();
+        await expect(leaving(page), `${scope} at ${width} × ${height}`).toBeVisible({ visible: shown });
+      }
+      await play(page).click();
+      await help(page).click();
+      await expect(leaving(page), `the ? at ${width} × ${height}`).toBeInViewport({ ratio: 1 });
+      expect(await scrolls(page), `the ? at ${width} × ${height}: scrolls`).toBeLessThanOrEqual(1);
+      await page.keyboard.press('Escape');
+      await page.evaluate(() => sessionStorage.clear());
+      await page.goto('/#/');
+    }
+  });
+
   test('Quick Pick gives nothing away behind the window: map covered, names hidden, clock still', async ({ page }) => {
     await page.goto('/#/');
     await tile(page, 'Quick Pick').click();
