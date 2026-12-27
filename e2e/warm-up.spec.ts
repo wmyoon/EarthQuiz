@@ -8,7 +8,9 @@
 import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'node:fs';
 import type { FactsFile } from '../src/data/facts';
+import { nearFor } from '../src/engine/warmUp';
 import { lightUnitsFromFacts } from '../src/lib/registry';
+import { LIT_ALTITUDE, litAltitude } from '../src/screens/heroGlobeScene';
 import type { Point } from '../src/types';
 import { moveOnTo, moveOnUntil, note, noted, stopClock } from './clock';
 import { expect, Page, test } from './fixtures';
@@ -27,10 +29,15 @@ const written = (page: Page) => page.locator('.turn-words');
 /** The drawn globe is there, with something for the warm-up to ask: the two seconds are counted from here. */
 const STILL = '.turn-prompt[data-attract="still"]';
 
+const UNITS = lightUnitsFromFacts(JSON.parse(readFileSync('public/data/world-facts.json', 'utf8')) as FactsFile);
 /** Every place by the name the app gives it, with where its name goes on a map. */
-const PLACES = new Map(
-  lightUnitsFromFacts(JSON.parse(readFileSync('public/data/world-facts.json', 'utf8')) as FactsFile).map((unit) => [unit.name, unit.labelPoint ?? unit.centroid] as const),
-);
+const PLACES = new Map(UNITS.map((unit) => [unit.name, unit.labelPoint ?? unit.centroid] as const));
+/**
+ * How many times nearer the moving globe says it is (data-near) once it has turned to a place, by its own rule
+ * (engine/warmUp.ts, nearFor; heroGlobeScene.ts, litAltitude): nearly twice for a small place, and 1, no nearer at
+ * all, for the largest (Russia, Canada, the United States), which it already draws as large as the rule asks.
+ */
+const NEARER = new Map(UNITS.map((unit) => [unit.name, LIT_ALTITUDE / litAltitude(nearFor(unit.areaKm2.value))] as const));
 /** The place the headline asks for. */
 const asked = async (page: Page): Promise<{ name: string; at: Point }> => {
   await expect(headline(page)).toHaveText(/^Find /);
@@ -416,11 +423,19 @@ test('the warm-up is played with a keyboard: the arrow keys turn the globe, Ente
   // To within half a step of Brazil, which is far wider than a step, by the keys alone.
   const to = PLACES.get('Brazil')!;
   const now = await view(page);
-  const keys = async (degrees: number, more: string, less: string): Promise<void> => {
-    for (let i = 0; i < Math.round(Math.abs(degrees) / 6); i += 1) await page.keyboard.press(degrees > 0 ? more : less);
+  /** Presses an arrow key for each whole step of `degrees`. Returns how far that many steps turn the globe. */
+  const keys = async (degrees: number, more: string, less: string): Promise<number> => {
+    const steps = Math.round(Math.abs(degrees) / 6);
+    for (let i = 0; i < steps; i += 1) await page.keyboard.press(degrees > 0 ? more : less);
+    return (degrees > 0 ? steps : -steps) * 6;
   };
-  await keys(round(now.lng, to.lng), 'ArrowRight', 'ArrowLeft');
-  await keys(to.lat - now.lat, 'ArrowUp', 'ArrowDown');
+  const east = await keys(round(now.lng, to.lng), 'ArrowRight', 'ArrowLeft');
+  const north = await keys(to.lat - now.lat, 'ArrowUp', 'ArrowDown');
+  // The keys come faster than the globe is drawn, a dozen in one picture's time: every one is counted, and the globe
+  // turns by all of them in its next picture. Enter guesses the place under the ring as it is drawn, so, as a player
+  // looks before guessing, the globe is waited for: pressed before that picture, Enter guesses the place still there.
+  await expect.poll(async () => round(now.lng, (await view(page)).lng), 'every key to the side has turned the globe').toBeCloseTo(east, 0);
+  await expect.poll(async () => (await view(page)).lat - now.lat, 'and every key up or down').toBeCloseTo(north, 0);
   await expect(guess(page)).toHaveAttribute('aria-disabled', 'false');
   const { name } = await asked(page);
   await page.keyboard.press('Enter');
@@ -462,7 +477,7 @@ test('the moving globe turns by itself for two seconds before “turn the globe�
   expect(await globe(page).boundingBox()).toEqual(before);
 });
 
-test('the moving globe’s warm-up: fireworks for a correct answer, the globe comes nearer and goes back, and left alone it turns on with the chosen place', async ({ page }) => {
+test('the moving globe’s warm-up: fireworks for a correct answer, the globe comes as near as the place asked needs and goes back, and left alone it turns on with the chosen place', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 664 });
   await page.goto('/#/home');
   await expect(globe(page).locator('.hero-globe-3d canvas')).toBeVisible({ timeout: 60_000 });
@@ -490,7 +505,8 @@ test('the moving globe’s warm-up: fireworks for a correct answer, the globe co
   await page.waitForFunction((name) => /^Find /.test(document.querySelector('.warm-name')!.textContent!) && !document.querySelector('.warm-name')!.textContent!.endsWith(name), first.name, { timeout: 20_000 });
   const correct = await seen();
   expect(correct.lit, 'fireworks').toBeGreaterThan(0);
-  expect(correct.near, 'nearer').toBeGreaterThan(first.name === 'Russia' ? 1 : 1.02);
+  // As near as its rule says for the place asked, whichever that is: no nearer for the largest.
+  expect(correct.near, `how near the globe came for ${first.name}`).toBeCloseTo(NEARER.get(first.name)!, 1);
   expect(correct.arrows).toContain('play');
   expect(correct.lines).toContain('Correct');
   // Back to the whole globe for the next question, and the fireworks over.
