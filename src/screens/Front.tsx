@@ -8,7 +8,8 @@
 // Before it is begun, the World's globe is also something to play with: a touch of it begins the warm-up, a place to
 // find on it, under the globe (WarmUp.tsx, approved by WM on 23 Dec 2026). It is not there until then, and it gives way
 // to the day's five places: today's Daily is what the page is for. 中国's Home has none: its Daily is about provinces,
-// which this globe doesn't draw.
+// which this globe doesn't draw. Left untouched for two seconds, that globe has "turn the globe" written under it by
+// hand (TurnPrompt.tsx; WM, 27 Dec 2026).
 // The games are on the Games page; no tab is lit here. It never scrolls (WM #1).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnswerDetail, AnswerRow, roundRows } from '../app/AnswerRows';
@@ -27,6 +28,7 @@ import { Sheet } from '../ui/Sheet';
 import { DailyBanner, useFresh } from './DailyBanner';
 import { marksFor, PlaceMark, PLACES_SAYS, viewOfPlaces } from './frontPlaces';
 import { HeroGlobe } from './HeroGlobe';
+import { TurnPrompt } from './TurnPrompt';
 import { UpdateNotice } from './UpdateNotice';
 import { useWarmUp } from './useWarmUp';
 import { WarmUp } from './WarmUp';
@@ -135,11 +137,14 @@ export const Front = ({ scope, onNavigate, focusOnMount = false }: { scope: GeoS
       <DailyBanner scope={scope} tick={tick} again={again} onNavigate={onNavigate} />
       {/* A picture to a screen reader and a keyboard, hidden from them (HeroGlobe.tsx), except while the warm-up can be
           played on it. Nothing is written under it before a touch (WM, 23 Dec 2026: a line saying it shows day and
-          night was redundant). Once the day's places are marked a line says what the marks are, or names the place in
-          front as its row on the result does, and is hidden with the picture (the scorecard has all of it). */}
+          night was redundant), but that it can be turned, where turning it begins the warm-up (WM, 27 Dec 2026). Once
+          the day's places are marked a line says what the marks are, or names the place in front as its row on the
+          result does, and is hidden with the picture (the scorecard has all of it). */}
       <div className="front-stage">
         <UpdateNotice />
         <HeroGlobe centre={centre} lit places={places} onFront={onFront} onOpen={onOpen} held={answer !== null} drive={warm.driver} game={warm.game} />
+        {/* A new day's warm-up is not begun, and has its prompt again. */}
+        {warm.game ? <TurnPrompt key={day} attract={warm.attract} /> : null}
         {warm.game ? <WarmUp warm={warm} /> : null}
         {played ? (
           <p className={named?.name ? 'hero-caption front-says front-names' : 'hero-caption front-says'} aria-hidden="true">

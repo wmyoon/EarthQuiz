@@ -455,6 +455,72 @@
     stroke-dashoffset: 0;
   }
 }
+/* "turn the globe", written by hand under the globe before the warm-up is begun (TurnPrompt.tsx; WM, 27 Dec 2026). It
+   is drawn in the room kept for the warm-up's words, from the top of that room, and takes none itself: the words are
+   written first, then the arrow is drawn the way the globe turns, and nudges that way three times. The first touch
+   sends it away as the warm-up's words come. */
+.turn-prompt {
+  flex: none;
+  height: 0;
+  position: relative;
+  color: var(--color-accent);
+  pointer-events: none;
+  transition: opacity 260ms var(--ease-out), visibility 0s;
+}
+.turn-prompt-gone {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 260ms var(--ease-out), visibility 0s 260ms;
+}
+.turn-prompt svg {
+  position: absolute;
+  top: 0;
+  overflow: visible;
+}
+.turn-words {
+  fill: currentColor;
+  clip-path: inset(-6px 100% -6px 0);
+  animation: warm-write 520ms ease-in-out forwards;
+}
+/* The line and its head, as the warm-up's arrows are drawn (.warm-arrow-line). */
+.turn-arrow-line,
+.turn-arrow-head {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1 3;
+  stroke-dashoffset: 1.2;
+}
+.turn-arrow-line {
+  animation: warm-draw 560ms 480ms ease-in-out forwards;
+}
+.turn-arrow-head {
+  animation: warm-draw 200ms 1020ms ease-out forwards;
+}
+.turn-arrow-drawn {
+  animation: turn-nudge 900ms 1330ms ease-in-out 3;
+}
+@keyframes turn-nudge {
+  50% {
+    transform: translate(6px, -1px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .turn-prompt,
+  .turn-prompt-gone {
+    transition: none;
+  }
+  .turn-words,
+  .turn-arrow-line,
+  .turn-arrow-head,
+  .turn-arrow-drawn {
+    animation: none;
+    clip-path: none;
+    stroke-dashoffset: 0;
+  }
+}
 /* Home's globe turns by hand (HeroGlobe.tsx): a sideways drag is the globe's; up, down and a pinch stay the page's.
    Nothing on it can be selected or called up by a long press. */
 .front-stage .hero-globe-box {

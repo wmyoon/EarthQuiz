@@ -1,6 +1,7 @@
 // The warm-up on Home's globe (approved by WM on 23 Dec 2026): before today's Daily is begun, a touch of the World's
 // globe begins it. A place is asked for, the globe is turned to bring it under the ring, and Guess answers. It is not
-// scored and nothing of it is kept. Its rules and settings are in src/engine/warmUp.ts (unit-tested); these check that
+// scored and nothing of it is kept. Left untouched for two seconds, the globe has "turn the globe" written under it by
+// hand (WM, 27 Dec 2026). Its rules and settings are in src/engine/warmUp.ts (unit-tested); these check that
 // the page does what they say, that everything has its room on every phone, and where the warm-up is not.
 // The drawn globe, which a phone set to reduce motion keeps, does at once what the moving one does over a second or
 // two, so most of this is checked on it.
@@ -9,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import type { FactsFile } from '../src/data/facts';
 import { lightUnitsFromFacts } from '../src/lib/registry';
 import type { Point } from '../src/types';
+import { moveOnTo, moveOnUntil, note, noted, stopClock } from './clock';
 import { expect, Page, test } from './fixtures';
 import { apart, coloursAt, globe, hand, round } from './globe';
 
@@ -19,6 +21,11 @@ const says = (page: Page) => page.locator('.warm-line');
 const guess = (page: Page) => page.locator('.warm-go');
 const play = (page: Page) => page.locator('.daily-card .daily-go');
 const arrow = (page: Page) => page.locator('.warm-arrow');
+/** The room of the words written under the globe before the warm-up is begun, and the words themselves. */
+const prompt = (page: Page) => page.locator('.turn-prompt');
+const written = (page: Page) => page.locator('.turn-words');
+/** The drawn globe is there, with something for the warm-up to ask: the two seconds are counted from here. */
+const STILL = '.turn-prompt[data-attract="still"]';
 
 /** Every place by the name the app gives it, with where its name goes on a map. */
 const PLACES = new Map(
@@ -106,7 +113,7 @@ const boxOf = (page: Page, selector: string): Promise<{ left: number; right: num
   }, selector);
 const meet = (a: { left: number; right: number; top: number; bottom: number }, b: typeof a): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
-test('Home before the Daily is begun: nothing but the Daily and the globe until the globe is touched; then a place to find under it, and the globe has not moved (WM, 23 Dec 2026)', async ({ page }) => {
+test('Home before the Daily is begun: nothing but the Daily and the globe at first; the globe touched, a place to find is under it, and the globe has not moved (WM, 23 Dec 2026)', async ({ page }) => {
   for (const [width, height] of PHONES) {
     const at = `${width}×${height}`;
     await page.setViewportSize({ width, height });
@@ -151,6 +158,84 @@ test('Home before the Daily is begun: nothing but the Daily and the globe until 
     expect(line.top - name.bottom, `${at}: between the headline and the line`).toBeGreaterThanOrEqual(4);
     expect(bar.top - line.bottom, `${at}: between the line and the tab bar`).toBeGreaterThanOrEqual(4);
   }
+});
+
+test('left untouched for two seconds, the globe has “turn the globe” written under it, and not before: in the room kept under it, on every phone; the first touch sends it away for good, and the globe has not moved (WM, 27 Dec 2026)', async ({ page }) => {
+  // The page's clock stands still but when it is moved on from here (e2e/clock.ts): two seconds are two seconds on any machine.
+  await stopClock(page);
+  await note(page, 'still', STILL);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const [width, height] of PHONES) {
+    const at = `${width}×${height}`;
+    await page.setViewportSize({ width, height });
+    await page.goto('/#/home');
+    await page.reload();
+    await moveOnUntil(page, 'still');
+    await expect(globe(page).locator('.hero-night')).toBeVisible();
+    await expect(globe(page), at).toHaveAttribute('data-motion', 'still');
+    const before = await globe(page).boundingBox();
+    // Its place is there, and takes no room; nothing is in it yet.
+    await expect(prompt(page), at).toHaveCount(1);
+    await expect(written(page), at).toHaveCount(0);
+    await moveOnTo(page, 'still', 1900);
+    await expect(written(page), `${at}, after 1.9 seconds`).toHaveCount(0);
+    await moveOnTo(page, 'still', 2100);
+    await expect(written(page), `${at}, after 2.1 seconds`).toBeVisible();
+    await expect(page.locator('.turn-arrow-line'), at).toBeVisible();
+    await expect(warm(page), at).toBeHidden();
+    expect(await globe(page).boundingBox(), `${at}: the globe stays where it was, as it was`).toEqual(before);
+    await expectNoScroll(page, at);
+
+    // Under the globe and over the tab bar, in the room kept for the warm-up's words: the arrow in the middle, no
+    // wider than the globe, its head at its right end (the way the globe turns), and the words under it.
+    const [words, line, head, bar, room] = await Promise.all(['.turn-words', '.turn-arrow-line', '.turn-arrow-head', 'nav.tab-bar', '.warm-up'].map((selector) => boxOf(page, selector)));
+    const box = (await globe(page).boundingBox())!;
+    const middle = box.x + box.width / 2;
+    expect(line.top, `${at}: the arrow is under the globe`).toBeGreaterThanOrEqual(box.y + box.height);
+    expect(words.top - line.bottom, `${at}: the words are under the arrow`).toBeGreaterThanOrEqual(8);
+    expect(room.bottom - words.bottom, `${at}: the words are in the room kept under the globe`).toBeGreaterThanOrEqual(0);
+    expect(bar.top - words.bottom, `${at}: between the words and the tab bar`).toBeGreaterThanOrEqual(8);
+    expect(Math.abs((line.left + line.right) / 2 - middle), `${at}: the arrow is under the middle of the globe`).toBeLessThanOrEqual(1);
+    expect(Math.abs((words.left + words.right) / 2 - middle), `${at}: so are the words`).toBeLessThanOrEqual(3);
+    expect(line.left >= box.x && head.right <= box.x + box.width, `${at}: the arrow is no wider than the globe`).toBe(true);
+    expect(head.right - line.right, `${at}: the head is at the arrow’s right end`).toBeLessThanOrEqual(3);
+    expect(head.left, `${at}: the head is at the arrow’s right end`).toBeGreaterThan(middle);
+    expect(words.left >= 0 && words.right <= width, `${at}: the words are on the screen`).toBe(true);
+    // The words are the ones drawn: an outline, with nothing for a screen reader, which has the globe's own label.
+    await expect(prompt(page), at).toHaveAttribute('aria-hidden', 'true');
+    await expect(prompt(page), at).toHaveCSS('pointer-events', 'none');
+    await expect(prompt(page), at).toHaveCSS('height', '0px');
+    await expect(globe(page), at).toHaveAttribute('aria-label', /^Globe\. Turn it with the arrow keys/);
+    // With reduced motion they are simply there.
+    await expect(written(page), at).toHaveCSS('animation-name', 'none');
+    await expect(written(page), at).toHaveCSS('clip-path', 'none');
+    await expect(page.locator('.turn-arrow-line'), at).toHaveCSS('stroke-dashoffset', '0px');
+
+    // The first touch: the warm-up's words are in that room now, and these are gone, however long the globe is left.
+    await begin(page);
+    await expect(prompt(page), at).toBeHidden();
+    await expect(headline(page), at).toHaveText(/^Find /);
+    expect(await globe(page).boundingBox(), `${at}: the globe stays where it was, as it was`).toEqual(before);
+    await page.clock.runFor(10_000);
+    await expect(prompt(page), `${at}, ten seconds later`).toBeHidden();
+    await expect(headline(page), at).toHaveText(/^Find /);
+  }
+});
+
+test('a globe touched within the two seconds never has the words written under it', async ({ page }) => {
+  await stopClock(page);
+  await note(page, 'still', STILL);
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/#/home');
+  await moveOnUntil(page, 'still');
+  await expect(globe(page).locator('.hero-night')).toBeVisible();
+  await moveOnTo(page, 'still', 1900);
+  await begin(page);
+  await page.clock.runFor(10_000);
+  await expect(written(page)).toHaveCount(0);
+  await expect(prompt(page)).toBeHidden();
+  await expect(headline(page)).toHaveText(/^Find /);
 });
 
 test('the warm-up asks, answers and asks again: gold for the place under the ring, claret for the one asked for, and an arrow to Play after the first correct answer, to Games after the next, none after a wrong one', async ({ page }) => {
@@ -344,6 +429,39 @@ test('the warm-up is played with a keyboard: the arrow keys turn the globe, Ente
   await expect(headline(page)).toHaveText(/^Find /, { timeout: 10_000 });
 });
 
+test('the moving globe turns by itself for two seconds before “turn the globe” is written under it; the words are written, then the arrow drawn the way the globe turns; a hand on the globe sends them away', async ({ page }) => {
+  // The page writes down when its globe is first known to turn by itself and when the words come, by its own clock.
+  await note(page, 'turning', '.turn-prompt[data-attract="turning"]');
+  await note(page, 'written', '.turn-words');
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto('/#/home');
+  await expect(globe(page).locator('.hero-globe-3d canvas')).toBeVisible({ timeout: 60_000 });
+  await expect(written(page)).toBeVisible({ timeout: 60_000 });
+  // Two seconds of turning, however long the drawn globe before it had been there (less the grain of the page's clock).
+  expect((await noted(page, 'written'))! - (await noted(page, 'turning'))!, 'from the first turn to the words').toBeGreaterThanOrEqual(1999);
+
+  // Written from the left, and the arrow drawn after them: both are whole in the end.
+  await expect(written(page)).toHaveCSS('animation-name', 'warm-write');
+  await expect(page.locator('.turn-arrow-line')).toHaveCSS('animation-name', 'warm-draw');
+  // Done once nothing of it is still moving: the nudges are over too.
+  await expect.poll(() => prompt(page).evaluate((el) => el.getAnimations({ subtree: true }).every((one) => one.playState === 'finished')), { timeout: 60_000 }).toBe(true);
+  await expect(written(page)).toHaveCSS('clip-path', /^inset\(-6px (-6px|calc\(0% - 6px\)) -6px 0px\)$/);
+  for (const part of ['.turn-arrow-line', '.turn-arrow-head']) await expect(page.locator(part)).toHaveCSS('stroke-dashoffset', '0px');
+  // The arrow's head is at its right end, and the globe's own turning takes the land that way: it faces further west.
+  const [line, head] = await Promise.all(['.turn-arrow-line', '.turn-arrow-head'].map((selector) => boxOf(page, selector)));
+  expect(head.left, 'the head is at the right').toBeGreaterThan((line.left + line.right) / 2);
+  const from = (await view(page)).lng;
+  await expect.poll(async () => round(from, (await view(page)).lng), { timeout: 60_000 }).toBeLessThan(-0.5);
+  expect((await view(page)).motion).toBe('own');
+
+  // A hand on the globe: the warm-up begins, and the words give it their room.
+  const before = await globe(page).boundingBox();
+  await begin(page);
+  await expect(prompt(page)).toBeHidden();
+  await expect(headline(page)).toHaveText(/^Find /);
+  expect(await globe(page).boundingBox()).toEqual(before);
+});
+
 test('the moving globe’s warm-up: fireworks for a correct answer, the globe comes nearer and goes back, and left alone it turns on with the chosen place', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 664 });
   await page.goto('/#/home');
@@ -407,6 +525,8 @@ test('there is no warm-up in 中国, with the Daily under way or once it is play
     await hand(page, [[x, y]]);
     await page.waitForTimeout(400);
     await expect(warm(page), words).toHaveCount(0);
+    // Nor is there anywhere for "turn the globe" to be written: turning this globe begins nothing.
+    await expect(prompt(page), words).toHaveCount(0);
     await expect(page.locator('.hero-aim'), words).toHaveCount(0);
     expect(await globe(page).evaluate((el) => getComputedStyle(el).touchAction), words).toBe('pan-y pinch-zoom');
   };
@@ -421,6 +541,7 @@ test('there is no warm-up in 中国, with the Daily under way or once it is play
   await page.getByRole('button', { name: 'World', exact: true }).click();
   await expect(warm(page)).toBeHidden();
   await expect(warm(page)).toHaveCount(1);
+  await expect(prompt(page)).toHaveCount(1);
 
   await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
   await expect(page.locator('.progress-pill')).toHaveAttribute('aria-label', 'Question 1 of 5');
@@ -450,6 +571,8 @@ test('the warm-up passes the accessibility rules in both themes: not begun, aski
     }
   };
   await check('not begun');
+  await expect(written(page)).toBeVisible();
+  await check('not begun, with “turn the globe” written under the globe');
   await begin(page);
   await bring(page, PLACES.get('Brazil')!);
   await check('asking');

@@ -1,7 +1,8 @@
 // The warm-up's words under Home's globe, laid out as the Daily's banner over it is: what it is in small capitals, a
 // headline with a button on its right, and one line under them (approved by WM on 23 Dec 2026). The page has one claret
 // button, the Daily's Play, so Guess is that button's twin in outline. It isn't there until the globe is first touched;
-// its room is kept, so the globe never moves. How it is played: useWarmUp.ts.
+// its room is kept, so the globe never moves, and until then has the words that say the globe turns (TurnPrompt.tsx).
+// How it is played: useWarmUp.ts.
 import { useCallback, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { headline, lineOf, WARM_UP_SAYS } from '../engine/warmUp';
