@@ -144,7 +144,7 @@ src/
     LocationSurface.tsx    picks the 3D globe or the flat map (capability.ts)
     MapOptions.tsx         the one button on the map: globe or flat map, tap or crosshair, how to use the globe
     Globe3D.tsx            3D globe (lazy)
-    landLoader.ts          the land of every 3D globe, built in a worker (landWorker.ts, workerWindow.ts) by landBuild.ts (winding.ts) and drawn as one mesh by landMesh.ts; and a sharper build, for the globes that are zoomed in
+    landLoader.ts          the land of every 3D globe, built in a worker (landWorker.ts, workerWindow.ts) by landBuild.ts (winding.ts) and drawn as one mesh by landMesh.ts; and a sharper build, for the globe you answer on and for the others once zoomed in
     useShownGlobe.ts       what the 3D globes that take no answer share (PaintedGlobe3D, FlightGlobe3D): sea, land, camera
     globeCamera.ts         how the 3D globes follow a finger, and how near and far they go: Pinpoint's, Passport's and Capital Flight's (Home's has rules of its own: engine/globeTurn.ts)
     Map2D.tsx              flat map (Equal Earth / Albers, drawn by components/WorldMapPicker.tsx)
@@ -271,5 +271,5 @@ Comments cite the finding or the decision behind a line. Where each kind is writ
 | `MNT-1 D1` to `D7`, `U1` to `U7` | What the round screen keeps to: the Daily's rules (`D`), and what looked unintended (`U`), some of it since fixed. Listed under MNT-1 in [AUDIT.md](AUDIT.md) |
 | `B1` to `B6`, `D4a` to `D4c`, and `D1` in `round-reducer.test.ts` | An item of an improvement plan of December 2026 that was never committed; again, the comment says what it is for |
 | "decision D2" and such | A decision taken at the start of the redesign: [PHASE0-PLAN.md](docs/redesign/PHASE0-PLAN.md) |
-| `A4`, `C5`, `E3`, "plan", "brief", "the Daily plan", "board S4" | Working papers that were never committed: that same improvement plan, the leaderboards plan, the redesign's brief, and the Daily's audit with its drawings |
+| `A4`, `C5`, `E3`, "plan", "brief", "the Daily plan", "board S4" | Working papers that aren't here. That same improvement plan, the redesign's brief and the Daily's audit with its drawings were never committed; the leaderboards plan, the server's "plan", is only on the branch `docs/leaderboard-plan` |
 | `WM` and a date | A decision of WM's, on that day |

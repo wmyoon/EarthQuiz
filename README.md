@@ -177,8 +177,8 @@ fit the cities'. `scripts/build-china-outlines.py` and `scripts/add-china-outlin
 All rules are pure functions in `src/engine/`, covered by `npm test`: the table, the medals and what is shared are in
 `scoring.ts`, a game's own rules in its own file, XP and levels in `levels.ts`. Every answer is marked out of
 **10** (a five-question round out of 50). Behind each mark is an exact score out of 5,000: the mark is that score
-over 500, rounded down. The exact score is kept, and settles league rows with the same marks. (A Daily sends
-its answers, never its score: the server scores them again.)
+over 500, rounded down. The exact score is kept, and settles league rows with the same marks. (A Daily is
+posted to its leagues as its answers, without a score: the server scores them again.)
 
 One table gives both. Each line is the furthest out an answer may be for that mark; between two lines the exact score
 runs in a straight line.
