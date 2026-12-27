@@ -2,7 +2,6 @@
 // arrow from the guess towards the mystery place, and proximity. A wrong guess that shares a land border with
 // the mystery place is also outlined beside it (unnamed); any other guess adds no outline. The reveal shows the place on a small globe.
 // Two levels: outlines with north at the top, or each turned by a random amount (OutlineLevel in engine/silhouette.ts).
-import { ScoreChip } from '../ui/ScoreChip';
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { AnswerRows } from '../app/AnswerRows';
 import { GameScoringHelp } from '../app/ScoringHelp';
@@ -42,7 +41,7 @@ import { FactsFile, loadFacts } from '../data/facts';
 import { unitSrsWeight } from '../engine/srs';
 import { answersXpNote, type LevelInfo } from '../engine/levels';
 import { hasShape, prefetchOutlines, shapeOf, useOutlines, usePlaces } from '../app/useOutlines';
-import { areaFigure, areaUnit, distanceText, roughDistanceText } from '../lib/measure';
+import { distanceText, roughDistanceText } from '../lib/measure';
 import { shortChineseName, shortEnglishName } from '../lib/strings';
 import { loadCards, loadSettings, recordScoredRound, recordBest, saveSettings } from '../store/progress';
 import { answerCount, holdAnswer } from '../beta/answers';
@@ -54,7 +53,8 @@ import { LevelProgress } from '../ui/LevelProgress';
 import { readSavedRun, writeSavedRun } from '../store/savedRuns';
 import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
 import { NewStamps } from '../ui/NewStamps';
-import { MiniGlobe } from './MiniGlobe';
+import { SilhouetteGuesses } from './SilhouetteGuesses';
+import { SilhouetteReveal } from './SilhouetteReveal';
 import { useInRound } from '../ui/AppShell';
 import { LEAVE_NOTE } from '../ui/LeaveRound';
 import { Best, BestLine } from '../ui/BestLine';
@@ -65,9 +65,6 @@ import { play } from '../ui/sound';
 import { howSilhouette } from '../app/howToPlay';
 import { GameIntro, HelpButton, skipsStart } from '../ui/StartScreen';
 import { useIntroWindow } from '../ui/useIntroWindow';
-
-/** The middle of the smallest circle that holds all of China. */
-const CHINA_MIDDLE = { lng: 104, lat: 40 };
 
 const ROUND = 5;
 
@@ -295,8 +292,8 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   const finishedItem = Boolean(item?.done);
   /** How far the outline on screen is turned, until it is answered. */
   const turn = round && item && level === 'rotated' ? outlineTurn(round.runId, item.unitId) : 0;
-  const arrowsKey = `Arrows point from your guess towards the mystery place, as on a world map${turn ? ', however the outline is rotated' : ''}.`;
-  const showKey = !finishedItem && feedback.length === 1 && !feedback[0].correct && !(item?.lost ?? 0);
+  /** This wrong guess borders the mystery place, so it says so in place of a distance. */
+  const saysBorders = (f: GuessFeedback): boolean => f.borders || clues.some((c) => c.unit.id === f.unit.id);
   // The summary waits for "See results", so the last outline gets its reveal too (Gate 2, R5-3).
   const [showSummary, setShowSummary] = useState(false);
   const roundDone = Boolean(round && round.items.every((i) => i.done)) && showSummary;
@@ -648,127 +645,44 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                 const clue = `The mystery place is ${clueDistance(last.distanceKm)} to the ${last.direction} of ${label(last.unit)}, ${last.proximity}% proximity.`;
                 return finishedItem
                   ? `${clue} It was ${label(target)}.${nearMiss(item) ? ` ${markOf(NEAR_MISS_SCORE)} out of ${MARK_MAX} for finding a neighbour.` : ''}`
-                  : `${clue}${(last.borders || clues.some((c) => c.unit.id === last.unit.id)) ? ' It borders the mystery place: its outline is shown beside it.' : ''} Guess ${guessCount(item) + 1} of ${MAX_GUESSES}.`;
+                  : `${clue}${saysBorders(last) ? ' It borders the mystery place: its outline is shown beside it.' : ''} Guess ${guessCount(item) + 1} of ${MAX_GUESSES}.`;
               })()}
             </p>
-            {/* Phones: six slots from the start, two across, so the guesses left are on show and nothing below the outline
-                ever moves. The table (still read by screen readers) on wider screens. */}
-            <ol className="clue-grid" ref={slots}>
-              {Array.from({ length: MAX_GUESSES }, (_, i) => {
-                const spent = item.lost ?? 0;
-                const f = feedback[i - spent];
-                if (!f) {
-                  // The next box is where the guess goes (WM, 24 Dec 2026): it is the field, and opens the list. A tap
-                  // on a box after it does the same, as they look as if they would. The list stands over all six
-                  // while it is open, and the outline above them keeps its place and its size (WM, 25 Dec 2026).
-                  if (!finishedItem && i === spent + feedback.length) {
-                    return (
-                      <li key={i} className={text ? 'clue-slot next chosen' : 'clue-slot next'}>
-                        <span className="clue-number" aria-hidden="true">
-                          {i + 1}
-                        </span>
-                        <NamePicker
-                          key={item.unitId}
-                          fieldLabel={answerFieldLabel('outline', scope)}
-                          title={`Which ${unitWord(scope)} is it?`}
-                          // Shown by the search when the keyboard is up: the question, so it is named as the round's outline is.
-                          recap={<OutlinePreview geometry={shape?.geometry} counted={shape?.counted} turn={turn} label={`Outline of the mystery ${unitWord(scope)}${turn ? ', rotated' : ''}`} compact />}
-                          options={options}
-                          value={text}
-                          used={used}
-                          buttonRef={inputRef}
-                          roomy
-                          over={slots}
-                          emptyLabel="Tap to guess"
-                          submit={guessRef}
-                          describedBy="silhouette-error"
-                          invalid={Boolean(error)}
-                          onPick={(name) => {
-                            setText(name);
-                            setError('');
-                          }}
-                        />
-                      </li>
-                    );
-                  }
-                  return (
-                    <li key={i} aria-hidden="true" className={i < spent ? 'clue-slot lost' : 'clue-slot'} onClick={i < spent || finishedItem ? undefined : () => inputRef.current?.click()}>
-                      <span className="clue-number">{i + 1}</span>
-                    </li>
-                  );
-                }
-                const borders = f.borders || clues.some((c) => c.unit.id === f.unit.id);
-                return (
-                  <li key={i} aria-hidden="true" className={f.correct ? 'clue-slot filled correct' : 'clue-slot filled'}>
-                    <strong className="clue-name">{label(f.unit)}</strong>
-                    {f.correct ? (
-                      <span className="clue-mark">Correct ✓</span>
-                    ) : (
-                      <>
-                        {borders ? (
-                          <span className="clue-distance borders">
-                            <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
-                              <path d="M2.5 1.5 8 1l3 3.5-1.5 5L4 11 1 7z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
-                            </svg>
-                            borders
-                          </span>
-                        ) : (
-                          <span className="clue-distance">{clueDistance(f.distanceKm)}</span>
-                        )}
-                        <span className="arrow">{f.arrow}</span>
-                      </>
-                    )}
-                  </li>
-                );
-              })}
-              {/* Only while there is one wrong guess: what the arrows mean, over the slots not yet reached. */}
-              {showKey ? (
-                // It lies over the boxes after the next one, so it opens the list as they do.
-                <li key="key" aria-hidden="true" className="clue-key" onClick={finishedItem ? undefined : () => inputRef.current?.click()}>
-                  {arrowsKey}
-                </li>
-              ) : null}
-            </ol>
-            {feedback.length ? (
-              <div className="guess-table-box">
-              <table className="guess-table">
-                <caption className="sr-only">Your guesses so far</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Guess</th>
-                    <th scope="col">Distance</th>
-                    <th scope="col">Direction</th>
-                    <th scope="col">Proximity</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {feedback.map((f) => (
-                    <tr key={f.unit.id} className={f.correct ? 'correct' : ''}>
-                      <td>{label(f.unit)}</td>
-                      <td>{f.correct ? '–' : f.borders ? 'borders' : clueDistance(f.distanceKm)}</td>
-                      <td>
-                        <span aria-hidden="true" className="arrow">
-                          {f.arrow}
-                        </span>{' '}
-                        <span className="direction">{f.correct ? 'found' : f.direction}</span>
-                      </td>
-                      <td>
-                        <span className="proximity" style={{ ['--p' as string]: `${f.proximity}%` }}>
-                          {f.proximity}%
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              </div>
-            ) : null}
-            {/* Wider screens, where the table is on show: under it, as before. Phones have it among the slots. */}
-            {feedback.some((f) => !f.correct) ? (
-              <p className="meta guess-key" aria-hidden="true">
-                {arrowsKey}
-              </p>
-            ) : null}
+            <SilhouetteGuesses
+              slots={slots}
+              feedback={feedback}
+              lost={item.lost ?? 0}
+              finished={finishedItem}
+              turned={Boolean(turn)}
+              borders={saysBorders}
+              distance={clueDistance}
+              name={label}
+              chosen={Boolean(text)}
+              openList={() => inputRef.current?.click()}
+              field={
+                <NamePicker
+                  key={item.unitId}
+                  fieldLabel={answerFieldLabel('outline', scope)}
+                  title={`Which ${unitWord(scope)} is it?`}
+                  // Shown by the search when the keyboard is up: the question, so it is named as the round's outline is.
+                  recap={<OutlinePreview geometry={shape?.geometry} counted={shape?.counted} turn={turn} label={`Outline of the mystery ${unitWord(scope)}${turn ? ', rotated' : ''}`} compact />}
+                  options={options}
+                  value={text}
+                  used={used}
+                  buttonRef={inputRef}
+                  roomy
+                  over={slots}
+                  emptyLabel="Tap to guess"
+                  submit={guessRef}
+                  describedBy="silhouette-error"
+                  invalid={Boolean(error)}
+                  onPick={(name) => {
+                    setText(name);
+                    setError('');
+                  }}
+                />
+              }
+            />
 
             <div className="answer-dock">
             {finishedItem ? (
@@ -794,26 +708,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                     </button>
                   )}
                 </div>
-                {/* One slim row: the place on a small globe, the score, a fact. Its name is the heading now. */}
-                <section className={`feedback silhouette-reveal ${scoreBand(itemScore(item))}`}>
-                  {/* China: the whole country, in the middle and twice as big, with the place marked (WM, 11 Dec 2026). */}
-                  <MiniGlobe
-                    scope={scope}
-                    targetId={target.id}
-                    centre={scope === 'china' ? CHINA_MIDDLE : target.labelPoint}
-                    zoom={scope === 'china' ? 2 : 1}
-                  />
-                  <div className="silhouette-reveal-text">
-                    <div className="silhouette-reveal-score">
-                      <ScoreChip score={itemScore(item)} />
-                      {/* Why an outline not solved still scores (World): said beside the score, in words. */}
-                      {nearMiss(item) ? <span className="reveal-note">for finding a neighbour</span> : null}
-                    </div>
-                    <p className="reveal-fact">
-                      Capital <strong>{target.capitalPrimary}</strong> · <strong>{areaFigure(target.areaKm2.value, measure)}</strong>{'\u00a0'}{areaUnit(measure)}
-                    </p>
-                  </div>
-                </section>
+                <SilhouetteReveal scope={scope} target={target} score={itemScore(item)} nearMiss={nearMiss(item)} />
               </>
             ) : (
               <form className="guess-form" onSubmit={guess} noValidate>
