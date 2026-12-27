@@ -203,6 +203,29 @@ test.describe('how a game starts', () => {
     await expect(drop(page)).toHaveText(onMap('province'));
   });
 
+  test('Pinpoint says what leaving means, before a round and in its ?; where four levels leave no room for it, in the ? alone', async ({ page }) => {
+    const leaving = (page: Page) => intro(page).getByText('If you leave during a round, the place you were on is replaced by a new one.');
+    const scrolls = (page: Page) => intro(page).locator('.glass-body').evaluate((el) => el.scrollHeight - el.clientHeight);
+    // China's three levels leave room for it on every phone. The World's four don't on the smallest.
+    for (const [width, height, world] of [[390, 664, true], [375, 548, false], [320, 568, false]] as const) {
+      await page.setViewportSize({ width, height });
+      for (const [scope, shown] of [['china', true], ['world', world]] as const) {
+        await page.goto(`/#/pinpoint/${scope}/easy/all`);
+        await expect(intro(page).locator('.level-row').first()).toBeVisible();
+        await expect(leaving(page), `${scope} at ${width} × ${height}`).toBeVisible({ visible: shown });
+      }
+      await play(page).click();
+      await help(page).click();
+      await expect(leaving(page), `the ? at ${width} × ${height}`).toBeInViewport({ ratio: 1 });
+      expect(await scrolls(page), `the ? at ${width} × ${height}: scrolls`).toBeLessThanOrEqual(1);
+      // Out of the game before its round is cleared: a globe that arrives after that would save the round again, and the
+      // next window wouldn't open (it did once on GitHub, 27 Dec 2026).
+      await page.goto('/#/');
+      await expect(tile(page, 'Pinpoint')).toBeVisible();
+      await page.evaluate(() => sessionStorage.clear());
+    }
+  });
+
   test('Quick Pick gives nothing away behind the window: map covered, names hidden, clock still', async ({ page }) => {
     await page.goto('/#/');
     await tile(page, 'Quick Pick').click();
@@ -485,7 +508,7 @@ test.describe('Learn’s window', () => {
     await expect(row).toHaveText('Instructions before a gameOff for Learn');
     await row.click();
     const sheet = page.getByRole('dialog', { name: 'Instructions before a game' });
-    expect(await sheet.getByRole('switch').evaluateAll((all) => all.map((el) => el.getAttribute('aria-label')))).toEqual(['Free Practice', 'Pinpoint', 'Size Off', 'Quick Pick', 'Capital Flight', 'Silhouette', 'Characters', 'Review', 'Learn']);
+    expect(await sheet.getByRole('switch').evaluateAll((all) => all.map((el) => el.getAttribute('aria-label')))).toEqual(['Free Practice', 'Pinpoint', 'Size Off', 'Quick Pick', 'Capital Flight', 'Characters', 'Silhouette', 'Review', 'Learn']);
     const learn = sheet.getByRole('switch', { name: 'Learn', exact: true });
     await expect(learn).toHaveAttribute('aria-checked', 'false');
     await learn.click();

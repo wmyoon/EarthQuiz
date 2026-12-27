@@ -735,7 +735,7 @@ const build = async () => {
       ? NBS_POPULATION_URL
       : NON_MAINLAND_POPULATION_SOURCES[divisionId];
 
-    const areaRefDate = divisionId === 'CN-MO' ? '2025-12-31' : '2020-12-31';
+    const areaRefDate = divisionId === 'CN-MO' ? '2024-12-31' : '2020-12-31';
     const areaSource = NON_MAINLAND_AREA_SOURCES[divisionId] ?? MAINLAND_AREA_SOURCE_URL;
 
     divisions.push({

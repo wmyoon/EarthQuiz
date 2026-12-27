@@ -2,8 +2,9 @@ name: Deploy staging
 
 # The staging site: every push to the `staging` branch is built like production (same data and build
 # steps) with VITE_STAGE=staging, deployed to https://staging.geofusion.pages.dev (behind Cloudflare
-# Access), then smoke-tested there. Runs only once the repository variable PREVIEWS_ENABLED is 'true',
-# so nothing is published before Access protects preview deployments; otherwise the jobs are skipped.
+# Access), then smoke-tested there. Deploys only once the repository variable PREVIEWS_ENABLED is 'true',
+# so nothing is published before Access protects preview deployments; otherwise both jobs are skipped, and
+# `staging-verified` (below) fails.
 #
 # The browser suite also runs on every push, beside the deploy: each pull request was tested against
 # staging as it was then, so staging's tip, with every merge combined, is only tested here. The job

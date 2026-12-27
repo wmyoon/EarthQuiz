@@ -1,6 +1,6 @@
 // How to play each game, for its intro window and its ? (ui/StartScreen). Written for someone who has never seen the
 // game (WM, 26 Dec 2026): what it is for is the title, then one line on a round, then what to do. Only how to play: no
-// scoring (WM, 13 Dec 2026). What leaving a question means is a game's note, under its steps (Pinpoint has none).
+// scoring (WM, 13 Dec 2026). What leaving a question means is a game's note, under its steps.
 // The Daily's own is DailyRules.
 import { CHOICE_SIZE, SPOT_SECONDS } from '../engine/choice';
 import { ALL_REGIONS, countOf, nameItAim, PINPOINT_ROUND, pinpointAim, placeWord } from '../engine/pinpoint';
@@ -60,6 +60,7 @@ export const howPinpoint = (scope: GeoScope, region: string = ALL_REGIONS, place
               `${crosshair} Changed your mind? Move the globe before the pin lands. With a mouse, click the ${word}, then press Submit.`,
       },
     ],
+    note: leaving('place'),
   };
 };
 

@@ -116,12 +116,12 @@ test('each choice holds after a reload, and a game’s instructions are switched
     'Size Off on',
     'Quick Pick off',
     'Capital Flight on',
-    'Silhouette on',
     'Characters on',
+    'Silhouette on',
     'Review on',
     'Learn on',
   ]);
-  expect(await games.evaluateAll((all) => all.map((el) => el.parentElement!.textContent))).toEqual(['Free Practice', 'Pinpoint', 'Size Off', 'Quick Pick', 'Capital Flight', 'Silhouette', 'Characters', 'Review', 'Learn']);
+  expect(await games.evaluateAll((all) => all.map((el) => el.parentElement!.textContent))).toEqual(['Free Practice', 'Pinpoint', 'Size Off', 'Quick Pick', 'Capital Flight', 'Characters', 'Silhouette', 'Review', 'Learn']);
   await expectNoAxeViolations(page, 'Instructions before a game');
   await onOff(page, 'Free Practice').click();
   await onOff(page, 'Silhouette').click();

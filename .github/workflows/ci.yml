@@ -1,6 +1,6 @@
 name: Checks
 
-# Typecheck, unit tests, build and the Chromium end-to-end suite on every pull request (B3), so they
+# Lint, typecheck, unit tests, build and the Chromium end-to-end suite on every pull request (B3), so they
 # run before a merge, not only in the deploy. The fast checks (job `checks`) and the browser suite (job
 # `browser`, shared between two machines, in browser-tests.yml) run side by side; `browser-ok` gives the
 # suite one result that a ruleset can require.
