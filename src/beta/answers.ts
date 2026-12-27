@@ -56,7 +56,7 @@ export const holdAnswer = (roundId: string | null | undefined, index: number, an
 
 /**
  * This device isn't in the beta any more, though Leave wasn't pressed here (its account was deleted elsewhere): the
- * answers held go, with the key. Leave itself wipes everything (store/progress.ts wipeAppStorage).
+ * answers held go, with the key. Leave itself wipes everything (beta/state.ts wipeAppStorage).
  */
 export const forgetAnswers = (): void => {
   try {

@@ -143,7 +143,7 @@ export const post = async (ctx: Ctx, scope: Scope, day: string): Promise<Respons
         elapsed,
         iso(ctx.now),
         // Two columns nothing reads any more (WM, 22 Dec 2026: no time limit, and no streak in leagues). They can't be
-        // empty, so every new row holds a 0 until a migration drops them, in the release after this one is live.
+        // empty, so every new row holds a 0 until a migration drops them.
         0, // untimed
         0, // streak
       ),

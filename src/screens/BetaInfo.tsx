@@ -3,8 +3,9 @@
 // details are folded.
 //
 // Every line is a promise, so it has to match what the app and the server do:
-// - "never leaves your device": nothing in api/contract.ts carries a level, XP, skills, stamps, the places someone finds
-//   hard or an answer, except a league member's answers to the Daily. A new field there may make this page untrue.
+// - "never leaves your device": nothing in api/contract.ts carries a level (the player's), XP, skills, stamps or
+//   the places someone finds hard. Answers do leave it: to be counted for their places' totals, and the Daily's for a
+//   league member. A new field there may make this page untrue.
 // - "never which places you read about": a visit names its screens, and nothing else of their addresses (beta/visitRecord.ts).
 // - "the full list": beta/kept.ts, which a unit test compares with everything the server stores.
 // - "keeps" and "deleted": migrations/, server/rateLimit.ts (the code made from an IP address), scripts/retention.sql
@@ -15,7 +16,7 @@
 // passport stamps you earn", not "your passport": each could be taken for the real thing.
 //
 // Reached from the welcome, the beta update window and Settings, or by its own address. Back (WM, 10 Dec 2026)
-// returns to wherever it was opened from, or Home; so does the arrow in the top bar, which has the page's title
+// returns to wherever it was opened from, or Games; so does the arrow in the top bar, which has the page's title
 // (ui/AppShell.tsx; WM, 17 Dec 2026).
 import { useEffect, useRef, useState } from 'react';
 import { hashBeforePolicy } from '../app/router';

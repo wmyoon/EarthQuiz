@@ -69,7 +69,7 @@ const KEYS = ['1', '2', '3', '4'];
 /** China's globe: the whole country, twice as big, as in Silhouette's reveal. */
 const CHINA_MIDDLE = { lng: 104, lat: 36 };
 
-/** The globe's box: the drawn globe's size, so nothing moves when the reveal's 3D globe takes its place. */
+/** px: the least the globe's box measures. The drawn globe and the reveal's 3D one share it, so nothing moves. */
 const GLOBE_PX = 200;
 
 /**
@@ -202,7 +202,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
     onNavigate({ name: 'home', scope });
   };
 
-  // Opened from Play: a game left under way carries on; otherwise a new one, behind the window that says how to play.
+  // Opened from Games: a game left under way carries on; otherwise a new one, behind the window that says how to play.
   const autoStarted = useRef(false);
   useEffect(() => {
     if (!pool.length || autoStarted.current) return;
@@ -338,7 +338,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
     else firstRef.current?.focus({ preventScroll: true });
   }, [round?.index, picked, roundDone, intro]);
 
-  /** "Montevideo, Uruguay": the capital and its place. */
+  /** The capital's place, by its id: "Uruguay". */
   const placeOf = (id: string): string => {
     const unit = byId.get(id);
     return unit ? shortEnglishName(unit.name) : id;
@@ -347,7 +347,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
   const correct = round ? round.questions.filter((q, i) => round.picks[i] === q.answerId).length : 0;
 
   // The globe: before the pick, centred on the given capital, with only it marked; after, centred halfway to the
-  // answer, with a line to each choice. China always shows the whole country.
+  // answer, with a line to each choice. China's shows the whole country until the pick.
   const from = question ? pointOf.get(question.from.id) : undefined;
   const answerPoint = question ? pointOf.get(question.answerId) : undefined;
   const flights = useMemo(() => {

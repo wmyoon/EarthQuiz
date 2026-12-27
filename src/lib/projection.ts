@@ -83,7 +83,7 @@ export const albers = (lng0: number, lat1: number, lat2: number, lat0 = 0): Proj
 
 export const chinaAlbers = albers(105, 25, 47);
 
-// --- Lambert azimuthal equal-area (forward only; used for static outline previews) ----------------
+// --- Lambert azimuthal equal-area (forward only; used for outlines and Quick Pick's map) ----------
 export const lambertAzimuthal = (lng0: number, lat0: number): Projection['forward'] => {
   const sin0 = Math.sin(lat0 * RAD);
   const cos0 = Math.cos(lat0 * RAD);
@@ -97,14 +97,10 @@ export const lambertAzimuthal = (lng0: number, lat0: number): Projection['forwar
   };
 };
 
-// --- Orthographic (the globe seen from space; used for the static globe on the home screen) --------
-/**
- * Returns [x, y, visible]: x/y on the unit disc (y north), `visible` false for the far hemisphere.
- * Not equal-area: only for showing the globe, never for measuring or picking.
- */
+// --- Orthographic (the globe seen from space; used for the drawn globes, Home's and MiniGlobe) -----
 /**
  * Inverse of `orthographic`: a point on the unit disc (x right, y up) back to [lng, lat], or null
- * off the globe. Used to turn a tap on the static hero globe into a place (Phase 3c).
+ * off the globe. Used to turn a tap on the drawn hero globe into a place (Phase 3c).
  */
 export const orthographicInvert = (lng0: number, lat0: number): ((x: number, y: number) => [number, number] | null) => {
   const sin0 = Math.sin(lat0 * RAD);
@@ -123,6 +119,10 @@ export const orthographicInvert = (lng0: number, lat0: number): ((x: number, y: 
   };
 };
 
+/**
+ * Returns [x, y, visible]: x/y on the unit disc (y north), `visible` false for the far hemisphere.
+ * Not equal-area: only for showing the globe, never for measuring or picking.
+ */
 export const orthographic = (lng0: number, lat0: number): ((lng: number, lat: number) => [number, number, boolean]) => {
   const sin0 = Math.sin(lat0 * RAD);
   const cos0 = Math.cos(lat0 * RAD);

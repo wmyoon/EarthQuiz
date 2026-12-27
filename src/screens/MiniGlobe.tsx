@@ -72,7 +72,7 @@ export const MiniGlobe = ({
   fills?: Map<string, string>;
   /** A drag turns the globe (one finger or the mouse). */
   draggable?: boolean;
-  /** Light round the edge, as on Home's drawn globe: for a background as dark as the sea, which hides the edge. */
+  /** Light round the edge, as on the 3D globe: for a background as dark as the sea, which hides the edge. */
   glow?: boolean;
   /** Draws the land this many times bigger, cut off at the circle's edge. */
   zoom?: number;

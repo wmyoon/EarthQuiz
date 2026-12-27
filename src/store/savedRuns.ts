@@ -1,6 +1,6 @@
 // Rounds left under way in the games that keep their own (this tab's sessionStorage): whether there is one, for
-// Play's tiles (WM, 13 Dec 2026: an unfinished game shows on its tile), and Quick Pick's own round, which it didn't
-// keep before. Each game's screen still reads its own round in full; this only answers "is there one?".
+// the Games page's tiles (WM, 13 Dec 2026: an unfinished game shows on its tile), and Quick Pick's own round, which
+// it didn't keep before. Each game's screen still reads its own round in full; this only answers "is there one?".
 import type { ChoiceLevel, ChoiceQuestion } from '../engine/choice';
 import type { GeoScope } from '../types';
 import { latestRun } from './sharedRun';

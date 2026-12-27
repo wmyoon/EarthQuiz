@@ -50,7 +50,7 @@ const CapitalFlight = () => (
   </>
 );
 
-/** Each game, in the order Home has them: its address in the app, and how to play it. */
+/** Each game: its address in the app, and how to play it. */
 export const GAMES: Array<{ id: string; hash: string; how: ReactNode }> = [
   { id: 'daily', hash: '#/daily/world', how: <TheDaily /> },
   { id: 'classic', hash: '#/classic/world', how: <Steps how={howClassic('world', 5)} /> },

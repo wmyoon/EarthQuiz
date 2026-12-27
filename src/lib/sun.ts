@@ -21,7 +21,7 @@ export const subsolar = (at: Date): Point => {
   return { lat: declination / RAD, lng: ((((lng + 180) % 360) + 360) % 360) - 180 };
 };
 
-/** How far east of the sun the opening view looks: the line of dusk is then about a third of the way in from the right. */
+/** How far east of the sun the opening view looks: the line of dusk is then about 35° east of its middle. */
 const EAST_OF_SUN = 55;
 
 /** The open Pacific, as degrees east: from 140° east round to 110° west. A view centred there is mostly water. */

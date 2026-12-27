@@ -104,7 +104,7 @@ const FlightGlobe3D = ({ from, ends, centre, width, height }: { from: FlightEnd;
       arcEndLat={(d) => (d as { end: Point }).end.lat}
       arcEndLng={(d) => (d as { end: Point }).end.lng}
       arcColor={(d: object) => colourOf((d as { tone: FlightEnd['tone'] }).tone)}
-      // Pinpoint's 0.6 on its globe about 350 px across; this one is 200, so the same line on screen.
+      // Pinpoint's 0.6 on its globe about 350 px across; on this one at its least, 200 px, 1 is the same line.
       // Thinner as the camera comes down, so zoomed in it stays a line, not a band over the place it starts from.
       arcStroke={Math.max(0.08, Math.min(1, (altitude ?? whole) / whole))}
       arcDashLength={reduced ? 1 : 0.5}

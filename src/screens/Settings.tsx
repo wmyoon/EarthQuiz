@@ -1,7 +1,7 @@
 // Settings (WM's usability plan, item 10, 16 Dec 2026), in the order of a phone's own settings (WM chose it from eight
 // drawn, 26 Dec 2026): who you are, what you choose, a copy of your progress, help and about, and last what can't be
-// undone, with the version under it. Opened by the gear in the top bar, and by the "beta" mark on Play. Nothing here
-// depends on World or 中国, so the page has no switch for them: `scope` is only where its pages lead back to.
+// undone, with the version under it. Opened by the gear in the top bar, or the "beta" mark on Games and Home. Nothing
+// here depends on World or 中国, so the page has no switch for them: `scope` is only where its pages lead back to.
 import { ReactNode, useEffect, useReducer, useRef, useState } from 'react';
 import { Route, routeHash } from '../app/router';
 import { policyLink } from '../beta/policy';
@@ -166,7 +166,7 @@ const ResetSkills = ({ maps, done, onSaid }: { maps: MapRow[]; done: string; onS
   );
 };
 
-/** Asked again about a changed text, and chose Not now: the way back to reading it. */
+/** For a tester who had put off a changed text with Not now, until 26 Dec 2026: the way back to reading it. */
 const ReadChanges = () => (
   <Setting name="What the beta test records has changed" about={<p className="meta">Nothing is sent until you’ve read it.</p>}>
     <button

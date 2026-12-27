@@ -69,7 +69,7 @@ const usePlaces = (scope: GeoScope, tick: number): { places: PlaceMark[] | null;
         new Map(lightUnitsFromFacts(facts).map((unit) => [unit.id, unit.name])),
       );
   }, [played]);
-  // The facts are often here already (the Games page reads them): the marks are then in the globe's first picture.
+  // The facts are often here already (the warm-up reads them): the marks are then in the globe's first picture.
   const atOnce = useMemo(() => {
     const facts = key ? peekFacts(scope) : null;
     return facts ? { of: key, points: marks(facts) } : null;
@@ -136,7 +136,7 @@ export const Front = ({ scope, onNavigate, focusOnMount = false }: { scope: GeoS
       {/* A picture to a screen reader and a keyboard, hidden from them (HeroGlobe.tsx), except while the warm-up can be
           played on it. Nothing is written under it before a touch (WM, 23 Dec 2026: a line saying it shows day and
           night was redundant). Once the day's places are marked a line says what the marks are, or names the place in
-          front as its row on the result does, and is hidden with the picture (the banner's Answers has all of it). */}
+          front as its row on the result does, and is hidden with the picture (the scorecard has all of it). */}
       <div className="front-stage">
         <UpdateNotice />
         <HeroGlobe centre={centre} lit places={places} onFront={onFront} onOpen={onOpen} held={answer !== null} drive={warm.driver} game={warm.game} />

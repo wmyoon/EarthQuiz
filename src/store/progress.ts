@@ -112,7 +112,7 @@ export const START_GAMES: StartGame[] = ['classic', 'pinpoint', 'review', 'choic
 export type IntroScreen = StartGame | 'learn';
 export const INTRO_SCREENS: IntroScreen[] = [...START_GAMES, 'learn'];
 
-/** A finished Daily Challenge. Scores only: enough for the summary and the share card. */
+/** A finished Daily Challenge: its scores, for the summary and the share card, and the answers behind them. */
 export type DailyRecord = {
   scope: GeoScope;
   day: string;
@@ -137,8 +137,8 @@ export type DailyRecord = {
 };
 
 /**
- * The beta (docs/LEADERBOARD-PLAN.md). Absent: not joined, so nothing can be played (Root shows the welcome).
- * Joined: the device key (a secret, sent only to Geofusion's own /api), the public player id and name,
+ * The beta. Absent: not joined, so nothing can be played (Root shows the welcome).
+ * Joined: the device key (a secret, sent only to EarthQuiz's own /api), the public player id and name,
  * and which version of the beta text was accepted, and when. Kept here so Export/Import carries it.
  */
 export type BetaState = {
@@ -148,7 +148,10 @@ export type BetaState = {
   nameKind?: NameKind;
   termsVersion?: number;
   acceptedAt?: string;
-  /** Joined from a link (possible until 10 Dec 2026) with a made-up name it couldn't ask about: the name step comes first in Results, Boards and Post my score. */
+  /**
+   * Joined from a link (possible until 10 Dec 2026) with a made-up name it couldn't ask about: the name step comes
+   * first in Results, Settings, Boards and Post my score.
+   */
   nameUnchosen?: true;
   /** In a league, when the server last said: only for what a result says with no connection (beta/send.ts). */
   inLeague?: true;
@@ -586,7 +589,7 @@ let newerStore = false;
 /** True once this page has found a record saved by a newer version of EarthQuiz (COR-1): reload to carry on. */
 export const hasNewerStore = (): boolean => newerStore;
 
-/** Called once, the first time a save fails; returns an unsubscribe. */
+/** Called the first time a save fails, or a newer version's record is found; returns an unsubscribe. */
 export const onSaveFailure = (listener: () => void): (() => void) => {
   saveFailureListeners.add(listener);
   return () => saveFailureListeners.delete(listener);
@@ -609,7 +612,7 @@ const settingsChanged = (): void => settingsListeners.forEach((listener) => list
 let cache: { raw: string; store: ProgressStore } | null = null;
 const copyStore = (store: ProgressStore): ProgressStore => ({ ...store, scopes: { ...store.scopes } });
 
-/** For tests and the benchmark: how many times the store string has been parsed. */
+/** For tests: how many times the store string has been parsed. */
 export const storeParseCount = { value: 0 };
 
 /**
@@ -871,7 +874,7 @@ export const awardPracticeXp = (roundXp: number, log?: HistoryLog, now = new Dat
 export const loadCards = (): Record<string, StoredCard> => loadStore().srs ?? {};
 
 /**
- * Records a finished, scored round from any mode screen: stats (re-read and merged), XP and FSRS cards.
+ * Records a finished, scored round from Silhouette or Quick Pick: stats (re-read and merged), XP and FSRS cards.
  * Returns the XP result for the summary.
  */
 export const recordScoredRound = (
@@ -1022,7 +1025,7 @@ export const recordDaily = (
 // --- The closed beta ---------------------------------------------------------------------------------
 
 const betaListeners = new Set<() => void>();
-/** Called after the beta state may have changed in this tab (joined, declined, renamed, imported). */
+/** Called after the beta state may have changed in this tab (joined, renamed, imported). */
 export const onBetaChange = (listener: () => void): (() => void) => {
   betaListeners.add(listener);
   return () => betaListeners.delete(listener);
@@ -1031,7 +1034,7 @@ const betaChanged = (): void => betaListeners.forEach((listener) => listener());
 
 export const loadBeta = (): BetaState | undefined => loadStore().beta;
 
-/** Replaces the beta state (undefined: never asked, so the welcome screen shows again). */
+/** Replaces the beta state (undefined: not joined, so the welcome screen shows). */
 export const saveBeta = (beta: BetaState | undefined): void => {
   const store = loadStore();
   store.beta = beta ? sanitizeBeta(beta) : undefined;

@@ -1,5 +1,6 @@
 // Learn › Tables (#/learn/{scope}/tables): the study tables, for both scopes (Phase 3b). Read-only:
-// the capitals and the area / population figures, each from the registry with its reference dates.
+// the capitals (in China with the short names, data/china-abbreviations.ts) and the area / population figures, from
+// the registry, with their reference dates.
 // Shown inside Learn, under its Map / Tables switch (WM, 8 Dec 2026: Tables was a tab of its own).
 //
 // Phase 4 (WM, 6 Dec 2026): the column headings sort the table (tap again to reverse; aria-sort says

@@ -1,5 +1,5 @@
 // Facts file (public/data/*-facts.json): everything about a place except its shape, small enough to
-// load before the detailed geometry (≈19 kB gzip World, ≈5 kB China).
+// load before the detailed geometry (≈21 kB gzip World, ≈6 kB China).
 import { GeoScope, Point } from '../types';
 import { dataUrl } from './globe';
 

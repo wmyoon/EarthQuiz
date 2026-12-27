@@ -1,5 +1,5 @@
 // The beta and leaderboard API, shared by the app and the Pages Functions under functions/api/.
-// Plan: docs/LEADERBOARD-PLAN.md (PR #73). Same origin only; every request is JSON.
+// How the server is built and set up: "Beta API" in README.md. Same origin only; every request is JSON.
 //
 // Authentication: `Authorization: Device <key>`, where <key> is the device key, 32 random bytes as
 // base64url (43 characters). The server stores only SHA-256(key). Endpoints marked [key] need it.
@@ -65,7 +65,7 @@ export const RETENTION_DAYS = 365;
 
 export type ApiErrorCode =
   | 'bad_request'
-  | 'unauthorised' // no or unknown device key
+  | 'unauthorised' // no device key, or one that isn't valid
   | 'not_joined' // key unknown: the app should treat the player as not in the beta
   | 'terms_outdated' // accepted terms version is older than BETA_TERMS_VERSION
   | 'app_outdated' // this copy of the app is older than the server can work with: it should update
@@ -370,7 +370,7 @@ export type StartResponse = { startId: string; startedAt: string };
 export type DailyAnswer = {
   dimension: QuizDimension;
   input: {
-    text?: string; // typed answers (capital, name, Chinese name, outline if typed)
+    text?: string; // an answer as text (capital, population, area, outline if typed)
     number?: number; // population, area
     point?: [number, number]; // [lng, lat] for location
     pickedId?: string; // a unit id picked from options

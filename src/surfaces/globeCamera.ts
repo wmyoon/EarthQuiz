@@ -1,5 +1,6 @@
 // How a 3D globe moves under a finger, and how near and far its camera goes: shared by the question globe
-// (Globe3D.tsx) and the Passport's (screens/PaintedGlobe3D.tsx). Altitudes are in globe radii above the ground.
+// (Globe3D.tsx), the Passport's (screens/PaintedGlobe3D.tsx) and Capital Flight's (screens/FlightGlobe3D.tsx).
+// Altitudes are in globe radii above the ground.
 import type { GlobeMethods } from 'react-globe.gl';
 import type { PerspectiveCamera } from 'three';
 import type { Point } from '../types';

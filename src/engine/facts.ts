@@ -1,4 +1,4 @@
-// "Remember this" lines for reveals. Every line is computed from the data files and names its
+// Facts about a place, for Learn and the public pages. Every line is computed from the data files and names its
 // source; nothing is made up. Context land (disputed or non-quizzable territory) is never named.
 import { FactsFile, PlaceFacts } from '../data/facts';
 import { formatNumber, shortEnglishName } from '../lib/strings';

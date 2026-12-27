@@ -204,7 +204,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     setSavedForResume(null);
   };
 
-  // Opened from Play: a round left under way carries on; otherwise one is drawn at once at the last level played,
+  // Opened from Games: a round left under way carries on; otherwise one is drawn at once at the last level played,
   // behind the window that says how to play and asks the level (unless its box says skip it).
   const autoStarted = useRef(false);
   useEffect(() => {
@@ -288,7 +288,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     headingRef.current?.focus();
   }, [finished, round]);
 
-  // Each new step gets focus on its prompt, so keyboard and screen-reader users hear it.
+  // Once a question is over, its result gets focus, so keyboard and screen-reader users hear it.
   const step = item ? (mapDone(item) ? 'done' : 'map') : null;
   useEffect(() => {
     if (step === 'done') {

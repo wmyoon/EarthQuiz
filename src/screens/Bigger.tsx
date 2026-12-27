@@ -321,7 +321,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   };
 
   const saved = useMemo(() => (registry ? readSaved(scope) : null), [registry, scope]);
-  // Opened from Play: a chain left under way carries on; otherwise a new one starts at once, behind the window
+  // Opened from Games: a chain left under way carries on; otherwise a new one starts at once, behind the window
   // that says how to play (unless that's skipped, or a link asked to start straight away).
   const autoStarted = useRef(false);
   useEffect(() => {

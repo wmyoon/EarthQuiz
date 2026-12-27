@@ -1,6 +1,6 @@
 // The day's five places on Home's globe, once today's Daily is played (WM, 23 Dec 2026; board P16). A played Daily
 // keeps the ids of the places it asked about and the score of each answer; the facts file says where each place is.
-// Each mark has the colour of its answer's medal, as the banner's five discs have: gold, silver, bronze, and the
+// Each mark has the colour of its answer's medal, as its disc on the scorecard has: gold, silver, bronze, and the
 // empty look of an answer that won none. The place in front is named under the globe as its row on the Daily's result
 // names it: its mark in its medal's disc, the kind of question, and the place (WM's yes of 23 Dec 2026).
 import type { PlaceFacts } from '../data/facts';

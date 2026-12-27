@@ -33,7 +33,7 @@ import tileSilhouette from '../assets/tiles/silhouette-192.webp';
 /**
  * What each game says under its name (WM, 22 Dec 2026): one line, a real question from the game asked as a challenge.
  * Every pair or place named is one the game does ask: Quick Pick offers Chad with Mali and Hubei with Hunan among its
- * four; Italy and Romania, and Guangdong and Shandong, are a quarter apart in size; Characters asks by Chinese name.
+ * four; Italy is a quarter larger than Romania, Guangdong a seventh than Shandong; Characters asks by Chinese name.
  * Free Practice's line says what it is for; "With hints." is WM's of 23 Dec 2026, when the Daily lost its clock and its hints.
  * The same line is read to screen readers.
  */
@@ -75,7 +75,7 @@ type HomeProps = {
   onNavigate: (route: Route) => void;
   focusOnMount?: boolean;
   retired?: string;
-  /** Opened from a link to this Daily (a day): a small dialog over Home offers it (WM, 10 Dec 2026). */
+  /** Opened from a link to this Daily (a day): a small dialog over the page offers it (WM, 10 Dec 2026). */
   dailyLink?: string;
 };
 

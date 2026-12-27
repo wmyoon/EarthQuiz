@@ -1,4 +1,4 @@
-// Bigger or Smaller (Size Off): a chain of pairs that runs until the first wrong answer. Each right answer is
+// Size Off (once Bigger or Smaller): a chain of pairs that runs until the first wrong answer. Each right answer is
 // worth 1,000 (and 4 practice XP; engine/levels.ts).
 //
 // Phase 3e/3f (WM #4: "gets boring if one of the comparators is obviously huge"): the place you picked stays on
@@ -7,7 +7,7 @@
 // The ladder (WM, 20 Dec 2026): pairs come from a window of size ratios with two ends, and both close in as the
 // chain grows, in five stages (STAGES). Population pairs inside the figures' margin of error are never asked
 // (populationFloor); area has no such floor. China has a second level: after a chain of 24, every pair is one
-// province against one country (rivalPool), and the window opens again one stage wider (stageAt).
+// province against one country (rivalPool), and the window opens again at stage 2 (stageAt).
 import { mulberry32 } from '../lib/random';
 import { shortChineseName, shortEnglishName } from '../lib/strings';
 import { GeoScope, GeoUnitRecord } from '../types';

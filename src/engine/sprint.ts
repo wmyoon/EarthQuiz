@@ -2,7 +2,7 @@
 // `sprint-parked`; this engine stays, type-checked and unit-tested, so it can come back without drifting.
 
 // Sprint: find every place in a region on the flat map as fast as possible. A wrong click adds a time
-// penalty. The only timed mode (brief): untimed play stays the default everywhere else.
+// penalty. A timed mode, like Quick Pick: untimed play stays the default everywhere else (brief).
 import { haversineDistanceKm } from '../lib/geo';
 import { mulberry32 } from '../lib/random';
 import { GeoScope, GeoUnitRecord, RegionGeometry } from '../types';

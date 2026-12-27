@@ -200,7 +200,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   /** The level last played, where the game starts again. */
   const lastLevel = (): OutlineLevel => loadSettings().outlineLevel ?? 'upright';
 
-  // Opened from Play: a round left under way carries on; otherwise a new one is drawn at once, behind the window
+  // Opened from Games: a round left under way carries on; otherwise a new one is drawn at once, behind the window
   // that says how to play and asks the level (unless that's skipped, or a link asked to start straight away).
   const autoStarted = useRef(false);
   useEffect(() => {
@@ -616,7 +616,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
           </>
         ) : target && item ? (
           <>
-            {/* The guess count is a tag beside the question, as Size Off's pair number is (visual consistency). */}
+            {/* The guess count is a tag beside the question, as Size Off's chain length is (visual consistency). */}
             {/* Once it's decided the heading is the answer: the outline keeps its place and gets its name. */}
             {/* A heading of its own for the question and for the answer (the key): Safari kept the answer's column, as wide as
                 its name, for the next question, which was then squeezed into it and cut off (iPhone, 24 Dec 2026). */}
@@ -793,7 +793,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
             <div className="answer-dock">
             {finishedItem ? (
               <>
-                {/* Next first, then the feedback card, as in every game's answer dock. */}
+                {/* Next first, then the feedback card, as in Capital Flight's answer dock. */}
                 <div className="actions-row">
                   {round.index < round.items.length - 1 ? (
                     <button type="button" className="button primary" ref={nextRef} onClick={nextItem}>

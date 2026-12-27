@@ -176,7 +176,7 @@
   color: var(--color-ink-soft);
 }
 
-/* "Instructions before a game": a switch for each game with a start screen. */
+/* "Instructions before a game": a switch for each game with a start screen, and for Learn. */
 .switch-list {
   display: grid;
 }

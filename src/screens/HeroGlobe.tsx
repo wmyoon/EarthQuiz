@@ -1,10 +1,9 @@
-// The Play screen's globe (Phase 3c, WM #2: the globe is the main way to choose). First paint is a
-// static SVG globe drawn from the coarse globe set (no three.js); where the device can run it, a slowly
-// rotating 3D globe replaces it once loaded.
+// Home's globe (Phase 3c). First paint is a static SVG globe drawn from the coarse globe set (no three.js); where the
+// device can run it, a slowly rotating 3D globe replaces it once loaded.
 //
-// A tap on land picks that place's region (`onPick` gets the point; the screen decides what it means).
-// The globe is a shortcut only: the region buttons beside it do the same, so it stays hidden from
-// screen readers and takes no keyboard focus, and nothing needs dragging (WCAG 2.5.7).
+// It was made for the Play screen (WM #2: the globe is the main way to choose), where a tap on land picked that
+// place's region (`onPick`). No screen asks for that now. Except in the warm-up (below) it stays hidden from screen
+// readers and takes no keyboard focus, and nothing needs dragging (WCAG 2.5.7).
 //
 // On Home (`lit`) it is lit as the Earth is at that moment, the half turned from the sun drawn as night, with a rim
 // round it and its shadow under it (WM, 22 Dec 2026; board P15). Once today's Daily is played, the day's five places
@@ -16,7 +15,7 @@
 // it to the middle, a tap on the mark in front opens that answer (`onOpen`), and a tap anywhere else turns to the next
 // place in the order asked, so nothing needs a drag. The rules and their settings are in engine/globeTurn.ts; this
 // file reads the hand (globeHand.ts) and tells whichever globe is drawn, flat or 3D, what to do (GlobeDriver).
-// It is still a picture to a screen reader and a keyboard: all of it is in the banner's Answers.
+// It is still a picture to a screen reader and a keyboard: all of it is on the scorecard the banner opens.
 //
 // Before the Daily is played, the World's is also what the warm-up is played on (`game`; engine/warmUp.ts, approved by
 // WM on 23 Dec 2026). It then turns north and south as well, has a ring in its middle, draws the places the game is
@@ -38,7 +37,7 @@ import { useGlobeHand } from './globeHand';
 import { GlobePaint } from './GlobePaint';
 import type { GlobeMotion, GlobeView } from './heroGlobeScene';
 
-/** A marked place on the hero globe (yesterday's Daily answer, or the chosen region's centre in China). */
+/** A marked place on the hero globe. No screen gives it one now. */
 export type HeroRing = { point: Point; label: string };
 
 const HeroGlobe3D = lazy(() => import('./HeroGlobe3D').then(untilReloaded));

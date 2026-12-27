@@ -375,8 +375,8 @@ export const CLICK_TOLERANCE_KM = 30;
 /**
  * The place a click on a map means: the place under it, else the nearest place whose coast is within
  * CLICK_TOLERANCE_KM. A small island is mostly its drawn outline at map scale, and a click on that
- * outline must not count as "the sea" (Gate 2, R6-2). Sprint and Characters only: scored modes that
- * measure distance (Classic, Pinpoint) keep the strict border.
+ * outline must not count as "the sea" (Gate 2, R6-2). Only the unit tests use it now: Characters has resolveClick. Scored
+ * modes that measure distance (Classic, Pinpoint) keep the strict border.
  */
 export const unitNearPoint = (point: Point, units: GeoUnitRecord[], toleranceKm = CLICK_TOLERANCE_KM): GeoUnitRecord | null => {
   const inside = unitAtPoint(point, units);

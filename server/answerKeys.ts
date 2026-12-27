@@ -4,7 +4,7 @@
 //
 // Why: parsing the 1.37 MB World registry and decoding its shapes takes ~37 ms of CPU in Node, far over
 // Workers Free's 10 ms per request. A key holds, per scope and data version, every unit's names and
-// figures (no shapes, ~34 kB for World), the shape of each place that a Location question in the window
+// figures (no shapes, ~23 kB for World), the shape of each place that a Location question in the window
 // asks about (as its own JSON string, parsed only when needed), and per day the
 // five questions as [dimension, unit id, choice option ids]. Questions come from buildDailyQuestions and
 // answers are scored by the app's own evaluate* functions in src/engine/questions.ts: nothing is copied.

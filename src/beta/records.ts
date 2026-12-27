@@ -1,4 +1,4 @@
-// Records of play for the closed beta (docs/LEADERBOARD-PLAN.md, "Records of play"): rounds started, how
+// Records of play for the closed beta (what they hold, in the tester's words: kept.ts): rounds started, how
 // far they've got and finished, help pages opened, buttons pressed, visits (visitRecord.ts) and errors, sent in small
 // batches to EarthQuiz's own /api/events. Only for a tester who has joined on the current text; for anyone else every
 // function here returns at once and nothing is stored or sent (an error's message is counted: `recordError`). Never

@@ -231,7 +231,7 @@ const fetchJson = async <T,>(paths: string[], scope?: GeoScope): Promise<T | nul
 
 const registryUrls = (scope: GeoScope): string[] => {
   // The simplified browser bundles (~0.7 MB gzipped, shapes as shared arcs). The full-resolution build
-  // outputs (~55 MB) are only tried in dev, so a failed fetch in production can never pull 44 MB onto a phone.
+  // outputs (~17 MB) are only tried in dev, so a failed fetch in production can never pull 12 MB onto a phone.
   const base = import.meta.env.BASE_URL;
   const file = scope === 'world' ? 'country-registry' : 'prc-province-registry';
   const override = scope === 'world' ? import.meta.env.VITE_COUNTRY_REGISTRY_URL : import.meta.env.VITE_CHINA_REGISTRY_URL;
@@ -275,7 +275,7 @@ const fetchRegistry = async (scope: GeoScope): Promise<GeoRegistryBundle> => {
   }
 
   // The bundled samples are a dev convenience only; in production a failed load must surface as an error
-  // (with a retry) rather than silently swapping in a 10-unit quiz.
+  // (with a retry) rather than silently swapping in a quiz of a few places.
   if (import.meta.env.DEV) {
     return scope === 'world' ? sampleWorldRegistry : sampleChinaRegistry;
   }
@@ -292,9 +292,9 @@ export const loadRegistries = async (): Promise<Record<GeoScope, GeoRegistryBund
 const NO_GEOMETRY: RegionGeometry = { type: 'Polygon', coordinates: [] };
 
 /**
- * Units built from the facts file (≈19 kB) instead of the detailed registry (≈550 kB), for screens
- * that need names, figures and points but no shapes (Home's Daily card; Silhouette and Size Off, which draw
- * outlines of their own). Same ids, names, figures and label points as the registry, so the Daily and those
+ * Units built from the facts file (≈21 kB) instead of the detailed registry (≈550 kB), for screens
+ * that need names, figures and points but no shapes (Home, Capital Flight; Silhouette and Size Off, which
+ * draw outlines of their own). Same ids, names, figures and label points as the registry, so the Daily and those
  * games built from either are identical (tested).
  */
 export const lightUnitsFromFacts = (facts: FactsFile): GeoUnitRecord[] =>

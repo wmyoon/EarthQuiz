@@ -1,4 +1,4 @@
-// The pictures on the public pages: the app's own maps (Quick Pick's, and Passport's of China) and outlines, standing
+// The pictures on the public pages: the app's own maps (Quick Pick's, the World's and China's) and outlines, standing
 // still. Same projections, shapes and colours, and the same plain grey for land that isn't asked about, which is
 // never named. Coordinates are whole numbers, ten to the pixel, to keep the pages small.
 import { geometryToFittedPath, localScene, outlineSpan } from '../lib/geo';

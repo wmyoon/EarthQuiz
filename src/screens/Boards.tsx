@@ -1,4 +1,4 @@
-// Boards (docs/LEADERBOARD-PLAN.md, "The leaderboard: what the tester sees"): today's Daily (World and
+// Boards ("The public boards" in README.md): today's Daily (World and
 // 中国, by the top bar's switch), this week's Daily points, and friend leagues; leagues only
 // while the public boards are hidden (WM, 11 Dec 2026: PUBLIC_BOARDS_FROM, api/contract.ts). Beta testers
 // only: anyone else sees a line about joining, and nothing is fetched.
@@ -86,7 +86,7 @@ const WeekBoard = ({ keyValue }: { keyValue: string }) => {
   );
 };
 
-/** A league's code, with Copy and (where the browser can) Share, which also says where to enter it. */
+/** A league's code, with Copy code, Copy link and Share, whose message has the code and the link in it. */
 const Invite = ({ league }: { league: LeagueSummary }) => {
   const [status, setStatus] = useState('');
   const [open, setOpen] = useState(false);

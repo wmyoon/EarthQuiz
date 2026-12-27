@@ -14,11 +14,11 @@
 //   Full rate up to 600 XP a UTC day, then 25%.
 // - Chain records (Size Off, each scope): every new best chain earns 5 × n² XP for each link n
 //   it adds beyond the old best (WM, 9 Dec 2026). Longer records are much rarer, so each link is worth
-//   more than the one before: 1 → 10 is 1,925 XP, 20 → 21 is 2,205, 30 → 31 is 4,805.
+//   more than the one before: 0 → 10 is 1,925 XP, 20 → 21 is 2,205, 30 → 31 is 4,805.
 // - Levels: level 1 → 2 costs 125 XP, and each level after costs 850 more than the one before (about a
 //   third of the cost before the cap, 380 and 2,580). An avid player still reaches level 50 in about a
 //   year: one Daily a day at 70% with an unbroken streak, 30 practice rounds a day and a few chain
-//   records (tested in scripts/run-tests.ts). Stored XP isn't converted: it only ever buys a higher
+//   records (tested in scripts/tests/levels.test.ts). Stored XP isn't converted: it only ever buys a higher
 //   level than before, never a lower one.
 import { DAY_MS, shiftDay } from '../lib/days';
 import { formatNumber } from '../lib/strings';
@@ -170,7 +170,7 @@ export const convertOldXp = (oldXp: number): number => {
 
 // --- Day streak with freezes ---------------------------------------------------------------------
 //
-// Only today's Daily (later, a Review session) extends the streak, counted in UTC days. Every 7 days
+// Only a Daily or a Review session extends the streak, counted in UTC days. Every 7 days
 // of streak earns a freeze, holding at most 2. A missed day is covered by a freeze automatically when
 // the player next plays, so missing a day is forgiven rather than punished (brief: keep the bar low).
 
