@@ -1,5 +1,5 @@
-// Post my score, on the Daily's summary (docs/LEADERBOARD-PLAN.md, "The leaderboard: what the tester
-// sees"), for a day whose public boards are open. Beta testers only, never automatic: the first post asks which name to
+// Post my score, on the Daily's summary ("The public boards" in README.md), for a day whose public boards are
+// open. Beta testers only, never automatic: the first post asks which name to
 // show; afterwards the result ("You beat 64% of players today") and today's top 10 with the player's own row.
 // The public boards are hidden (WM, 11 Dec 2026: PUBLIC_BOARDS_FROM), so nobody sees this now: a league's score goes by
 // itself, and app/LeagueLine.tsx says so.
@@ -16,7 +16,7 @@ import { NameFields, useNamePick } from '../ui/NameChoice';
 import { BetaSheet } from '../ui/BetaSheet';
 import { BoardList } from '../ui/BoardList';
 import { Route } from './router';
-// Its own styles (the name links' spacing, the result line): the Daily page doesn't load them otherwise.
+// Its own styles (the button, the result line).
 import '../ui/beta.css';
 
 type Props = { record: DailyRecord; onNavigate: (route: Route) => void };

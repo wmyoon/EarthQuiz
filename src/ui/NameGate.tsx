@@ -1,5 +1,6 @@
 // The name step for a tester who joined by opening a link (WM, 8 Dec 2026: choosing a name is required).
-// The link join couldn't ask, so the first time they open Results, Boards or a league this comes first:
+// The link join (possible until 10 Dec 2026) couldn't ask, so the first time they open Results, Settings, Boards or a
+// league this comes first:
 // keep the made-up name, pick another, or use their own. Nothing else on the screen until it's done.
 import { FormEvent, useState } from "react";
 import { errorMessage } from "../api/client";

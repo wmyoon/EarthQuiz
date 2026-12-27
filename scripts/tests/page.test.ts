@@ -117,7 +117,7 @@ export const pageTests: TestCase[] = [
       for (const link of links) {
         assert(link === SITE.slice(0, -1) || link.startsWith(SITE), `${link} isn't on the site`);
         const hash = link.slice(SITE.length);
-        // An address the router doesn't know opens Home: only Home's own addresses may do that. (The addresses with
+        // An address the router doesn't know opens Games: only Games' own addresses may do that. (The addresses with
         // no # are the public pages': pages.test.ts.)
         if (hash.startsWith('#') && hash !== '#/china') assert(parseHash(hash).name !== 'home', `${link} would open Home`);
       }
@@ -164,7 +164,7 @@ export const pageTests: TestCase[] = [
       // A place's page says World or China until its name is known, then the name.
       assertEqual(pageTitle(parseHash('#/learn/world/FRA')), 'Learn: World · EarthQuiz', 'a place, before its name is known');
       assertEqual(pageTitle(parseHash('#/learn/world/FRA'), 'France'), 'Learn: France · EarthQuiz', 'a place');
-      // A retired game's link opens Home, with Home's title.
+      // A retired game's link opens Games, with its title.
       assertEqual(pageTitle(parseHash('#/hotcold/china')), 'Games: China · EarthQuiz', 'a retired link');
     },
   },

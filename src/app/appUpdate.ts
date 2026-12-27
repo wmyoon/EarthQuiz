@@ -1,7 +1,7 @@
 // A new version of EarthQuiz: noticing that it has been stored on the device, and switching to it when the player
-// presses Update on Play (screens/UpdateNotice.tsx; WM, 16 Dec 2026). The worker itself: serviceWorker.ts.
+// presses Update on Games or Home (screens/UpdateNotice.tsx; WM, 16 Dec 2026). The worker itself: serviceWorker.ts.
 //
-// - Looking: a tab left open never looks by itself, so it does when the player comes back to it or opens Play.
+// - Looking: a tab left open never looks by itself, so it does when the player comes back to it or opens Games or Home.
 // - Ready: only once every file of the new version is stored, so switching needs no connection.
 // - Switching: the waiting worker takes over every EarthQuiz tab at once and deletes the old version's files. So it
 //   never starts while a round is under way in another tab, and the other tabs then reload at their next safe screen.
@@ -176,7 +176,7 @@ const roundElsewhere = async (): Promise<boolean> => {
 
 /**
  * Chrome (159 at least) can lose a switch it has begun. It asks the old worker to stop, and if the page asks that
- * worker for a file while it is stopping (Play still loading its globe, say), the worker starts again and forgets it
+ * worker for a file while it is stopping (Home still loading its globe, say), the worker starts again and forgets it
  * was to stop. The new version then waits until the old worker has had nothing to do for 30 s, or for 5 minutes
  * while DevTools is open. Chrome asks again whenever a page of the app opens, so one of the app's files is opened in
  * a hidden frame. In other browsers it is just a frame that loads and goes.
@@ -220,7 +220,7 @@ export const updateNow = async (): Promise<void> => {
 };
 
 /**
- * Update, pressed on the note that says this copy is too old for the server. Unlike the notice on Play, the note can
+ * Update, pressed on the note that says this copy is too old for the server. Unlike UpdateNotice, the note can
  * come before the new version is stored, or even looked for (a tab left open): it is fetched first, then takes over
  * as any other does.
  */
@@ -280,7 +280,7 @@ const subscribe = (tell: () => void): (() => void) => {
 };
 const shown = (): UpdateState => (putAwayAt === null ? state : 'none');
 export const useUpdateState = (): UpdateState => useSyncExternalStore(subscribe, shown);
-/** The same, whether or not Later was pressed on Play's notice: for the note that this copy is too old. */
+/** The same, whether or not Later was pressed on the notice: for the note that this copy is too old. */
 export const useUpdateProgress = (): UpdateState => useSyncExternalStore(subscribe, () => state);
 /** What's new, in one line; '' if there's nothing to say. */
 export const useWhatsNew = (): string => useSyncExternalStore(subscribe, () => news);

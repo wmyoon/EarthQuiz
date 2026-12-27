@@ -1,5 +1,5 @@
-/* How to play the Daily: the window before the first one, and the sheet behind its ?. Tokens only, but for
-   the pin and line on the target. Its rings are the marks beside them: the game's gold, silver, bronze and claret
+/* How to play: the Daily's rules, in the window behind its ?, and every game's steps (ui/StartScreen.tsx).
+   Tokens only. The target's rings are the marks beside them: the game's gold, silver, bronze and claret
    (WM, 15 Dec 2026; they were the share text's 🟩 🟨 🟧 ⬛, which nothing in a round uses). */
 .how-steps {
   display: grid;
@@ -116,7 +116,7 @@
   margin: 0 0 0.35rem;
   padding-left: 0; /* in line with the medals under it, not a step's own words */
 }
-/* The medal's colour alone, as in the key on a result. */
+/* The medal's colour alone, as in the medals' key (ui/ScoreLegend.tsx). */
 .how-score .score-chip {
   display: inline-block;
   margin-right: 0.15rem;
@@ -165,7 +165,7 @@
   }
   .daily-intro .glass-body > p {
     margin-top: -6px;
-    /* Free Play's line runs to three there (WM's wording, 21 Dec 2026). */
+    /* Free Practice's line runs to three there (WM's wording, 21 Dec 2026). */
     line-height: 1.4;
   }
   .daily-intro .how-steps {

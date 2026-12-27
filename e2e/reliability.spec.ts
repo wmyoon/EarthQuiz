@@ -4,7 +4,7 @@ import { expect, Page, test } from './fixtures';
 
 const LEARN_CHUNK = /\/assets\/Learn-[\w-]+\.js$/;
 
-/** Answers a screen's code file the way Cloudflare Pages does after a deploy removed it: index.html, 200, text/html. */
+/** Answers for a removed screen file as Cloudflare Pages did until 14 Dec 2026: index.html, 200, text/html. */
 const serveIndexFor = async (page: Page, pattern: RegExp, times?: number): Promise<void> => {
   const html = await (await page.request.get('/')).text();
   // A request dropped by the reload (or still open as the test ends) can't be answered: ignored, not a failure.
@@ -42,7 +42,7 @@ test.describe('a screen file missing after a deploy', () => {
     await expect(page.getByRole('heading', { name: /this screen didn.t load/i })).toBeVisible();
     await expect(page.locator('nav.tab-bar')).toBeVisible();
     expect(loads.value).toBe(1); // one automatic reload, no loop
-    // The tab bar still works: Play goes back to Home.
+    // The tab bar still works: Games goes back to the games.
     await page.locator('nav.tab-bar a', { hasText: 'Games' }).click();
     await expect(page.locator('nav.mode-tiles')).toBeVisible();
     expect(loads.value).toBe(1);

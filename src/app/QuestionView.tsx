@@ -230,7 +230,7 @@ export const QuestionView = ({
       ) : null}
 
       <form ref={formRef} className="answer-form" onSubmit={onSubmit} noValidate>
-        {/* Once the answer is in, the feedback's "You said" takes the field's place, as it does a typed answer's. */}
+        {/* Once the answer is in, the feedback's "You said" takes the field's place. */}
         {picked ? hintLine : null}
         {picked && !submittedResult ? (
           <NamePicker

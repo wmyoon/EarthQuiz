@@ -74,7 +74,7 @@ export const GameScoringHelp = ({ lines, legend = true }: { lines: readonly stri
   </SheetButton>
 );
 
-/** The link at the end of a result's key. */
+/** The link at the end of a result's line of medals (SummaryMedals). */
 export const ScoringHelp = ({ scope, daily }: { scope: GeoScope; daily: boolean }) => (
   <SheetButton label={SCORING_TITLE} title={SCORING_TITLE} className="text-button scoring-link">
     <ScoringTable scope={scope} daily={daily} />

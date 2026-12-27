@@ -19,7 +19,7 @@ import { LeftBeta } from './screens/LeftBeta';
 
 // Wake audio on the first tap or key press, so the first answer's sound isn't lost (see ui/sound.ts).
 primeSound();
-// Mode screens load on demand, so first paint carries only Home (budget: 150 kB). App holds Classic,
+// Mode screens load on demand, so first paint carries only Games (budget: 150 kB). App holds Classic,
 // the Daily, Pinpoint and Review, with the map picker and round store they share.
 let appModule: typeof import('./App') | null = null;
 const loadApp = () =>
@@ -31,7 +31,7 @@ const loadApp = () =>
     });
 const LazyApp = lazy(loadApp);
 /**
- * Once its file is here (prefetched from Home), App renders at once, with no Loading… flash. The
+ * Once its file is here (prefetched from Games or Home), App renders at once, with no Loading… flash. The
  * boundary lives in here, not in Screen: a Suspense shared with the next screen would keep App mounted
  * but hidden while that screen loads, so its effects (e.g. the in-round flag) wouldn't clean up.
  */
@@ -45,7 +45,7 @@ const App = (props: ComponentProps<typeof AppType>) => {
     </Suspense>
   );
 };
-// Home, the screen with the globe: its own file, so the page everyone opens on (Games) stays light.
+// Home, the screen with the globe: its own file, so the page returning players open on (Games) stays light.
 const Front = lazy(() => import('./screens/Front').then(untilReloaded).then((m) => ({ default: m.Front })));
 const Learn = lazy(() => import('./screens/Learn').then(untilReloaded).then((m) => ({ default: m.Learn })));
 const Passport = lazy(() => import('./screens/Passport').then(untilReloaded).then((m) => ({ default: m.Passport })));
@@ -73,9 +73,9 @@ const ScreenLoading = () => (
 );
 
 /**
- * On Games, fetch the round screens once the page has drawn and is idle, so a tap on a game doesn't wait for
- * them. Runs once; a failure here is ignored (the tap loads it again, with recovery). It waited for Home's globe
- * until the globe left the page (22 Dec 2026): the page no longer downloads the globe's shapes at all.
+ * On Games and Home, fetch the round screens once the page has drawn and is idle, so a tap on a game doesn't wait for
+ * them. Runs once; a failure here is ignored (the tap loads it again, with recovery). It waited for the page's globe
+ * until the globe left Games (22 Dec 2026): Games no longer downloads the globe's shapes at all.
  */
 let appPrefetched = false;
 const prefetchApp = (): void => {
@@ -101,7 +101,7 @@ const shownAddress = (asked: Route, route: Route, current: string): string | nul
   if (route.name === 'settings') return current.startsWith('#/results') ? routeHash(route) : null;
   // An old-style #/tables link shows Learn's own address.
   if (route.name === 'learn') return current.startsWith('#/tables') ? routeHash(route) : null;
-  // Home's own address after a retired link, so a reload doesn't repeat the note.
+  // Games' own address after a retired link, so a reload doesn't repeat the note.
   if (route.name === 'home' && route.retired) return route.scope === 'world' ? '#/' : `#/${route.scope}`;
   return null;
 };
@@ -338,7 +338,7 @@ const Root = () => {
     policyNoted.current = policyOpen;
   }, [policyOpen]);
   const welcomed = useRef(false);
-  // The join prompt comes first, over Home, before anything is sent (the detail page can be read meanwhile).
+  // The join prompt comes first, over Games or Home, before anything is sent (the detail page can be read meanwhile).
   // Everyone sees it, whichever link they opened (WM, 10 Dec 2026: a link used to join silently); the
   // linked screen appears once they've joined. Asked again about a changed text, the answer is to stay or to leave: it
   // can't be put off (WM, 26 Dec 2026), and nothing is sent until it is given.
@@ -375,9 +375,9 @@ const Root = () => {
   const leftBeta = useLeftBeta();
   // A backup brought in on the welcome (WM, 18 Dec 2026): the screen behind it, drawn before, starts again with the progress.
   const [imports, setImports] = useState(0);
-  // While the prompt is open, Home is drawn behind it (inert): no game screen runs until it's answered.
+  // While the prompt is open, Games or Home is drawn behind it (inert): no game screen runs until it's answered.
   const shown: Route = showWelcome && route.name !== 'home' && route.name !== 'front' ? { name: 'home', scope: 'scope' in route ? route.scope : 'world' } : route;
-  // A Daily link shows Home with a dialog (WM, 10 Dec 2026): the bars say Play, as on Home.
+  // A Daily link shows Games with a dialog (WM, 10 Dec 2026): the bars are those of Games.
   const bars: Route =
     shown.name === 'daily' && !shown.start && ['dialog', 'home'].includes(dailyLinkTarget(shown.scope, shown.day))
       ? { name: 'home', scope: shown.scope }

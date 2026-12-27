@@ -590,7 +590,7 @@ export const betaTests = [
       visitScreen('games', T0);
       same([visits(), kept()], [[], null], 'nor before the changed text is accepted');
 
-      // A visit: Games, the Daily, and a minute in another app.
+      // A visit: Games, the Daily, and ten minutes in another app.
       joined();
       visitScreen('games', T0);
       const [first] = visits();
@@ -1328,7 +1328,7 @@ export const betaTests = [
     run: () => {
       const players = ['ann', 'bo', 'cy', 'di', 'ed', 'fay'].map((playerId) => ({ playerId, name: playerId }));
       const score = (playerId: string, marks: number, exact: number, seconds?: number) => ({ playerId, marks, exact, answers: [marks, 0, 0, 0, 0], ...(seconds === undefined ? {} : { seconds }) });
-      // 46 marks from an exact 23,000, and 44 from 23,497 (SCORING 4.1): marks first, so the 46 is above.
+      // 46 marks from an exact 23,000, and 44 from 23,497: marks first, so the 46 is above.
       const world = [score('cy', 44, 22_100), score('ann', 44, 23_497), score('bo', 46, 23_000), score('ed', 0, 300)];
       const table = leagueTable({ players, today: { world, china: [] }, week: { world: [], china: [] } }, 'world', 'today');
       same(table.map((r) => [r.rank, r.name, r.marks, r.closer]), [

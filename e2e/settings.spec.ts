@@ -16,7 +16,7 @@ const seed = (page: Page, store: Record<string, unknown>): Promise<void> =>
     localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, ...extra }));
   }, store);
 
-/** A little play: a level, a Capital average for World, and a Classic round yesterday. */
+/** A little play: a level, a Capital average for World, and a Free Practice round yesterday. */
 const PLAYED = {
   xp: 450,
   xpCurve: 2,
@@ -569,7 +569,7 @@ test('Results: World / 中国 switched from any part opens the other map at the 
       await expect(current, title).toHaveText([part]);
     }
   }
-  // Any other way in starts at the top: switched from there, the Results tab from a part opened on Play, or by way of Play.
+  // Any other way in starts at the top: switched from there, the Results tab from a part, or by way of Games.
   const atTop = async (what: string): Promise<void> => {
     await expect(page.getByRole('heading', { level: 1, name: 'Results' }), what).toBeFocused();
     await expect(current, what).toHaveText(['Leagues']);

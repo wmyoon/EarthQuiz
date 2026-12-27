@@ -104,7 +104,7 @@ for y in range(H):
         if not land[y, x]:
             continue
         py, px = y + 1, x + 1
-        # corners: (x, y) top-left. Edges directed counter-clockwise around land (y down => clockwise on screen)
+        # corners: (x, y) top-left. Edges directed counter-clockwise around land, as seen on screen (y down)
         if not Lp[py - 1, px]:
             out[(x + 1, y)] = out.get((x + 1, y), []) + [(x, y)]          # top edge, right->left
         if not Lp[py + 1, px]:

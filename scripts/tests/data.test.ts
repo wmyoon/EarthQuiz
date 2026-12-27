@@ -1,4 +1,5 @@
-// The shipped data files (public/data/): globe set, border graph, facts, winding, lakes, Macau, the globe land mesh.
+// The shipped data files (public/data/): globe set, border graph, facts, capital points, winding, lakes, the outlines
+// of Macau and China's four cities, the globe land mesh.
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import '../../src/surfaces/workerWindow.ts';
 import fs from 'node:fs';

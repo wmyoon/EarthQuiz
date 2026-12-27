@@ -1,5 +1,6 @@
 // The one-line header during a round and on its summary (Phase 3d/3e, WM #1 and #3): the way back to
-// Play, what this is, and where you are. Every game uses it, so a round looks the same in every mode.
+// Games, what this is, and where you are. For the games with a screen of their own: App's rounds have the same bar from
+// app/RoundHeader.tsx, so a round looks the same in every mode.
 import { ReactNode } from 'react';
 import { GeoScope } from '../types';
 import { Leave, LeaveLink } from './LeaveRound';

@@ -35,7 +35,7 @@ const MEDALS: Array<[ScoreBand, string]> = [
   ['miss', 'No medal'],
 ];
 
-/** The kinds of question, each as a picture under its name (the Daily's first step, and Classic's). */
+/** The kinds of question, each as a picture under its name (the Daily's first step, and Free Practice's). */
 export const Kinds = ({ scope }: { scope: GeoScope }) => (
   <ul className="how-kinds">
     {KINDS.map(([name, picture]) => (

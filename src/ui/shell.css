@@ -77,7 +77,7 @@ html[data-in-round]:not([data-keyboard]) {
   line-height: 1.1;
   text-decoration: none;
 }
-/* Labels never wrap or shrink, so a long one (Achievements) keeps the same line box as the rest. */
+/* Labels never wrap or shrink, so a long one (Passport) keeps the same line box as the rest. */
 .tab-bar span {
   display: block;
   max-width: 100%;
@@ -316,7 +316,7 @@ html[data-focused] .app-frame {
   outline: none;
 }
 /* A segmented switch (Learn's Map / Tables, the choice of table): one box with dividers, the chosen
-   part filled in ink, like Pinpoint's difficulty; links (aria-current) or buttons (aria-pressed). */
+   part filled in ink, like a game's levels; links (aria-current) or buttons (aria-pressed). */
 .seg {
   display: inline-flex;
   flex: none;
@@ -483,7 +483,7 @@ th[aria-sort='descending'] .sort-mark {
   font-size: var(--text-xs);
 }
 
-/* Mode intros (Phase 4): one line of header, the setup card, then the progress strip; nothing scrolls. */
+/* App with no round on screen (Phase 4): the card, then Free Practice's progress strip; nothing scrolls. */
 .mode-intro.app-shell {
   padding: var(--space-2) var(--space-3);
   gap: var(--space-2);
@@ -658,7 +658,7 @@ html[data-keyboard] .sheet {
 .site-bar-row {
   flex-wrap: nowrap;
 }
-/* In a league, the title is the way back to the list; in Settings, to the screen it was opened from. */
+/* The title as the way back: from a league or Daily History to Results, say; from Settings to where it was opened. */
 .site-back {
   display: inline-flex;
   align-items: center;
@@ -684,7 +684,7 @@ html[data-keyboard] .sheet {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }
-/* "Daily History" is longer than any other title with this arrow. It is never cut: smaller on a narrow phone, and on the
+/* "Daily History" is the longest with this arrow and the switch. It is never cut: smaller on a narrow phone, and on the
    narrowest the gear, which is on every other screen, gives it its room. At least 10 px is spare at every width, since
    letters are drawn a little wider on some phones. */
 @media (max-width: 389px) {
@@ -711,8 +711,8 @@ html[data-keyboard] .sheet {
     clip: rect(0 0 0 0);
   }
 }
-/* The 40 px logo (WM, 9 Dec 2026) takes more of a phone's bar: closer gaps and a title a size smaller, so
-   "Results" still shows whole at 375 px. */
+/* The 40 px logo (WM, 9 Dec 2026) takes more of a phone's bar: closer gaps, so "Results" still
+   shows whole at 375 px, and a long title ("Capital Flight") a size smaller. */
 @media (max-width: 420px) {
   .site-bar-row {
     gap: var(--space-2);
@@ -721,7 +721,7 @@ html[data-keyboard] .sheet {
     font-size: var(--text-md);
   }
 }
-/* The "beta" mark after EarthQuiz on Play (builds with the beta test only): a superscript link. Top-aligned
+/* The "beta" mark after EarthQuiz on Games and Home (builds with the beta test only): a superscript link. Top-aligned
    rather than vertical-align: super, so it stays inside the title's line box (the title clips overflow). */
 .beta-mark {
   display: inline-block;
@@ -758,7 +758,7 @@ html[data-keyboard] .sheet {
   line-height: 1.4;
   white-space: nowrap;
 }
-/* Game intros in their own screens (Silhouette, Bigger, Characters, Quick Pick): same compact card. */
+/* Game intros in their own screens (the five named below): same compact card. */
 main:not(.in-round) > .quiz-card {
   gap: var(--space-2);
 }
@@ -790,7 +790,7 @@ main:not(.in-round) > .quiz-card > p {
   margin-top: 0;
 }
 
-/* The other games' intros (Silhouette, Bigger or Smaller, Characters, Quick Pick) and the loading screen:
+/* The other games' intros (Silhouette, Size Off, Characters, Quick Pick, Capital Flight) and the loading screen:
    the same frame as the mode intros above, so a card starts at the same height on every intro and the
    page doesn't jump when a screen arrives (WM, 8 Dec 2026). */
 .game-intro.app-shell,
@@ -1059,7 +1059,7 @@ html[data-keyboard] .learn-results {
   gap: 0 var(--space-3);
   flex: none;
 }
-/* The dark window Play's globe has, the full width of the screen (WM's choice, 16 Dec 2026), so a globe that is zoomed
+/* The dark window the globe had on Play, as wide as the screen (WM's choice, 16 Dec 2026), so a globe that is zoomed
    in fills it. The dark stops a pixel short: at the very edge it showed as a line beside the map on an iPhone mini,
    which scales its screen. */
 .passport-screen .passport-surface {
@@ -1109,7 +1109,7 @@ html[data-keyboard] .learn-results {
 .passport-latest + .passport-next {
   display: none;
 }
-/* China has a region more than the World, so its postmarks need a taller screen to leave every region in view. */
+/* China's postmarks need a taller screen to leave every region in view. */
 @media (max-height: 700px) {
   .passport-latest-china {
     display: none;
@@ -1353,8 +1353,8 @@ html[data-keyboard] .learn-results {
   font-size: 0.75rem;
   line-height: 1.6;
 }
-/* Under it, one line: the medals won, each with a disc of its colour, and at the far end the link to how an answer
-   is marked. */
+/* Under the score, one line: the medals won, each with a disc of its colour, and at the far end the link to how an
+   answer is marked. */
 .round-summary .summary-medals {
   display: flex;
   align-items: baseline;
@@ -1610,7 +1610,7 @@ html[data-keyboard] .learn-results {
   width: 1em;
   height: 1em;
 }
-/* A Daily with its league part in it, on an iPhone in Safari (390×664): the line the top bar already says gives
+/* A Daily with its league part in it, on an iPhone in Safari (390×664): the line under the level bar gives
    way, or the buttons go under the tab bar (WM, 11 Dec 2026). */
 @media (max-height: 700px) {
   .round-summary .quiz-card:has(.post-score) .level-note:not(.xp-from) {
@@ -1675,8 +1675,8 @@ html[data-keyboard] .learn-results {
   .app-shell.in-round.round-summary .quiz-card {
     gap: 0.4rem;
   }
-  /* A Daily with its league part in it: the gaps make room. Its "Daily complete" line shows,
-     as on every game's summary (WM, 13 Dec 2026). */
+  /* A Daily with its league part in it: the gaps make room. Its "Daily complete" line gives way
+     too (at the end of this file); taller screens show it (WM, 13 Dec 2026). */
   .round-summary .share-card .post-score {
     margin-top: 0;
   }
@@ -2103,7 +2103,7 @@ html[data-keyboard] .letter-row {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
-/* The Daily's ? beside it, for how to play. */
+/* The ? beside it, for how to play. */
 .help-toggle {
   --help-circle: 1.75rem;
   position: relative;
@@ -2298,7 +2298,7 @@ html[data-keyboard] .letter-row {
   margin: 0;
   accent-color: var(--color-accent);
 }
-/* Over a game, whose own text shows through (the Daily's is over Home's globe): the screen behind is dimmed and
+/* Over a game, whose own text shows through: the screen behind is dimmed and
    blurred more, and the window is nearly solid, with a firmer edge and shadow (WM, 13 Dec 2026). */
 dialog.game-intro-dialog {
   background: color-mix(in srgb, var(--color-ink) 45%, transparent);

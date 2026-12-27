@@ -1,10 +1,10 @@
 // Quick Pick's window (WM chose this layout on 23 Dec 2026): the four names over the map's foot, then the answer and Next in
-// the same window, and Capital Flight's four capitals in the same panel. Phone only, unless a test sets its own size.
+// the same window, and Capital Flight's four capitals in the same panel. On a phone, unless a test says otherwise.
 import { expect, Page, test } from './fixtures';
 
 type Box = { left: number; top: number; right: number; bottom: number };
 
-/** The longest names there are, and China's, which stand over their Chinese ones. */
+/** The longest names there are, and China's, which stand in Chinese alone. */
 const WORLD = ['COD', 'CAF', 'BIH', 'ARE'];
 const CHINA = ['CN-HL', 'CN-NM', 'CN-GX', 'CN-XJ'];
 /** The iPhone sizes a question must fit without scrolling, the smallest phone still in use, and a computer. */

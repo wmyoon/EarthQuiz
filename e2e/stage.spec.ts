@@ -1,4 +1,4 @@
-// The staging / PR-preview badge and noindex, on both sides: the live build (every local project) has
+// The staging / PR-preview badge and noindex, on both sides: the live build (the phone projects) has
 // neither; the PR-preview build (project stage-build, PR #123) shows "PR #123" and says noindex.
 //   STAGE_SHOTS=1: also save the badge at 390×664 and 375×548 (for the PR).
 import AxeBuilder from '@axe-core/playwright';

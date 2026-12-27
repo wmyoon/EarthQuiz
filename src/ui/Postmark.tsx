@@ -1,5 +1,5 @@
 // A Passport stamp drawn as a postmark (WM, 21 Dec 2026): a ring, the place's name between two rules, and the UTC day it
-// was earned. Shown where a round earns a stamp. Its colour is the accent's: claret on paper, pink in the dark theme.
+// was earned. Shown where a round earns one and in the Passport. The accent's colour: claret, pink in the dark theme.
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** "2026-12-20" → "20 DEC". The day is a UTC day already, so it is read as written, never through the local clock. */

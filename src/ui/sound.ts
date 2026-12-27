@@ -10,7 +10,7 @@
 // - The audio context starts only on a tap or key press (browsers' autoplay rules). It is suspended
 //   while the page is hidden, to save battery.
 // - One on/off switch, kept on this device: in Settings, and beside the title all through a game.
-// - Quiet and short: soft attack and release (no clicks), at most about half a second.
+// - Quiet and short: soft attack and release (no clicks), at most about two thirds of a second.
 import { useSyncExternalStore } from 'react';
 import { loadSettings, onSettingsChange, saveSettings, STORE_KEY } from '../store/progress';
 import { scoreBand, ScoreBand } from '../engine/scoring';

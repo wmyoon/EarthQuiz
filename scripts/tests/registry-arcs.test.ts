@@ -2,9 +2,10 @@
 // scripts/encode-registries.mjs and decoded in the app by src/lib/registryArcs.ts. Run by scripts/run-tests.ts.
 //
 // The decoded shapes must be the plain shapes the app used before the encoding (git f74492a), point for
-// point. Where git history is available the test compares every coordinate with that commit's file (max
-// error ≤ 1e-6°); everywhere (CI checks out one commit) it compares a SHA-256 of all decoded coordinates
-// with registry-shapes.json, computed from the plain files at f74492a.
+// point. Where that commit is at hand (only in a copy with the old git history, from before 17 Dec 2026) the test
+// compares every coordinate with its file (max error ≤ 1e-6°); everywhere (CI checks out one commit) it compares
+// a SHA-256 of all decoded coordinates with registry-shapes.json, computed from the plain files at f74492a and
+// again when outlines were added.
 // If the shapes change on purpose (a data rebuild), regenerate registry-shapes.json and set PLAIN_COMMIT to
 // the commit that carries the rebuilt files:
 //   npx tsx scripts/tests/registry-arcs.test.ts --write

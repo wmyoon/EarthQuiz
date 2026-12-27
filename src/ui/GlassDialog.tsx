@@ -1,6 +1,6 @@
 // A see-through window over the screen (WM, 11 Dec 2026): the welcome's card (.join-overlay, .join-card), as a
 // modal <dialog>. A click anywhere but on a control puts it away, in the window or out of it; so does Escape.
-// Used for how to play the Daily before the first one, and for how leagues work.
+// Used for how to play (ui/StartScreen), for leaving a round and for how leagues work.
 import { ReactNode, useId, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import './beta.css';

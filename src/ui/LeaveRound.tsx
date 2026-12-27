@@ -9,7 +9,7 @@ import type { GeoScope } from '../types';
 import { closeGlass, GlassDialog } from './GlassDialog';
 
 export type Leave = {
-  /** Throws the round away (the caller then is at Play). Null where it can't be (the Daily). */
+  /** Throws the round away (the caller then goes to Games). Null where it can't be (the Daily). */
   onQuit: (() => void) | null;
   /** What leaving means here, under the title. */
   note: string;

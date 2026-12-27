@@ -472,8 +472,8 @@ input[type='text']:focus, select:focus {
 }
 
 .score-chip {
-  /* One width in every game, wide enough for "● 5,000": the chip never wraps and the headline beside
-     it always starts at the same place, whatever the score. */
+  /* What every chip shares: each is a disc (.mark-disc, below), which has a size of its own. The width was
+     for a chip in words ("● 5,000"). */
   flex: none;
   box-sizing: border-box;
   width: 5.75rem;
@@ -698,7 +698,7 @@ input[type='text']:focus, select:focus {
   vector-effect: non-scaling-stroke;
 }
 
-/* Pinpoint's No borders, until the answer is in (WM, 24 Dec 2026): one land from coast to coast, each shape's edge in the
+/* Pinpoint's Borders hidden, until the answer is in (WM, 24 Dec 2026): one land from coast to coast, each edge in the
    land's own colour so that no seam shows. */
 .world-map.borderless :is(.country-shape, .context-shape) {
   fill: var(--color-land);
@@ -1200,8 +1200,8 @@ input[type='text']:focus, select:focus {
   background: none;
   border: none;
   padding: 0.25rem 0;
-  /* One look for anything that explains (WM, 13 Dec 2026): the link colour and size the "How to use the
-     globe" and "More" disclosures have. */
+  /* One look for anything that explains (WM, 13 Dec 2026): the link colour, underlined,
+     at the small size. */
   color: var(--color-link);
   text-decoration: underline;
   cursor: pointer;
@@ -1752,7 +1752,7 @@ input[type='text']:focus, select:focus {
 .neighbours .mini-button {
   min-height: 28px;
   padding: 0 var(--space-2);
-  /* Rounded, unlike the square buttons elsewhere: these are name chips (WM, 14 Dec 2026). */
+  /* Rounded, as name chips (WM, 14 Dec 2026) and, since 24 Dec 2026, every button. */
   border-radius: var(--radius-md);
   justify-content: center;
   background: var(--color-bg);
@@ -1879,8 +1879,8 @@ details > summary {
   align-items: center;
   flex-wrap: wrap;
 }
-/* A Classic / Daily / Review outline question on a short phone: the outline gives up height so the
-   answer box sits above the pinned Submit, not under it (at 375×548 it was 28 px under; WM, 8 Dec 2026). */
+/* A Free Practice / Daily / Review outline on a short phone gave up height for a typed answer's box, 28 px
+   under the pinned Submit at 375×548 (WM, 8 Dec 2026). The .dialled and .picked rules below size it now. */
 @container app (max-width: 520px) {
   .in-round .quiz-card:not(.silhouette) > .outline-preview,
   .in-round .quiz-card:not(.silhouette) > .answer-form > .outline-preview {
@@ -2029,7 +2029,7 @@ details > summary {
 .passport-head .meta .legend-swatch { margin-right: 0.4rem; vertical-align: -2px; }
 #regions-heading { margin-bottom: 0.75rem; }
 
-/* A round ended by another tab or by storage (Gate 2, R13-1/4). */
+/* A notice: a round ended by another tab or by storage (Gate 2, R13-1/4), progress not saved, a retired game. */
 .notice {
   border-left: 4px solid var(--color-accent);
   background: var(--color-surface-2);
@@ -2338,13 +2338,13 @@ html[data-in-round] .outdated-note {
   }
 }
 
-/* --- Phase 3e: Silhouette, Bigger, Characters in the round frame ---------------------------------- */
+/* --- Phase 3e: Silhouette in the round frame ------------------------------------------------------ */
 .clue-grid {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-/* Wider than a phone the guesses are a table, and of the boxes only the field is on show, as a field. */
+/* Wider than a phone (the app never is now: #root, shell.css) the guesses are a table, and the boxes only the field. */
 @container app (min-width: 520.01px) {
   .clue-slot:not(.next),
   .clue-key,
@@ -2557,7 +2557,7 @@ html[data-in-round] .outdated-note {
   .round-title {
     flex: 1 1 0;
     font-size: var(--text-md);
-    /* Never wraps as the score grows mid-round: the scope gives way (ends in …) instead. */
+    /* Never wraps as the score grows mid-round: its end gives way (…) instead. */
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -3324,7 +3324,7 @@ html[data-in-round] .outdated-note {
 /* Gate 3, R1-5: phone rounds use the whole screen. The card fills the height below the round bar, and
    the answer area sits at the bottom; the middle (outline, map) takes what's left. China's map is wider
    than tall, so it keeps the full width rather than being cropped, sits still under a larger prompt,
-   and the feedback goes below it. */
+   and the answer lies over it (.characters-stage). */
 @container app (max-width: 520px) {
   .in-round .quiz-card.silhouette,
   .in-round .quiz-card.characters,
@@ -3375,8 +3375,8 @@ html[data-in-round] .outdated-note {
   .in-round .quiz-card.silhouette > .silhouette-head h2[data-long] {
     font-size: var(--text-md);
   }
-  /* Nothing scrolls, so the dock is simply the card's foot, as tall in play (the field, the buttons) as at the answer
-     (Next, the card). */
+  /* Nothing scrolls, so the dock is simply the card's foot: at the answer, Next and the card; in play the buttons
+     alone, and the taller boxes above have the rest (.clue-grid). */
   .in-round .quiz-card.silhouette > .answer-dock {
     position: static;
     flex: none;
@@ -3478,7 +3478,7 @@ html[data-in-round] .outdated-note {
   line-height: 1.15;
   color: var(--color-ink-soft);
 }
-/* The score a little shallower than elsewhere, so it and two lines of the fact fit the row. */
+/* For a chip in words, a little shallower than elsewhere. A disc's size is fixed: this no longer changes it. */
 .silhouette-reveal .score-chip {
   padding-block: 0.1rem;
 }
@@ -3551,7 +3551,7 @@ html[data-in-round] .outdated-note {
 }
 
 /* Quick Pick's XP catch-up line: the same quiet note as the level bar's (visual consistency, 12 Dec 2026). */
-/* …and every other quiet note on a summary ("Your best with this setup: n" in Pinpoint, Quick Pick and Characters). */
+/* …and every other quiet note on a summary ("Your best with this setup: n"). */
 .round-summary .meta,
 .round-summary .xp-catch-up {
   margin: 0;
@@ -3765,7 +3765,7 @@ html[data-in-round] .outdated-note {
   color: var(--color-fill-ink);
   background: var(--color-fill);
 }
-/* Confetti for a new best: over the card, taking no taps, gone in under two seconds. */
+/* Confetti for a new best: over the card, taking no taps, gone in under three seconds. */
 .quiz-card.bigger {
   position: relative;
 }

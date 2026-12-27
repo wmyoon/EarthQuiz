@@ -1,6 +1,6 @@
-// Every typed field outside a round stays above the iPhone keyboard, with the button that acts on it (WM,
-// 15 Dec 2026: the player's name, a league's name and code, the place search and Learn's search). A round's
-// typed answers have theirs in app.spec.ts ('typed answers').
+// Every typed field stays above the iPhone keyboard, with the button that acts on it (WM,
+// 15 Dec 2026: the player's name, a league's name and code, the place search and Learn's search). That what's
+// asked stays in view above a round's search is in picker.spec.ts.
 import { expect, mutedTest, Page, test } from './fixtures';
 import { BETA_TERMS_VERSION } from '../src/api/contract';
 import { lowerKeyboard, raiseKeyboard } from './keyboard';
@@ -8,8 +8,8 @@ import { searchBox } from './pickerSearch';
 
 type Locator = ReturnType<Page['locator']>;
 
-// What the keyboard and its bars covered in each simulator: an iPhone SE keeps 321 px, less than a typed
-// answer's tightest layout needs; an iPhone 13's page is taller.
+// What the keyboard and its bars covered in each simulator: an iPhone SE keeps 321 px;
+// an iPhone 13's page is taller.
 const PHONES = [
   { width: 390, height: 664, ios: 18, covered: 336 },
   { width: 375, height: 548, ios: 17, covered: 227 },

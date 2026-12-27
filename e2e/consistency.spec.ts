@@ -1,5 +1,5 @@
-// Visual-consistency screenshots: every game at its intro, question, answer and summary, for a side-by-side
-// review. Not a check: runs only with SHOTS=1.
+// Visual-consistency screenshots: every game but Capital Flight at its intro, question, answer and summary, for a
+// side-by-side review. Not a check: runs only with SHOTS=1.
 //   SHOTS=1 SHOT_DIR=docs/screenshots/consistency npx playwright test e2e/consistency.spec.ts --project=phone-webkit
 import { expect, Page, test } from './fixtures';
 import { turnDial } from './dial';
@@ -23,7 +23,7 @@ const shot = async (page: Page, game: string, step: string): Promise<void> => {
 
 const heading = (page: Page) => page.locator('.quiz-card h2').first();
 
-/** Answers the current Classic/Daily/Review/Pinpoint question (wrong on purpose where it is typed). */
+/** Answers the current Free Practice/Daily/Review/Pinpoint question (wrong, more often than not). */
 const answer = async (page: Page): Promise<void> => {
   await page.waitForTimeout(500);
   const dimension = (await heading(page).innerText()).trim();

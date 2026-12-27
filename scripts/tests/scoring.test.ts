@@ -26,7 +26,7 @@ import {
 import { charactersScoring, flightScoring, nameItScoring, silhouetteScoring } from '../../src/engine/gameScoring.ts';
 import { TestCase, assertEqual, assert, usa, palau } from './harness.ts';
 
-/** The table as WM decided it on 22 Dec 2026 (docs: SCORING 4.1), written out again here, mark by mark from 10 to 1. */
+/** The table as WM decided it on 22 Dec 2026, written out again here, mark by mark from 10 to 1. */
 const TABLE: Array<[mark: number, times: number, worldKm: number, chinaKm: number]> = [
   [10, 1.1, 0, 0],
   [9, 1.15, 150, 60],

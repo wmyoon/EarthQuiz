@@ -82,7 +82,7 @@ export const levelsTests: TestCase[] = [
         xp += dailyXp(17_500, d);
         let earned = 0;
         for (let r = 0; r < 30; r += 1) {
-          const p = practiceXp(answersXp([4500, 4500, 4500, 3000, 1000]), earned); // a 70% round: 15 XP
+          const p = practiceXp(answersXp([4500, 4500, 4500, 3000, 1000]), earned); // a 70% round: 14 XP
           xp += p.xp;
           earned = p.earnedToday;
         }

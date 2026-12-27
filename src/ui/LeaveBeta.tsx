@@ -1,4 +1,4 @@
-// Leave the beta (docs/LEADERBOARD-PLAN.md, "Leaving the beta"): a confirmation, then the server
+// Leave the beta: a confirmation, then the server
 // deletes everything for this device key, and only once it has confirmed does the app wipe this device
 // and end on a final screen (no more play). If the server can't be reached, nothing is deleted anywhere.
 import { useState } from 'react';

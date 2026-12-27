@@ -1,8 +1,8 @@
 // Offline (docs/OFFLINE-PLAN.md, PR 2): after one visit online, the service worker has a copy of the app and
 // both scopes' data, so EarthQuiz opens, reloads and plays with no connection.
 //
-// Every other spec blocks service workers (playwright.config.ts), so their routed /api and /data answers are
-// never bypassed by a cached copy. This one allows them.
+// The other specs, but update.spec.ts, block service workers (playwright.config.ts), so their routed /api and
+// /data answers are never bypassed by a cached copy. This one allows them.
 import { expect, Page, test } from './fixtures';
 
 test.use({ serviceWorkers: 'allow' });

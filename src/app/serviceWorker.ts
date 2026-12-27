@@ -6,7 +6,7 @@
 // for the kill switch (scripts/sw/kill-switch.js), which also unregisters from the page.
 //
 // Updates: a new deploy downloads in the background, then waits. It takes over once every EarthQuiz tab or Home
-// Screen app has been closed, or when the player presses Update on Play (src/app/appUpdate.ts, WM, 16 Dec 2026),
+// Screen app has been closed, or when the player presses Update (UpdateNotice; src/app/appUpdate.ts, WM, 16 Dec 2026),
 // so never mid-round. Until then the open app keeps its own version's files, so a deploy can't break the next
 // screen it opens (B1).
 import { watchForUpdates } from './appUpdate';
