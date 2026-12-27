@@ -42,6 +42,7 @@ import {
 import { GlobeLens, onBall, placeInPicture, putter, ringsOnBall } from '../../src/lib/globeLens.ts';
 import { orthographic } from '../../src/lib/projection.ts';
 import { TURN_THE_GLOBE } from '../../src/screens/handWords.ts';
+import { LIT_ALTITUDE, litAltitude } from '../../src/screens/heroGlobeScene.ts';
 import { lightUnitsFromFacts } from '../../src/lib/registry.ts';
 import { TestCase, assert, assertEqual, readData } from './harness.ts';
 
@@ -225,6 +226,23 @@ export const warmUpTests: TestCase[] = [
       assert(russia >= 1 && russia < 1.4, `Russia: hardly at all (${russia})`);
       assert(nearFor(place('AUS').areaKm2) > russia && nearFor(place('AUS').areaKm2) < NEAREST, 'Australia: between');
       assertEqual(nearFor(510e6), 1, 'never further off than the whole globe');
+    },
+  },
+  {
+    name: 'The warm-up on the moving globe: it comes no nearer for Russia, Canada and the United States, which it already draws large enough, hardly for China, and nearer for every other place',
+    run: () => {
+      // What the moving globe says of itself (data-near): how many times nearer than the whole globe its camera is.
+      const nearer = (one: Askable): number => LIT_ALTITUDE / litAltitude(nearFor(one.areaKm2));
+      for (const id of ['RUS', 'CAN', 'USA']) assertEqual(nearer(place(id)), 1, `${id}: no nearer`);
+      const china = nearer(place('CHN'));
+      assert(china > 1 && china < 1.02, `China: by a hundredth (${china})`);
+      const rest = places().filter((one) => !['RUS', 'CAN', 'USA', 'CHN'].includes(one.id));
+      assertEqual(rest.length, 68, 'the other places asked for');
+      const least = rest.reduce((a, b) => (nearer(a) < nearer(b) ? a : b));
+      assertEqual(least.id, 'BRA', 'Brazil is the largest of them');
+      assert(nearer(least) > 1.06, `and the globe comes nearer for it (${nearer(least)})`);
+      const most = Math.max(...rest.map(nearer));
+      assert(most > 1.9 && most < 2, `nearly twice as near for the smallest (${most}): its middle is already drawn half as large again as the flat globe’s`);
     },
   },
   {
