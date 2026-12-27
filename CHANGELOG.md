@@ -3,6 +3,36 @@
 Every release of EarthQuiz to earthquiz.org, newest first. How releases are numbered and recorded:
 [docs/VERSIONING.md](docs/VERSIONING.md).
 
+## 0.8.2 (27 December 2026)
+
+Daily History is no longer a page of its own: Results holds your streak and one calendar of every Daily, with each
+day's score and whether it counted for your streak. Behind the app, the code is tidier and its documents are
+corrected, with a few small faults put right. A visit's record no longer names a Daily History screen: time on the
+calendar is recorded as time on Results. Saved progress, the beta terms, the database and the data are as in 0.8.1:
+nothing to migrate.
+
+### Changed
+
+- Results shows your streak and every Daily on one calendar, in the Daily's part: a month to a page, each day with
+  its score or the sign to play it, a line under the days that counted for your streak, and a snowflake where a
+  freeze covered one. A day you played opens its answers; a day you missed can be played, for practice XP. The Daily
+  History page is gone, with its two charts, and an old link to it opens Results at the Daily
+  ([#114](https://github.com/wmyoon/EarthQuiz/pull/114)).
+- Results' row of buttons is Leagues, Daily, Level, Skills, History. The streak is in the Daily's part, which is
+  there before a first Daily is finished, and in China too ([#114](https://github.com/wmyoon/EarthQuiz/pull/114)).
+- Free Practice's How to play and the capitals page no longer say that an answer is typed: names are picked from a
+  list, and numbers set on a dial ([#113](https://github.com/wmyoon/EarthQuiz/pull/113)).
+- Tidier code behind the same app: the stylesheet is 17 files, one for each part of the app, and the README, the
+  source map and the guides match the code ([#113](https://github.com/wmyoon/EarthQuiz/pull/113)).
+
+### Fixed
+
+- Settings: the Import button shows the keyboard's focus ([#113](https://github.com/wmyoon/EarthQuiz/pull/113)).
+- Pinpoint: a screen reader is told that one Enter drops the pin and submits it. It said to press Enter again
+  ([#113](https://github.com/wmyoon/EarthQuiz/pull/113)).
+- Silhouette: on a short screen, such as an iPhone SE's, the outline no longer grows at the answer
+  ([#113](https://github.com/wmyoon/EarthQuiz/pull/113)).
+
 ## 0.8.1 (27 December 2026)
 
 About and How to play now say how to improve with Learn and Review, and Learn opens with a short window that says how
