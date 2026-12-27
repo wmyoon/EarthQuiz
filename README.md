@@ -418,6 +418,16 @@ listed for testers in the data policy (`src/beta/text.ts`, `src/beta/kept.ts`). 
   copy plays by (`DAILY_DRAW`, in the `X-EarthQuiz-Draw` header). A copy that is behind is refused, and
   says it needs updating; so is one that doesn't know of a newer beta text that the server asks its tester to accept
   (`src/beta/outdated.ts`, `src/ui/OutdatedNote.tsx`).
+- **One copy plays** (27 Dec 2026): an account is played in one copy of EarthQuiz at a time, so that Safari and
+  the app on the Home Screen of one iPhone, which keep their progress apart, can't both play as one player. The
+  server counts an account's moves (`players.moves`); each copy holds the count it last took and sends it with
+  its own key (`X-EarthQuiz-Move`; `src/beta/moved.ts`). Importing a file's account, or Play here, takes the
+  account (`POST /api/beta/claim`): one more move, which that copy then holds. A copy that sends an older count
+  has been left behind: `GET /api/beta/me` tells it where the account went, everything else is refused with
+  `moved` (409), and it shows `src/screens/Moved.tsx` and sends nothing more. It may still accept a league's
+  invitation, giving a first name if the account has none, because on an iPhone a link opens Safari and never the
+  app. The count is never in a progress file. A preview whose database hasn't the columns yet (migration 0008)
+  takes the account and counts nothing, so no copy there is told anything.
 - **Rate limits** use the `rate_counters` table (`server/rateLimit.ts`). The IP address is never stored:
   the counter key is an HMAC of the day and the address with the Pages secret `IP_HASH_SECRET`.
 - **Retention:** `.github/workflows/beta-retention.yml` runs `scripts/retention.sql` daily on both

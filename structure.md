@@ -95,6 +95,7 @@ src/
     MiniGlobe.tsx          small static globe for reveals
     Boards.tsx             a league's own page and its invitation; Leagues and the public boards (#/boards), while those are open (until then the address opens Results)
     Welcome.tsx, LeftBeta.tsx   the beta's join window, and the end of leaving it
+    Moved.tsx              the page of a copy whose account is now played in another copy (one copy plays: beta/moved.ts)
     BetaInfo.tsx           the data policy (#/beta)
     DailyLinkDialog.tsx    the window that asks before a Daily starts: over Games when one is opened from a link, and over Results when a day is picked on its calendar
   engine/                  pure game rules, no DOM (covered by `npm test`)
@@ -130,7 +131,8 @@ src/
     switch.ts              whether this build has the beta at all (VITE_BETA)
     state.ts               whether this device has joined, and which text it accepted
     membership.ts          joining, accepting a new text, the first choice of a name, and an account brought in with a file
-    accountCheck.ts        asking, as the app opens, whether the server still has this account
+    accountCheck.ts        asking, as the app opens, whether the server still has this account, and whether this copy still holds it
+    moved.ts, movedWords.ts   one copy plays: the count of an account's moves that a copy holds, and what a copy left behind says
     outdated.ts            what is kept once the server has refused this copy as too old
     daily.ts               a Daily's answers as given, and what is sent of them
     roundRecord.ts         the round on screen, told to records.ts by every game
@@ -176,6 +178,7 @@ src/
     LeagueCard.tsx, LeagueTable.tsx, LeagueResult.tsx, LeagueHelp.tsx, BoardList.tsx   leagues: the card, its scores, a Daily's place in it, how they work; and a public board
     NameChoice.tsx, NameGate.tsx, ChangeName.tsx   a player name: choosing one, asking for it, and changing it in Settings
     LeaveBeta.tsx, ProgressFile.tsx   leaving the beta, and progress as a file, both in Settings
+    ImportedNote.tsx       the window in a copy that has just imported an account: it is played here from now on
     Recovery.tsx           a screen that didn't load, progress that can't be saved, and what is offered then
     useLoad.ts             something loaded from the beta's API for a screen
     SoundToggle.tsx, sound.ts, Segmented.tsx (one of a few choices), Switch.tsx (on or off), Icon.tsx, MetricIcon.tsx, people.tsx, column.ts, theme.ts
