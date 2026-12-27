@@ -1,0 +1,277 @@
+/* --- Round frame (Phase 3d, WM #1/#3) -------------------------------------------------------------
+   One line of header, the question, the map taking what's left, and an answer dock pinned to the
+   bottom of a phone screen with the feedback and Next. min-height and sticky only: with large text or
+   the keyboard up the page may still scroll; nothing is clipped. */
+.round-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  min-height: var(--tap-min);
+}
+.round-bar .home-link {
+  color: var(--color-ink);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-min);
+  min-width: var(--tap-min);
+  font-weight: var(--weight-strong);
+}
+.round-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  line-height: 1.2;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.round-scope {
+  color: var(--color-ink-soft);
+  font-weight: normal;
+}
+.round-stats {
+  margin: 0;
+  display: inline-flex;
+  gap: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-strong);
+}
+.round-score {
+  font-family: var(--font-display);
+}
+/* The marks keep their size; the title gives way. */
+.round-bar .progress-pill {
+  flex: none;
+}
+@container app (max-width: 760px) {
+  /* The progress panel isn't needed to play: it waits until the round is over. */
+  .in-round .side-card {
+    display: none;
+  }
+  .in-round .layout-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container app (max-width: 520px) {
+  .in-round.app-shell {
+    padding: 0.5rem;
+    gap: 0.5rem;
+  }
+  .round-bar-home {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  /* No card inside a card: the question uses the screen's width. */
+  .in-round .quiz-card {
+    padding: 0.5rem 0.25rem;
+    border: 0;
+    box-shadow: none;
+    background: transparent;
+    gap: 0.6rem;
+  }
+  /* Skip and Submit side by side, a third and two thirds (WM, 15 Dec 2026); Next full width. */
+  .in-round .answer-dock .actions-row {
+    flex-direction: row;
+  }
+  .in-round .answer-dock .actions-row .button {
+    flex: 1 1 0;
+    width: auto;
+  }
+  .in-round .answer-dock .actions-row .skip + .button {
+    flex-grow: 2;
+  }
+  /* The dock sticks within the whole question card, not just its form: on map questions the form holds
+     only the dock, so it had no room to stick and Next could sit below the screen (WM, 6 Dec 2026). The
+     form's children join the card's grid; the form still submits. */
+  .in-round .answer-form {
+    display: contents;
+  }
+  /* Clear of the dock when scrolled into view (a "pin first" message on a short phone). */
+  #answer-error {
+    scroll-margin-bottom: 6rem;
+  }
+  /* At the foot of the screen, whatever the keyboard does: nothing is typed in it since the dial and the list of
+     names, and a keyboard's measure left from an earlier screen stood it over the middle of the globe (WM, 25 Dec 2026). */
+  .answer-dock {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    display: grid;
+    gap: 0.5rem;
+    padding: 0.5rem 0 max(0.5rem, env(safe-area-inset-bottom));
+    background: var(--color-bg);
+  }
+  .answer-dock .feedback {
+    padding: 0.6rem 0.75rem;
+    gap: 0.35rem;
+  }
+  .answer-dock .feedback-answers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* A map question: the map keeps its place when the answer comes, and the feedback lies over its foot, above the
+     button (the map shows the answer in what is left of it: surfaces/fitScreen.ts). It adds nothing to the page's
+     height, so a map answer fits the screen like any other (it was 170 px taller than a 390 × 664 phone). The same
+     over the four options of a Chinese name: the card says which was right. */
+  .in-round .quiz-card:is(.pinned, .chosen) .feedback-slot {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+  }
+  /* Likewise what is missing ("Tap the map to drop your pin first."): a map never changes its size for a line of text. */
+  .in-round .quiz-card:is(.pinned, .chosen) .answer-dock > .error-text {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    margin: 0;
+    padding: 0.4rem 0.6rem;
+    border: var(--line-w) solid var(--color-line);
+    background: var(--color-surface);
+  }
+  .answer-dock > .error-text {
+    margin: 0;
+  }
+}
+
+/* An estimate (Population, Area): its dial is in the answer dock with Submit under it (ui/Dial.tsx; a typed box with
+   unit buttons until the Daily plan's package 7). The place's outline takes the room between the question and the dock. */
+.answer-entry {
+  display: grid;
+  gap: 0.35rem;
+}
+.answer-entry .error-text {
+  margin: 0;
+  line-height: 1.3;
+}
+@container app (max-width: 520px) {
+  /* Every kind of question fills the screen and ends in the dock, so its button is in one place whatever is asked:
+     Submit, the map's Drop pin, Next question (board A3; WM, 23 Dec 2026). */
+  .in-round .quiz-card:is(.dialled, .picked, .pinned, .chosen) {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100svh - 72px);
+  }
+  .in-round .quiz-card:is(.dialled, .picked, .pinned, .chosen) .answer-dock {
+    margin-top: auto;
+  }
+  /* A Chinese name to match: the name takes the room the four options leave. */
+  .in-round .quiz-card.chosen > .local-name-card {
+    flex: 1 1 0;
+    min-height: 3.75rem;
+    display: grid;
+    place-items: center;
+    padding-block: 0.25rem;
+  }
+  .in-round .quiz-card.chosen .local-name-text {
+    min-height: 0;
+    margin: 0;
+  }
+  /* The smallest phones (375 × 548): the options draw closer, so all four and the name are in sight above the button. */
+  @media (max-height: 600px) {
+    .in-round .quiz-card.chosen .dimension-picker {
+      padding: 0.5rem;
+      gap: 0.25rem;
+    }
+    .in-round .quiz-card.chosen .option-grid {
+      gap: 0.35rem;
+    }
+    /* A first Daily that opens on a Chinese name: the rule's line is one more thing to fit, once in a player's life.
+       The options' heading is kept for a screen reader only, the options are as low as a finger allows (44 px), and
+       the name is smaller. */
+    .in-round .quiz-card.chosen:has(> .first-rule) > .first-rule {
+      padding-block: 0.3rem;
+    }
+    .in-round .quiz-card.chosen:has(> .first-rule) > .local-name-card {
+      min-height: 2.25rem;
+      padding-block: 0;
+    }
+    .in-round .quiz-card.chosen:has(> .first-rule) .local-name-text {
+      font-size: 2.1rem;
+    }
+    .in-round .quiz-card.chosen:has(> .first-rule) .dimension-picker {
+      padding-block: 0.35rem;
+    }
+    .in-round .quiz-card.chosen:has(> .first-rule) .dimension-picker legend {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .in-round .quiz-card.chosen:has(> .first-rule) .option-button {
+      min-height: 44px;
+      padding-block: 0.25rem;
+    }
+  }
+  /* The map takes the room between the question and the button (its height is measured: surfaces/fitScreen.ts). A
+     globe's frame takes all of it, and the globe is drawn over the whole frame, in the middle (board A4; Globe3D). */
+  .in-round .quiz-card.pinned > .location-surface,
+  .in-round .quiz-card.pinned .globe-surface {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+  }
+  .in-round .quiz-card.pinned .globe-canvas {
+    flex: 1 1 auto;
+    display: grid;
+    align-content: center;
+  }
+  .in-round .quiz-card.pinned .map-slack {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  /* The outline takes whatever height the question and the dock leave, down to none. The same for an answer picked from a
+     list (Outline, Capital): its field is above the dock. */
+  .in-round .quiz-card:is(.dialled, .picked) > .outline-preview {
+    flex: 1 1 0;
+    min-height: 0;
+    padding: 0;
+    position: relative;
+    overflow: hidden;
+  }
+  .in-round .quiz-card:is(.dialled, .picked) > .outline-preview svg {
+    position: absolute;
+    inset: 0.5rem;
+    margin: auto;
+    width: calc(100% - 1rem);
+    height: calc(100% - 1rem);
+    max-width: 260px;
+    max-height: 220px;
+  }
+  /* In these the keyboard is the window's (ui/NamePicker): the buttons stay put behind it, or they would cover the field for
+     a moment as it closes. */
+  .in-round .quiz-card:is(.picked, .silhouette) .answer-dock {
+    bottom: 0;
+  }
+  /* An outline to name is the question itself, so it's drawn larger. */
+  .in-round .quiz-card.picked > .outline-preview svg {
+    max-width: 320px;
+    max-height: 280px;
+  }
+}
+@container app (max-width: 520px) {
+  .globe-controls {
+    flex-wrap: nowrap;
+    gap: 4px 8px;
+    margin-top: 4px;
+    font-size: var(--text-sm);
+  }
+  .globe-controls .button {
+    width: auto;
+    flex: 1 1 auto;
+  }
+  /* Skip beside Drop pin or Submit: the same thirds as in the answer dock. */
+  .globe-controls .skip {
+    flex: 1 1 0;
+  }
+  .globe-controls .skip + .button {
+    flex: 2 1 0;
+  }
+}

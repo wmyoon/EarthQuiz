@@ -1,0 +1,339 @@
+/* Gate 3, R1-5: phone rounds use the whole screen. The card fills the height below the round bar, and
+   the answer area sits at the bottom; the middle (outline, map) takes what's left. China's map is wider
+   than tall, so it keeps the full width rather than being cropped, sits still under a larger prompt,
+   and the answer lies over it (.characters-stage). */
+@container app (max-width: 520px) {
+  .in-round .quiz-card.silhouette,
+  .in-round .quiz-card.characters,
+  .in-round .quiz-card.bigger,
+  .in-round .quiz-card.spot {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100svh - 72px);
+  }
+  .in-round .quiz-card.silhouette > .answer-dock {
+    margin-top: auto;
+  }
+  /* The card's gap already spaces the prompt from the map: no margin as well (it made a 375×548
+     phone scroll by 5 px; WM, 8 Dec 2026). */
+  .in-round .quiz-card.characters .characters-prompt {
+    margin-bottom: 0;
+    padding-block: 0; /* the same gap under the question as the other single-kind games */
+  }
+  /* The Characters map stays right under the prompt: centring it would move it when feedback appears. */
+  .in-round .quiz-card.characters .world-map-wrap {
+    margin-block: 0.5rem 0;
+  }
+  /* Silhouette's steady stage: the outline takes the height the rest leaves, and the rest is the same height from
+     the first view to the answer (the heading, six clue slots, the dock), so the outline never moves or shrinks as
+     clues arrive, and the page never needs scrolling. */
+  .in-round .quiz-card.silhouette > .outline-preview {
+    flex: 1 1 0;
+    min-height: 96px;
+    position: relative;
+    overflow: hidden;
+  }
+  .in-round .quiz-card.silhouette > .outline-preview svg {
+    position: absolute;
+    inset: 0.5rem;
+    width: calc(100% - 1rem);
+    height: calc(100% - 1rem);
+    max-height: none;
+  }
+  /* One height, whether it asks the question or gives the answer, on one line or two. */
+  .in-round .quiz-card.silhouette > .silhouette-head {
+    flex: none;
+    height: 2.75rem;
+    margin-bottom: 0;
+  }
+  .in-round .quiz-card.silhouette > .silhouette-head h2 {
+    line-height: 1.15;
+  }
+  .in-round .quiz-card.silhouette > .silhouette-head h2[data-long] {
+    font-size: var(--text-md);
+  }
+  /* Nothing scrolls, so the dock is simply the card's foot: at the answer, Next and the card; in play the buttons
+     alone, and the taller boxes above have the rest (.clue-grid). */
+  .in-round .quiz-card.silhouette > .answer-dock {
+    position: static;
+    flex: none;
+    box-sizing: border-box;
+    min-height: calc(120px + 0.5rem + max(0.5rem, env(safe-area-inset-bottom)));
+    align-content: end;
+    grid-template-columns: minmax(0, 1fr); /* never wider than the card, whatever is written in it */
+  }
+  .quiz-card.silhouette .answer-dock .silhouette-reveal {
+    box-sizing: border-box;
+    height: 64px;
+    padding: 0 0.75rem 0 0.5rem;
+    gap: 0.6rem;
+  }
+  .quiz-card.silhouette .silhouette-reveal .mini-globe {
+    width: 48px;
+    height: 48px;
+  }
+  /* The field's label is in the heading above; it stays for screen readers. */
+  .quiz-card.silhouette .name-picker > span:first-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  /* The question keeps the single-kind games' heading size; the characters are a little larger, on the
+     same line height, so the heading sits where Quick Pick's and Silhouette's do (visual consistency). */
+  .in-round .characters-abbr,
+  .in-round .characters-q.abbr {
+    font-size: 1.8em;
+  }
+}
+
+/* A short phone (an iPhone SE): the heading, the answer card and the outline's margin each give a little, so the outline
+   is nearly as large at first sight as when the whole screen below the heading was its own. */
+@media (max-height: 600px) {
+  @container app (max-width: 520px) {
+    .in-round .quiz-card.silhouette > .silhouette-head {
+      height: 2.25rem;
+    }
+    .in-round .quiz-card.silhouette > .silhouette-head h2[data-long] {
+      font-size: 0.9375rem;
+    }
+    .in-round .quiz-card.silhouette > .outline-preview svg {
+      inset: 0.25rem;
+      width: calc(100% - 0.5rem);
+      height: calc(100% - 0.5rem);
+    }
+    .in-round .quiz-card.silhouette > .answer-dock {
+      min-height: calc(112px + 0.5rem + max(0.5rem, env(safe-area-inset-bottom)));
+    }
+    .quiz-card.silhouette .answer-dock .silhouette-reveal {
+      height: 56px;
+    }
+    .quiz-card.silhouette .silhouette-reveal .mini-globe {
+      width: 40px;
+      height: 40px;
+    }
+    .quiz-card.silhouette .silhouette-reveal .score-chip {
+      padding-block: 0;
+    }
+    .quiz-card.silhouette .silhouette-reveal .reveal-fact {
+      font-size: var(--text-xs);
+    }
+  }
+}
+
+/* Silhouette's answer card: one row, the place on a small globe, then the score and a fact. */
+.silhouette-reveal {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.silhouette-reveal .mini-globe {
+  flex: none;
+}
+.silhouette-reveal-text {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.1rem 0.6rem;
+}
+/* The score, and beside it why an outline not solved still scores (a neighbour found, World). */
+.silhouette-reveal-score {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.silhouette-reveal .reveal-note {
+  min-width: 0;
+  font-size: var(--text-xs);
+  line-height: 1.15;
+  color: var(--color-ink-soft);
+}
+/* For a chip in words, a little shallower than elsewhere. A disc's size is fixed: this no longer changes it. */
+.silhouette-reveal .score-chip {
+  padding-block: 0.1rem;
+}
+/* Two lines at most, under the score: a long capital (Bandar Seri Begawan) on the narrowest phone. */
+.silhouette-reveal .reveal-fact {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 0.8125rem;
+  line-height: 1.15;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+/* The row is as wide as the card whatever name Guess carries. */
+.quiz-card.silhouette .guess-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* Guess names what it will send; a long name is cut short, never the word. */
+.guess-button {
+  min-width: 0;
+  overflow: hidden;
+}
+.guess-button > span {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.give-up.sure {
+  border-color: var(--color-accent);
+  color: var(--color-accent-strong);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+/* The steady outline (Silhouette): neighbours come in by the scene pulling back about its middle, eased. Reduce
+   Motion turns every transition and animation off (above), so then it simply changes. */
+.outline-preview:is(.steady, .turned) svg > path {
+  --pull: var(--zoom, 1);
+  transform: scale(calc(var(--size, 1) * var(--pull))) translate(var(--shift, 0px, 0px)) rotate(var(--turn, 0deg));
+  transform-origin: var(--middle);
+}
+.outline-preview.steady svg > path {
+  transition: transform 250ms var(--ease-out);
+}
+/* Rotated, once answered: it turns upright, slowly enough to be followed. */
+.outline-preview.steady.righted svg > path {
+  transition: transform 700ms ease-in-out;
+}
+.outline-preview.steady .outline-around {
+  animation: outline-around-in 250ms var(--ease-out) backwards;
+}
+@keyframes outline-around-in {
+  from { opacity: 0; }
+}
+.outline-preview .outline-shape.solved {
+  stroke: var(--color-correct);
+  stroke-width: 2px;
+}
+
+/* Silhouette: what the arrows mean (WM, 7 Dec 2026: far guesses' arrows were unclear). */
+.guess-key {
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+/* A chip sits level with the first line of its headline, however many lines that takes. */
+.feedback-row {
+  align-items: flex-start;
+}
+
+/* Quick Pick's XP catch-up line: the same quiet note as the level bar's (visual consistency, 12 Dec 2026). */
+/* …and every other quiet note on a summary ("Your best with this setup: n"). */
+.round-summary .meta,
+.round-summary .xp-catch-up {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--color-ink-soft);
+}
+
+/* The running score in every round bar says what it counts, so "1/5  0 marks" never reads as two counts. (Marks
+   since the games went over to them; it was "pts".) */
+.round-score.chain::after {
+  content: ' chain';
+  font-size: 0.75em;
+  font-weight: 400;
+  color: var(--color-ink-soft);
+}
+.round-score.marks::after {
+  content: ' marks';
+  font-size: 0.75em;
+  font-weight: 400;
+  color: var(--color-ink-soft);
+}
+.round-score.marks[data-one]::after {
+  content: ' mark';
+}
+
+/* Number-key chips only help with a keyboard: not shown on touch screens. */
+@media (hover: none) and (pointer: coarse) {
+  .choice-key { display: none; }
+  .choice-option { padding-inline: 0.5rem; }
+}
+
+/* Silhouette's reveal: the fact beside the globe reads as part of the answer, in ink. */
+.reveal-row .reveal-fact { margin: 0; font-size: var(--text-sm); color: var(--color-ink); }
+
+/* "Why?" inside the XP note: an inline link, so it keeps its 44 px touch area as an invisible halo
+   rather than making the line 44 px tall and pushing the summary apart. */
+.round-summary .xp-catch-up .text-button {
+  min-height: 0;
+  padding: 0;
+  position: relative;
+  font-size: inherit;
+}
+.round-summary .xp-catch-up .text-button::after {
+  content: '';
+  position: absolute;
+  inset: -0.85rem -0.5rem;
+}
+
+/* Characters, once answered: the zoom strip steps out of the frame (the map itself stays put), and the answer lies over
+   the map, so nothing moves or scrolls. Next is at the map's foot (China is drawn above it: NEXT_ROOM in Characters.tsx);
+   the score card is just above it, or at the top of the map for a place in the south. */
+.characters-stage {
+  position: relative;
+  width: 100%;
+  max-width: calc(min(46vh, 480px) * 2.2);
+  margin-inline: auto;
+}
+.characters-stage:has(> .answer-dock) .map-footer {
+  display: none;
+}
+.characters-stage > .answer-dock {
+  position: absolute;
+  inset: auto 0.5rem 0.5rem;
+  z-index: 2;
+  padding: 0;
+  background: none;
+}
+.characters-stage > .answer-dock.top {
+  inset: 0.5rem 0.5rem auto;
+}
+.characters-stage > .answer-dock .feedback {
+  padding: 0.5rem 0.75rem;
+  margin: 0;
+}
+.characters-stage > .answer-dock .feedback p {
+  margin: 0;
+}
+
+.reveal-row .reveal-fact strong { font-weight: var(--weight-strong); }
+/* Every round bar carries a ? (first the Daily's; all of them since 13 Dec 2026), so on a phone it names just
+   the game (its start screen and summary name the scope): the title then fits whole however the score grows. */
+@container app (max-width: 520px) {
+  .round-bar:has(.help-toggle) .round-scope,
+  .round-title.qualified > .round-scope:last-child {
+    display: none;
+  }
+}
+/* "Free Practice" (WM's name of 26 Dec 2026; "Free Play" fitted) is 3 to 23 px longer than a phone's bar has beside a
+   round's marks, six of them in 中国: there the name stands on two lines, whole, in the height the bar already has. */
+@container app (max-width: 520px) {
+  .round-bar:has(.help-toggle) .round-title.stacks {
+    white-space: normal;
+    line-height: 1.1;
+  }
+}
+/* On the narrower iPhones (375) the bar's parts stand a little closer: "Characters" was cut short beside "10/10  100 marks". */
+@container app (max-width: 380px) {
+  .round-bar {
+    column-gap: 0.5rem;
+  }
+}
+/* The score holds a slot wide enough for "100 marks", so "1/5" beside it stays put as the score grows. */
+.round-score.marks,
+.round-score.chain {
+  display: inline-block;
+  min-width: 4.4em;
+  text-align: left; /* reads "1/5  2 marks", with the room for more digits after it */
+}

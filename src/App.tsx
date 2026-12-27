@@ -413,7 +413,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
   const measure = useMeasure();
   const { isNumeric: isNumericQuestion, typed, parsedRaw } = parseGuess(currentDimension, textGuess, measure);
-  // How it's answered shapes the card (styles.css): an estimate is set on a dial in the dock; a place or a city is
+  // How it's answered shapes the card (styles/round.css): an estimate is set on a dial in the dock; a place or a city is
   // picked in a window over the round; a pin goes on the map; a Chinese name is chosen from four. In each the picture
   // takes the room that's left, so the button at the foot is in one place whatever is asked.
   const answerKind = isNumericQuestion ? 'dialled' : isPicked(currentDimension) ? 'picked' : currentDimension === 'location' ? 'pinned' : 'chosen';

@@ -60,7 +60,7 @@ const Confetti = () => (
   </div>
 );
 
-/** How long level 2's band takes to cross the screen; answers wait for it (its animation in styles.css). */
+/** How long level 2's band takes to cross the screen; answers wait for it (its animation is in styles/size-off-chain.css). */
 const BAND_MS = 2200;
 
 const LEAVE_NOTE = 'Save and leave keeps your chain: Size Off will say Resume on the Games page, and a new pair will be waiting. Quit round throws this chain away.';

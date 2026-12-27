@@ -1041,6 +1041,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .front-answer[open]::backdrop {
-    animation: none; /* the app's own rule (styles.css) does not reach a backdrop */
+    animation: none; /* the app's own rule (styles/feedback.css) does not reach a backdrop */
   }
 }

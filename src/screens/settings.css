@@ -144,7 +144,7 @@
   text-align: left;
   text-decoration: none;
   cursor: pointer;
-  touch-action: manipulation; /* a row that is a link, as every button: Safari doesn't hold its tap back (styles.css) */
+  touch-action: manipulation; /* a row that is a link, as every button: Safari doesn't hold its tap back (styles/base.css) */
 }
 .setting.is-go:first-of-type .go-hit {
   padding-top: 0;

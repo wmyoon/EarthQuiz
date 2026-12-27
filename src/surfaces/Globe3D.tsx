@@ -80,7 +80,7 @@ const PinShadow = () => (
   </>
 );
 
-/** How far it stands up from its place once the answer is in (px): .pin-rest in styles.css. */
+/** How far it stands up from its place once the answer is in (px): .pin-rest in styles/globe.css. */
 const PIN_HEAD = 32;
 
 const RING_RGB = '153, 15, 61';
@@ -213,7 +213,7 @@ const Globe3D = ({ units, contextGeometries, borderless = false, guess, onGuess,
   }, []);
   // In a round the frame is as tall as the screen has left between the question above it and the button at the foot
   // (fitScreen.ts), so the whole question fits a 375×548 phone without scrolling (WM, 8 Dec 2026). It asks for no more
-  // than its width, and on a tall phone it takes the rest (styles.css). Until that is measured, the screen less 214 px.
+  // than its width, and on a tall phone it takes the rest (styles/round.css). Until that is measured, the screen less 214 px.
   const [screenH, setScreenH] = useState(() => window.visualViewport?.height ?? window.innerHeight);
   useEffect(() => {
     const onResize = (): void => setScreenH(window.visualViewport?.height ?? window.innerHeight);

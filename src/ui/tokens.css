@@ -209,7 +209,7 @@
   }
 }
 
-/* Legacy names used by styles.css, shell.css and dial.css, mapped onto the tokens (old rules restyle in one place). */
+/* Legacy names used by styles/, shell.css and dial.css, mapped onto the tokens (old rules restyle in one place). */
 :root {
   --bg-start: var(--color-bg);
   --bg-end: var(--color-bg);

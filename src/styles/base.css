@@ -1,0 +1,248 @@
+/* The page itself, its cards, buttons and grid. */
+
+/* Unused by any rule: changing its value gives the built stylesheet a new address. On 14 Dec 2026 the old
+   address was cached holding the HTML page (public/404.html explains), so it had to move. */
+:root {
+  --styles-version: "2026-12-14";
+}
+
+
+
+* {
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  position: relative;
+  /* clip, not hidden: hidden makes body a scroll container, which stopped the answer dock sticking to the
+     bottom of the screen (WM, 6 Dec 2026: Next off the bottom of an iPhone). */
+  overflow-x: clip;
+  color: var(--ink);
+  font-family: var(--font-body);
+  background: var(--bg-start);
+}
+
+h1,h2,h3 {
+  margin: 0;
+  line-height: 1.1;
+  font-family: var(--font-display);
+  font-weight: var(--weight-display);
+  letter-spacing: -0.01em;
+  text-transform: none;
+}
+
+p {
+  margin: 0;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+strong {
+  color: var(--ink);
+}
+
+button, input, select {
+  font: inherit;
+  border-radius: 0;
+}
+/* One corner for every button, field and stepper: the 6 px that cards, switches and search boxes have (WM chose it from
+   three, 24 Dec 2026). It was square on pages and 10 px in windows. Tiles, tabs and the rows of a list are not buttons
+   to look at and keep their own shape; the halves of one control are square where they meet. */
+.button,
+.map-zoom,
+.name-picker-field,
+input[type='text'],
+select,
+textarea {
+  border-radius: var(--radius-md);
+}
+
+/* Whenever the page is zoomed in at all, Safari holds a tap back for a third of a second in case a second one follows (a
+   double tap zooms). Not on a button (WM, 15 Dec 2026); pinching still zooms. */
+button {
+  touch-action: manipulation;
+}
+
+:focus-visible {
+  /* 2 px in the focus colour: the 1 px line colour was faint in dark mode (Gate 2, R13-3). */
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* "Import progress" is a label round a visually hidden file input: show focus on the label. */
+.progress-file label:focus-within {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.app-shell {
+  position: relative;
+  z-index: 1;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: clamp(1rem, 1.6vw, 1.4rem);
+  display: grid;
+  gap: 1.5rem;
+}
+
+/* CARDS */
+.card {
+  background: var(--surface);
+  border: var(--line-w) solid var(--color-line);
+  padding: 1.5rem;
+  border-radius: var(--radius-md);
+  /* Hard shadow in swiss style */
+  box-shadow: var(--shadow-card);
+}
+
+.center-card {
+  text-align: center;
+  display: grid;
+  gap: 0.8rem;
+  justify-items: center;
+  padding-block: 2.5rem;
+}
+
+.eyebrow {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--color-accent);
+  font-weight: 700;
+  font-family: var(--font-body);
+}
+
+/* HERO */
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(220px, 0.8fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.hero > div:first-child {
+  display: grid;
+  gap: 1rem;
+}
+
+.hero h1 {
+  font-size: clamp(2rem, 3vw, 3rem);
+}
+
+.hero p {
+  max-width: 60ch;
+}
+
+/* BUTTONS */
+.option-button {
+  border: none;
+  border-right: var(--line-w) solid var(--color-line);
+  background: var(--surface);
+  min-height: 48px;
+  padding: 0.5rem 1rem;
+  color: var(--ink);
+  font-weight: 700;
+  cursor: pointer;
+  text-transform: none;
+  letter-spacing: 0.05em;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+/* For a real pointer only, on every answer and list option (as .button below): iOS keeps :hover on the spot last
+   tapped, so whichever option appeared where Next had been looked chosen (WM, 15 Dec 2026). */
+@media (hover: hover) {
+  .option-button:hover {
+    background: var(--surface-soft);
+  }
+}
+
+.option-button.selected {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.option-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.option-grid .option-button {
+  border: var(--line-w) solid var(--color-line);
+  /* no negative margin tricks, just simple grid */
+}
+
+/* ACTIONS ROW. Side by side, the main (highlighted) button is on the right (WM, 15 Dec 2026); stacked, it is on top. */
+.actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.button {
+  border: var(--line-w) solid var(--color-line);
+  background: var(--surface);
+  min-height: 48px;
+  padding: 0.5rem 1.5rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  transition: transform 150ms ease, box-shadow 150ms ease;
+  box-shadow: var(--shadow-card);
+}
+
+/* The lift is for a real pointer: on a phone a tap leaves :hover stuck, nudging the button out of line. */
+@media (hover: hover) {
+  .button:hover:not(:disabled) {
+    transform: translate(-1px, -1px);
+    box-shadow: var(--shadow-card);
+  }
+}
+
+.button:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: var(--shadow-card);
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
+
+.button.primary {
+  color: var(--color-fill-ink);
+  background: var(--color-fill);
+  border-color: var(--ink);
+}
+
+.button.secondary {
+  color: var(--ink);
+  background: var(--surface-soft);
+}
+
+/* LAYOUT GRID */
+.layout-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(290px, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.quiz-card, .side-card {
+  display: grid;
+  gap: 1rem;
+}
+
+/* One column that may shrink below its content (a canvas must never widen the card). */
+.quiz-card {
+  grid-template-columns: minmax(0, 1fr);
+}
