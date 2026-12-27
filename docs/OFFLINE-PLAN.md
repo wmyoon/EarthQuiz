@@ -38,8 +38,8 @@ orientation: tablets play sideways too. Its icons are drawn from `docs/brand/ear
 `vite.config.ts`, and `src/app/serviceWorker.ts` registers it once the page has loaded.
 
 - **What it stores:** every screen's code, the fonts and images, and both maps' simplified data: 114 files, about 2.8 MB
-  compressed, at v0.8.1. Left out are the two full-resolution registries (16 MB, which production never loads) and the
-  social preview image. `e2e/offline.spec.ts` checks the list.
+  compressed, at v0.8.1. Left out are the two full-resolution registries (16 MB, which production never loads), the
+  outlines' single files (`outlines.json` has them all), the social preview image and `_routes.json`. `e2e/offline.spec.ts` checks the list.
 - **What it answers:** `/` alone. `/api/*` is never cached, and the public pages, `robots.txt`, `sitemap.xml` and
   `llms.txt` open as themselves.
 - **Where it runs:** the live site and staging. Not in development, and not on pull request previews, where each push
@@ -51,7 +51,7 @@ out as `/sw.js`, and each device deletes its stored files and unregisters on its
 and progress isn't touched.
 
 **Updates** (`src/app/appUpdate.ts`; WM, 16 December 2026). A new version is stored in the background while the old one
-keeps running, and an open tab looks for one when the player comes back to it or opens the Games page.
+keeps running, and an open tab looks for one when the player comes back to it, or opens Home or the Games page.
 
 - **Asked for:** once it is stored, Home and the Games page show "A new version is ready", with Later and Update. The
   line under it is `public/whats-new.json`, shown only when it has changed (section 5 of

@@ -5,9 +5,10 @@ Cloudflare project and database names, the storage keys and the Daily's seeds ke
 would lose players' progress or change the Daily's questions.
 
 A geography quiz for the browser: World countries and China's provinces (PRC ADM1), on a 3D globe
-(with a flat-map fallback) or equal-area maps. The site is static and needs no sign-up: progress stays in the browser
-(`localStorage`, key `geofusion-v3`), and the app makes no third-party requests. The closed beta adds a small server of
-its own, for leagues and records of play ("Beta API", below).
+(with a flat-map fallback) or equal-area maps. The site is static, and there is no email or password to give: progress
+stays in the browser (`localStorage`, key `geofusion-v3`). While the beta runs, playing on the live site means joining
+it, and a small server of its own keeps the leagues and the records of play ("Beta API", below). The app itself makes
+no third-party requests; Cloudflare adds its visitor counter to the pages it serves.
 
 ## Scopes
 
@@ -137,8 +138,8 @@ tighter for small shapes; any self-intersection is refined away; island states k
 Maps are drawn in proper projections, never raw longitude/latitude: Equal Earth (World), Albers equal-area
 conic 25°N/47°N, 105°E (China), and Lambert azimuthal equal-area centred on each shape (outline previews).
 
-The app loads the `.min.json` files (the full-resolution files are only tried in dev). The selected scope
-loads first; the other is fetched in the background.
+The app loads the `.min.json` files (the full-resolution files are only tried in dev), and only the chosen scope's: the
+other's are fetched when it is chosen.
 
 `npm run build:data:patch` (`scripts/patch-missing-countries.mjs`) fills gaps the World Bank build leaves:
 countries with manual figures in `scripts/manual-overrides.json` (Israel, South Sudan, Kosovo) become
@@ -171,7 +172,8 @@ the cities'. `scripts/build-china-outlines.py` and `scripts/add-china-outlines.m
 
 ## Scoring rules
 
-All rules are pure functions in `src/engine/scoring.ts`, covered by `npm test`. Every answer is marked out of
+All rules are pure functions in `src/engine/`, covered by `npm test`: the table, the medals and what is shared are in
+`scoring.ts`, a game's own rules in its own file, XP and levels in `levels.ts`. Every answer is marked out of
 **10** (a five-question round out of 50). Behind each mark is an exact score out of 5,000: the mark is that score
 over 500, rounded down. The exact score is kept and sent with a Daily, and settles league rows with the same marks.
 
@@ -196,14 +198,15 @@ runs in a straight line.
   miss.
 - **Estimates** go by `max(guess / true, true / guess)`, so half and double score the same.
 - **Location:** on China's map the distances are two fifths of the table's (60 km to 1,400 km; 0 from 2,000 km).
-  "Knew it" (for spaced repetition) needs the pin inside the border or within the 9's line.
+  "Knew it" (for spaced repetition) needs the pin inside the border or within the 9's line. For a small place, a pin
+  within 25 km of its coast counts as inside (`src/lib/smallPlaces.ts`).
 - **Names (outline, capital):** picked from a list, so 10 or 0. A capital's list (`src/engine/capitals.ts`) has every
   capital, the second cities that are right too, and famous cities that are no capital. A name typed in a version
   from before the lists still gets part credit for a close spelling (outline 3,500 / 2,000, capital 4,000 / 2,500).
 - **Hints** cost 2 marks (1,000). The Daily has none.
 - **The other games** are totalled in the same marks, and their results, bars and bests show them:
-  - **Silhouette:** 10, 9, 7, 6, 4, 3 by the guess it took (1 for a neighbour found, World only). Five outlines: out
-    of 50.
+  - **Silhouette:** 10, 9, 7, 6, 4, 3 by the guess it took. Not solved after all six: 1 if a guess was a neighbour (World only), else
+    0, as for giving up. Five outlines: out of 50.
   - **Quick Pick:** 10 in the first second and one less each second after, never under 1 for a right pick. Ten questions
     in World (out of 100), eight in 中国 (out of 80), fewer in a small region.
   - **Characters:** 10 on the first try, 5 on the second. Ten places: out of 100.
@@ -212,16 +215,16 @@ runs in a straight line.
     points of the game's exact score. (A game begun before a level was chosen for all five went from easy to hard,
     worth more as it went: `LEVEL_MARKS` marks such a game to its end.)
   - **Size Off** has no marks: its score is the chain.
-  - Each result has a link, "How scoring works", to these rules in words (`src/engine/gameScoring.ts`).
-- **Bests** are in marks, under keys of their own (`marks:…`). Nothing from before the marks was converted: an old
-  best in points is left in the store unread, except Capital Flight's, which still says the game has been played. A
-  row in Results' recent rounds keeps the scale it was played in ("30 out of 50", or "15,000 / 25,000" from before).
+  - Each result but Size Off's has a link, "How scoring works", to these rules in words (`src/engine/gameScoring.ts`).
+- **Bests** are in marks, under keys of their own (`marks:…`); Size Off's is a chain (`bigger2:…`). Nothing from before
+  the marks was converted: an old best in points stays in the store, never shown. Two are still looked for, as a sign
+  that the game has been played: Capital Flight's, and Quick Pick's, which sets the level it opens at. A row in Results' recent rounds keeps the scale it was played in ("30 out of 50", or "15,000 / 25,000" from before).
   What the beta records of a round stays in exact points.
 - **Skip** scores 0 and shows the answer. In the Daily it is sent as an answer with nothing in it.
 - **XP, Daily:** (600 + score ÷ 40) × the streak multiplier, which grows by 0.25 for every 7 days of streak, up
   to ×2 from day 28.
 - **XP, practice:** per answer, gold 4, silver 2, bronze 1, no medal 0. Size Off pays 4 a right answer plus a bonus for
-  a record chain, Quick Pick 4 for each right pick beyond guessing, and Review 18 a round. After 600 XP of practice in a UTC
+  a record chain, Quick Pick 4 for each right pick beyond guessing, and Review 18 a round that scored anything. After 600 XP of practice in a UTC
   day, a quarter.
 - **Levels:** level 2 costs 125 XP, and each level after costs 850 more than the one before.
 
@@ -386,13 +389,13 @@ listed for testers in the data policy (`src/beta/text.ts`, `src/beta/kept.ts`). 
   refused. There is no longest time, and a post needs no start (since 22 Dec 2026; before, a Daily over five
   minutes, with a question over 60 seconds, or with no start was stored as untimed).
 - **A copy of the app too old for the server:** every call carries the number of the Daily's draw rules the
-  copy plays by (`DAILY_DRAW`, in the `X-EarthQuiz-Draw` header). A copy that is behind, or whose tester the
-  server finds on an older beta text than the copy knows of, is refused, and says it needs updating
+  copy plays by (`DAILY_DRAW`, in the `X-EarthQuiz-Draw` header). A copy that is behind is refused, and
+  says it needs updating; so is one that doesn't know of a newer beta text that the server asks its tester to accept
   (`src/beta/outdated.ts`, `src/ui/OutdatedNote.tsx`).
 - **Rate limits** use the `rate_counters` table (`server/rateLimit.ts`). The IP address is never stored:
   the counter key is an HMAC of the day and the address with the Pages secret `IP_HASH_SECRET`.
 - **Retention:** `.github/workflows/beta-retention.yml` runs `scripts/retention.sql` daily on both
-  databases (12 months), once the repository variable `BETA_API_ENABLED` is `true`.
+  databases (12 months), once the repository variable `BETA_API_ENABLED` is `true`; on the live one, `BETA_LIVE` too.
 
 ### Configuration
 
@@ -403,7 +406,7 @@ answers 503 "The beta isn't open yet."
 
 **The live site's beta switch:** until the repository variable `BETA_LIVE` is `true`, the production
 deploy builds the app with `VITE_BETA=off` (no join prompt, no beta section, the beta's screens open
-Home, nothing sent), writes no `wrangler.toml` and runs no production migration, so the live `/api`
+the Games page, nothing sent), writes no `wrangler.toml` and runs no production migration, so the live `/api`
 answers 503. Staging and PR previews always have the beta. Set `BETA_LIVE` to `true` and redeploy
 (Actions → Deploy to Cloudflare Pages → Run workflow) to open it on the live site. Migrations run in `deploy.yml`
 (production) and

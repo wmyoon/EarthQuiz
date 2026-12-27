@@ -8,7 +8,7 @@ index.html                 entry page: title, description and structured data, a
                            crawlers read (the app replaces them as it starts)
 src/
   main.tsx                 mounts <Root>; loads fonts and the global CSS (ui/tokens.css, styles/, screens/home.css)
-  Root.tsx                 one screen per route; lazy-loads every screen except Home and the core round
+  Root.tsx                 one screen per route; lazy-loads every screen but Games, and what follows leaving the beta
   App.tsx                  the round screen for Free Practice (classic), the Daily, Pinpoint and Review: its state, and the
                            parts of app/ that draw it
   types.ts                 shared types: GeoScope, QuizDimension, registry records, QuestionResult
@@ -72,7 +72,7 @@ src/
     Front.tsx              Home (#/home): the Daily's banner and the globe, lit as the Earth is now and turned by hand, with the day's five places once the Daily is played and, under it, the one in front named as its row on the result is, whose answer opens there (app/AnswerRows.tsx); what the logo opens
     frontPlaces.ts         where a played Daily's five places are, what each was asked and marked, and the view of the globe that shows the most of them (Front.tsx)
     DailyBanner.tsx        Today's Daily as a page's headline, shared by Games and Home
-    UpdateNotice.tsx       Play's "A new version is ready" bar (src/app/appUpdate.ts)
+    UpdateNotice.tsx       the "A new version is ready" bar on Home and Games (src/app/appUpdate.ts)
     HeroGlobe.tsx          Home's globe (Front.tsx): static SVG first, then HeroGlobe3D.tsx (its scene: heroGlobeScene.ts) where the device can run it; reads the hand and says which place is in front (rules: engine/globeTurn.ts)
     globeHand.ts           the hand on Home's globe: a press read as a tap, a drag or a push (HeroGlobe.tsx)
     WarmUp.tsx             the warm-up on Home's globe, before today's Daily is begun: its words and Guess, under the globe (rules: engine/warmUp.ts)
@@ -92,10 +92,10 @@ src/
     Settings.tsx, settings.css   Settings, behind the gear, in a phone's order: name, sound, metric or imperial, instructions, backup, help and about, reset, delete
     About.tsx, about.css   About EarthQuiz in the app, opened from Settings: the words of the site's own page (pages/About.tsx)
     MiniGlobe.tsx          small static globe for reveals
-    Boards.tsx             Leagues (#/boards), a league's own page and its invitation; the public boards, while they are open
+    Boards.tsx             a league's own page and its invitation; Leagues and the public boards (#/boards), while those are open (until then the address opens Results)
     Welcome.tsx, LeftBeta.tsx   the beta's join window, and the end of leaving it
     BetaInfo.tsx           the data policy (#/beta)
-    DailyLinkDialog.tsx    the window over Home when a Daily is opened from a link
+    DailyLinkDialog.tsx    the window that asks before a Daily starts: over Games when one is opened from a link, and over Daily History when a day is picked
   engine/                  pure game rules, no DOM (covered by `npm test`)
     scoring.ts             the scoring table: an exact score out of 5,000, its mark out of 10 and its medal
     gameScoring.ts         how Quick Pick, Silhouette, Characters and Capital Flight are marked, in words (ScoringHelp.tsx)
@@ -128,12 +128,12 @@ src/
     league.ts              a league's tables, today's and the week's, and a player's place in words
     switch.ts              whether this build has the beta at all (VITE_BETA)
     state.ts               whether this device has joined, and which text it accepted
-    membership.ts          joining, accepting a new text, renaming and leaving
+    membership.ts          joining, accepting a new text, the first choice of a name, and an account brought in with a file
     accountCheck.ts        asking, as the app opens, whether the server still has this account
     outdated.ts            what is kept once the server has refused this copy as too old
     daily.ts               a Daily's answers as given, and what is sent of them
     roundRecord.ts         the round on screen, told to records.ts by every game
-    visits.ts, policy.ts, invite.ts   counts with no player: the join window shown or put off, the data policy opened, an invitation followed
+    visits.ts, policy.ts, invite.ts   the join window shown or put off, and the data policy opened by someone who hasn't joined, counted with no player; and an invitation accepted, remembered until its league is joined
   store/                   everything kept on the device
     progress.ts            the geofusion-v3 localStorage record (progress, settings, dailies, XP, streak…)
     round.ts               the round in progress (survives a refresh)
@@ -146,7 +146,7 @@ src/
     Globe3D.tsx            3D globe (lazy)
     landLoader.ts          the land of every 3D globe, built once in a worker (landWorker.ts, workerWindow.ts) by landBuild.ts (winding.ts) and drawn as one mesh by landMesh.ts
     useShownGlobe.ts       what the 3D globes that take no answer share (PaintedGlobe3D, FlightGlobe3D): sea, land, camera
-    globeCamera.ts         how the 3D globes follow a finger, and how near and far they go (Globe3D, Passport)
+    globeCamera.ts         how the 3D globes follow a finger, and how near and far they go (all three)
     Map2D.tsx              flat map (Equal Earth / Albers, drawn by components/WorldMapPicker.tsx)
     describe.ts            screen-reader text for the pin
     types.ts               what a map is given and gives back, whichever it is
@@ -156,7 +156,7 @@ src/
   ui/                      the app frame and shared widgets
     AppShell.tsx           top bar and tab bar
     keyboard.ts            where the on-screen keyboard is, so it never covers a typed field
-    press.ts               a button that still counts a touch when the finger slides a little (Quick Pick)
+    press.ts               a button that still counts a touch when the finger slides a little (Quick Pick, Capital Flight, Size Off)
     tokens.css, shell.css  design tokens (light and dark) and the shared layout
     Dial.tsx               the dial an estimate is answered on (its stops and hand rules: engine/dial.ts)
     EstimateScale.tsx      the scale on an estimate's answer, drawn (rules: engine/estimateScale.ts)
@@ -181,7 +181,7 @@ src/
     beta.css, dial.css, estimate-scale.css   the beta's windows and leagues, the dial, and the scale; logo.webp, the logo
     SettingRow.tsx         a row of Settings: a name, a line about it and its control, or a row pressed whole, with an arrow
     FourNames.tsx          four names to pick one from (Quick Pick, Capital Flight)
-    LevelChoice.tsx        what a round asks, chosen in the window before it (Pinpoint, Quick Pick, Characters)
+    LevelChoice.tsx        what a round asks, chosen in the window before it (every game with levels but Size Off)
     TesterNote.tsx         what a tester sends in their own words: the Feedback row and its box (Settings) and the form for a mistake in a question (an answer's window)
     measure.ts             the player's choice of metric or imperial
   lib/
@@ -225,12 +225,12 @@ public/data/               generated JSON: *-registry(.min).json, *-facts.json, 
                            outlines/ (an accurate outline per World place; outlines.json has them all in one)
 scripts/                   data build scripts (npm run build:data*), run-tests.ts and tests/ (the unit tests), and pages.ts
                            (makes the public pages and sitemap.xml in every build)
-e2e/                       Playwright tests, a file for each part of the app; shots.spec.ts takes the README's pictures and a
-                           PR's screenshots on request, and smoke.spec.ts checks a deployed site
+e2e/                       Playwright tests, a file for each part of the app; shots.spec.ts takes pictures of the screens
+                           on request, and smoke.spec.ts checks a deployed site
 docs/                      how a change goes live, versions, how offline works, and the plans and reports of the redesign
 .github/workflows/         ci.yml and browser-tests.yml check a pull request; deploy-staging.yml, deploy.yml and
                            deploy-reports.yml deploy; beta-retention.yml deletes old records each day; screenshots.yml
-                           retakes the README's pictures when asked
+                           takes a pull request's pictures when asked
 ```
 
 ## A round, in brief
@@ -261,10 +261,14 @@ sequenceDiagram
 
 Comments cite the finding or the decision behind a line. Where each kind is written down:
 
+`D1` is also the name of Cloudflare's database.
+
 | Code | What it is |
 |---|---|
 | `SEC-`, `COR-`, `MNT-`, `PERF-`, `TST-`, `OPS-` and a number | A finding of the audit of December 2026: [AUDIT.md](AUDIT.md) |
-| `C-01` to `C-13` | A finding of an earlier audit, of 13 December 2026, fixed that day; it has no document of its own |
+| `A-`, `C-`, `M-`, `P-`, `S-` and two digits | A finding of an earlier audit, of 13 December 2026, fixed that day; it has no document of its own |
 | `R9-2`, `F7`, `N3` | A finding of the redesign's review rounds. The [gate reports](docs/redesign/) sum the rounds up; the full lists weren't kept, so the comment itself says what matters |
-| `B1` to `B6`, `D1` to `D6` | An item of an improvement plan of December 2026 that was never committed; again, the comment says what it is for |
+| `MNT-1 D1` to `D7`, `U1` to `U7` | What the round screen keeps to: the Daily's rules (`D`), and oddities kept as they were (`U`). Listed under MNT-1 in [AUDIT.md](AUDIT.md) |
+| `B1` to `B6`, `D4a` to `D4c`, and `D1` in `round-reducer.test.ts` | An item of an improvement plan of December 2026 that was never committed; again, the comment says what it is for |
+| "decision D2" and such | A decision taken at the start of the redesign: [PHASE0-PLAN.md](docs/redesign/PHASE0-PLAN.md) |
 | `WM` and a date | A decision of WM's, on that day |
