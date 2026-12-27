@@ -39,16 +39,17 @@ orientation: tablets play sideways too. Its icons are drawn from `docs/brand/ear
 
 - **What it stores:** every screen's code, the fonts and images, and both maps' simplified data: 114 files, about 2.8 MB
   compressed, at v0.8.1. Left out are the two full-resolution registries (16 MB, which production never loads), the
-  outlines' single files (`outlines.json` has them all), the social preview image and `_routes.json`. `e2e/offline.spec.ts` checks the list.
+  outlines' single files (`outlines.json` has them all), the social preview image and `_routes.json`.
+  `e2e/offline.spec.ts` checks the list.
 - **What it answers:** `/` alone. `/api/*` is never cached, and the public pages, `robots.txt`, `sitemap.xml` and
   `llms.txt` open as themselves.
-- **Where it runs:** the live site and staging. Not in development, and not on pull request previews, where each push
-  would otherwise show the previous version.
+- **Where it runs:** the live site, staging, and a build served on this computer. Not in development, and not on pull
+  request previews, where each push would otherwise show the previous version.
 - **Never stale:** `public/_headers` has `sw.js` and the manifest checked with the server every time.
 
 **The kill switch.** If a stored version ever goes bad, build with `VITE_SW=kill`: `scripts/sw/kill-switch.js` then goes
-out as `/sw.js`, and each device deletes its stored files and unregisters on its next visit. An open page isn't reloaded,
-and progress isn't touched.
+out as `/sw.js`, and each device deletes its stored files and unregisters on its next visit. An open page isn't
+reloaded, and progress isn't touched.
 
 **Updates** (`src/app/appUpdate.ts`; WM, 16 December 2026). A new version is stored in the background while the old one
 keeps running, and an open tab looks for one when the player comes back to it, or opens Home or the Games page.
@@ -62,7 +63,8 @@ keeps running, and an open tab looks for one when the player comes back to it, o
 - **Needed:** once the server has refused a copy as too old (`src/beta/outdated.ts`), Update fetches the new version
   first if it isn't stored yet.
 
-Until a tab updates it keeps its own version's files, so a deploy can't break the next screen it opens.
+Until the update an open tab keeps its own version's files, so a deploy can't break the next screen it opens. The update
+is every tab's at once: another tab loads again at its next safe screen, never during a round.
 
 **With no connection and no stored copy**, `src/ui/Recovery.tsx` says "You're offline" and doesn't reload, which would
 swap the app for the browser's own error page.
@@ -77,7 +79,7 @@ swap the app for the browser's own error page.
 | `scripts/tests/manifest.test.ts`, `scripts/tests/headers.test.ts` | The manifest, and what is never cached |
 | `npm run test:ios` | A round on real iOS Safari with the site unreachable |
 
-A preview has no offline copy, so by hand it can only be tried on staging.
+A preview has no offline copy, so by hand it is tried on staging, or here with `npm run build && npm run preview`.
 
 ## What was decided
 

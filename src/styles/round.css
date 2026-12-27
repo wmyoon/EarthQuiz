@@ -45,7 +45,7 @@
   flex: none;
 }
 @container app (max-width: 760px) {
-  /* The progress panel isn't needed to play: it waits until the round is over. */
+  /* The progress panel isn't needed to play. (Nor is it on the result: shell.css.) */
   .in-round .side-card {
     display: none;
   }

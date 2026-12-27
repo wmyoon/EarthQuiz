@@ -63,8 +63,8 @@ npm run test:e2e     # Playwright: builds, serves on ports 4173 and 4174, runs e
 ```
 
 The first e2e run needs browsers: `npx playwright install chromium webkit`. The projects (`playwright.config.ts`) are
-`phone`, `desktop`, `no-webgl` and `stage-build`, which GitHub runs on each pull request, and `phone-webkit`, the phone's
-tests in Safari's engine, which only runs here. `--project=phone` runs one of them.
+`phone`, `desktop`, `no-webgl` and `stage-build`, which GitHub runs on each pull request, and `phone-webkit`, the
+phone's tests in Safari's engine, which only runs here. `--project=phone` runs one of them.
 
 A browser test runs on the phone only, unless its title carries a tag. The layout is the same at every width
 above 420px, so a second run on a computer rarely finds anything new.
@@ -138,8 +138,9 @@ tighter for small shapes; any self-intersection is refined away; island states k
 Maps are drawn in proper projections, never raw longitude/latitude: Equal Earth (World), Albers equal-area
 conic 25°N/47°N, 105°E (China), and Lambert azimuthal equal-area centred on each shape (outline previews).
 
-The app loads the `.min.json` files (the full-resolution files are only tried in dev), and only the chosen scope's: the
-other's are fetched when it is chosen.
+The app loads the `.min.json` files (the full-resolution files are only tried in dev), and a page asks only for the
+chosen scope's until the other is chosen. (The offline copy then stores both:
+[docs/OFFLINE-PLAN.md](docs/OFFLINE-PLAN.md).)
 
 `npm run build:data:patch` (`scripts/patch-missing-countries.mjs`) fills gaps the World Bank build leaves:
 countries with manual figures in `scripts/manual-overrides.json` (Israel, South Sudan, Kosovo) become
@@ -161,13 +162,14 @@ question shows the mainland only (`outlineFrame` in `world-aliases.ts`); the map
 Screens that draw a World place on its own have more accurate shapes: `public/data/outlines/{ID}.json`, about
 2 kB each, and all of them in `public/data/outlines.json`. They follow OpenStreetMap's coasts and the U.S.
 Department of State's borders, joined by FieldMaps, so they have a licence of their own, the ODbL 1.0
-(`public/data/outlines/LICENSE.txt`). `scripts/build-outlines.py` makes them from a 1.1 GB download; its header says how.
+(`public/data/outlines/LICENSE.txt`). `scripts/build-outlines.py` makes them from a 1.1 GB download; its header says
+how.
 `scripts/data/outline-fixes.json` lists where they keep the maps' line instead, such as disputed borders. The maps, the
 globe and the scoring don't use them.
 
 China's places are drawn as on its map, except five: Beijing, Tianjin, Shanghai, Hong Kong and Macau have an
-`outlineGeometry` from OpenStreetMap (ODbL 1.0) in the China registry, and Hebei, Jiangsu and Zhejiang one whose edges fit
-the cities'. `scripts/build-china-outlines.py` and `scripts/add-china-outlines.mjs` make them (Macau's:
+`outlineGeometry` from OpenStreetMap (ODbL 1.0) in the China registry, and Hebei, Jiangsu and Zhejiang one whose edges
+fit the cities'. `scripts/build-china-outlines.py` and `scripts/add-china-outlines.mjs` make them (Macau's:
 `derive-macau-outline.py`, `add-macau-outline.mjs`). Run the two `add-` scripts again after `npm run build:data`.
 
 ## Scoring rules
@@ -175,7 +177,8 @@ the cities'. `scripts/build-china-outlines.py` and `scripts/add-china-outlines.m
 All rules are pure functions in `src/engine/`, covered by `npm test`: the table, the medals and what is shared are in
 `scoring.ts`, a game's own rules in its own file, XP and levels in `levels.ts`. Every answer is marked out of
 **10** (a five-question round out of 50). Behind each mark is an exact score out of 5,000: the mark is that score
-over 500, rounded down. The exact score is kept and sent with a Daily, and settles league rows with the same marks.
+over 500, rounded down. The exact score is kept, and settles league rows with the same marks. (A Daily sends
+its answers, never its score: the server scores them again.)
 
 One table gives both. Each line is the furthest out an answer may be for that mark; between two lines the exact score
 runs in a straight line.
@@ -218,9 +221,9 @@ runs in a straight line.
   - Each result but Size Off's has a link, "How scoring works", to these rules in words (`src/engine/gameScoring.ts`).
 - **Bests** are in marks, under keys of their own (`marks:…`); Size Off's is a chain (`bigger2:…`). Nothing from before
   the marks was converted: an old best in points stays in the store, never shown. Two are still looked for, as a sign
-  that the game has been played: Capital Flight's, and Quick Pick's, which sets the level it opens at. A row in
-  Results' recent rounds keeps the scale it was played in ("30 out of 50", or "15,000 / 25,000" from before). What the
-  beta records of a round stays in exact points.
+  that the game has been played: Capital Flight's and Quick Pick's, each of which sets the level its game opens at. A
+  row in Results' recent rounds keeps the scale it was played in ("30 out of 50", or "15,000 / 25,000" from before).
+  What the beta records of a round stays in exact points.
 - **Skip** scores 0 and shows the answer. In the Daily it is sent as an answer with nothing in it.
 - **XP, Daily:** (600 + score ÷ 40) × the streak multiplier, which grows by 0.25 for every 7 days of streak, up
   to ×2 from day 28.

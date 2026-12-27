@@ -42,7 +42,7 @@ src/
   app/tabletFit.ts         the larger column on a tablet held upright
   app/dailyLink.ts         where a Daily's address leads when it doesn't say to start or resume it
   app/howToPlay.tsx        how to play each game, in words, for its intro window and its ?
-  app/DailyRules.tsx, app/daily-rules.css   how to play the Daily, with its table
+  app/DailyRules.tsx, app/daily-rules.css   how to play the Daily, in steps, with pictures
                            — the round screen (App.tsx), as rules with no React in them:
   app/roundReducer.ts      the state of one round, and every change to it
   app/roundSync.ts         resuming a round, and keeping it in step with other tabs
@@ -58,10 +58,10 @@ src/
                            — and as what is drawn:
   app/RoundHeader.tsx, app/RoundMarks.tsx   the round's bar, and its row of marks
   app/LoadingScreen.tsx    while the places load, or once they couldn't be
-  app/PinpointIntro.tsx, app/ReviewIntro.tsx   what Pinpoint's window asks before a round, and Review's first screen
+  app/PinpointIntro.tsx, app/ReviewIntro.tsx   what Pinpoint's window asks before a round, and what Review shows when nothing is due
   app/QuestionView.tsx     the question on screen: the prompt, the picture or map, the answer and what came of it
   app/RoundSummaryView.tsx the end of a round
-  app/ProgressPanel.tsx    the panel beside it: strongest and weakest kinds of question
+  app/ProgressPanel.tsx    strongest and weakest kinds of question, beside Free Practice while no round is on
   app/PostScore.tsx        posting a Daily's score, while the public boards are open
   app/AnswerRows.tsx       a result's list of answers, and the window each opens
   app/ScoringHelp.tsx      "How scoring works": the scoring table, or a game's own rule in words, behind a link on a result
@@ -117,7 +117,7 @@ src/
     srs.ts                 spaced repetition (FSRS) for Review
     passport.ts            stamps and medals
     levels.ts, results.ts  XP, levels and streaks; Results figures
-    facts.ts, study.ts     reveal facts; which place "Study" opens
+    facts.ts, study.ts     facts about a place, for Learn and the public pages; which place "Study" opens
     sprint.ts              parked mode, kept type-checked and tested
   beta/                    the beta: joining, its text (text.ts, kept.ts), leagues
     records.ts             records of play: each round, error, help page and press, and the queue they are sent from
@@ -144,9 +144,9 @@ src/
     LocationSurface.tsx    picks the 3D globe or the flat map (capability.ts)
     MapOptions.tsx         the one button on the map: globe or flat map, tap or crosshair, how to use the globe
     Globe3D.tsx            3D globe (lazy)
-    landLoader.ts          the land of every 3D globe, built once in a worker (landWorker.ts, workerWindow.ts) by landBuild.ts (winding.ts) and drawn as one mesh by landMesh.ts
+    landLoader.ts          the land of every 3D globe, built in a worker (landWorker.ts, workerWindow.ts) by landBuild.ts (winding.ts) and drawn as one mesh by landMesh.ts; and a sharper build, for the globes that are zoomed in
     useShownGlobe.ts       what the 3D globes that take no answer share (PaintedGlobe3D, FlightGlobe3D): sea, land, camera
-    globeCamera.ts         how the 3D globes follow a finger, and how near and far they go (all three)
+    globeCamera.ts         how the 3D globes follow a finger, and how near and far they go: Pinpoint's, Passport's and Capital Flight's (Home's has rules of its own: engine/globeTurn.ts)
     Map2D.tsx              flat map (Equal Earth / Albers, drawn by components/WorldMapPicker.tsx)
     describe.ts            screen-reader text for the pin
     types.ts               what a map is given and gives back, whichever it is
@@ -166,9 +166,9 @@ src/
     RoundBar.tsx, LeaveRound.tsx   a round's bar, and the way out of a round
     AwayNote.tsx           the line that says why a question was replaced
     JumpBar.tsx            the row of buttons that go to each part of Results
-    LetterRow.tsx          the letters A to Z beside a list of names (NamePicker.tsx)
+    LetterRow.tsx          the letters A to Z under a list of names (NamePicker.tsx)
     ScoreChip.tsx, ScoreLegend.tsx, BestLine.tsx   an answer's mark in its medal's colour, the key to the medals, and the best to beat
-    LevelProgress.tsx, NewStamps.tsx, Postmark.tsx, Confetti.tsx, Trophy.tsx   XP and level, stamps won and how one is drawn, and a new best's confetti
+    LevelProgress.tsx, NewStamps.tsx, Postmark.tsx, Confetti.tsx, Trophy.tsx   XP and level, stamps won and how one is drawn, confetti for a league just joined (Size Off's is in Bigger.tsx), and a cup
     ChainBar.tsx, ChainLinks.tsx   Size Off's chain, as it is built and as it ended
     SpotTimer.tsx          Quick Pick's countdown
     Sheet.tsx, BetaSheet.tsx, GlassDialog.tsx   a sheet with its own button, one the screen opens, and a window over the screen
@@ -268,7 +268,8 @@ Comments cite the finding or the decision behind a line. Where each kind is writ
 | `SEC-`, `COR-`, `MNT-`, `PERF-`, `TST-`, `OPS-` and a number | A finding of the audit of December 2026: [AUDIT.md](AUDIT.md) |
 | `A-`, `C-`, `M-`, `P-`, `S-` and two digits | A finding of an earlier audit, of 13 December 2026, fixed that day; it has no document of its own |
 | `R9-2`, `F7`, `N3` | A finding of the redesign's review rounds. The [gate reports](docs/redesign/) sum the rounds up; the full lists weren't kept, so the comment itself says what matters |
-| `MNT-1 D1` to `D7`, `U1` to `U7` | What the round screen keeps to: the Daily's rules (`D`), and oddities kept as they were (`U`). Listed under MNT-1 in [AUDIT.md](AUDIT.md) |
+| `MNT-1 D1` to `D7`, `U1` to `U7` | What the round screen keeps to: the Daily's rules (`D`), and what looked unintended (`U`), some of it since fixed. Listed under MNT-1 in [AUDIT.md](AUDIT.md) |
 | `B1` to `B6`, `D4a` to `D4c`, and `D1` in `round-reducer.test.ts` | An item of an improvement plan of December 2026 that was never committed; again, the comment says what it is for |
 | "decision D2" and such | A decision taken at the start of the redesign: [PHASE0-PLAN.md](docs/redesign/PHASE0-PLAN.md) |
+| `A4`, `C5`, `E3`, "plan", "brief", "the Daily plan", "board S4" | Working papers that were never committed: that same improvement plan, the leaderboards plan, the redesign's brief, and the Daily's audit with its drawings |
 | `WM` and a date | A decision of WM's, on that day |
