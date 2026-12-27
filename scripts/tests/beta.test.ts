@@ -2,7 +2,7 @@
 // store (old stores still load; Export/Import carries it), Daily answers, and the beta's routes.
 import { api, ApiError, base64url, makeDeviceKey, SIGNED_OUT_MESSAGE } from '../../src/api/client.ts';
 import {
-  AnswerCount, ANSWERS_MAX, APP_OUTDATED_MESSAGE, bandOf, BETA_TERMS_VERSION, DAILY_DRAW, DAY_EDGES, DRAW_HEADER, ErrorEvent, PICKS_MAX, PlayEvent, RoundEvent, ScreenName, SCREENS, StartEvent, TIME_EDGES,
+  AnswerCount, ANSWERS_MAX, APP_OUTDATED_MESSAGE, bandOf, BETA_TERMS_VERSION, DAILY_DRAW, DAY_EDGES, DRAW_HEADER, ErrorEvent, MOVE_HEADER, PICKS_MAX, PlayEvent, RoundEvent, ScreenName, SCREENS, StartEvent, TIME_EDGES,
   VISIT_PROBLEMS_MAX, VISIT_SCREENS_MAX, VisitEvent,
 } from '../../src/api/contract.ts';
 import {
@@ -14,8 +14,10 @@ import { answerCount, ANSWER_ROUNDS_CAP, ANSWERS_KEY, dropAnswers, holdAnswer, r
 import { noteLoad, noteProblem } from '../../src/beta/noticed.ts';
 import { forgetVisitForTests, languageOf, NEW_VISIT_MS, screenName, tickVisit, VISIT_KEY, visitHidden, visitScreen, visitShown, wayIn } from '../../src/beta/visitRecord.ts';
 import { accountCheckDue } from '../../src/beta/accountCheck.ts';
-import { acceptTerms, checkMembership, finishSwitch, importOnWelcome, importWithItsName, joinBeta, lessProgressNote, switchToFileAccount } from '../../src/beta/membership.ts';
-import { betaStatus, changesSince, wipeAppStorage } from '../../src/beta/state.ts';
+import { acceptTerms, checkMembership, finishSwitch, importOnWelcome, importWithItsName, joinBeta, lessProgressNote, playHere, switchToFileAccount } from '../../src/beta/membership.ts';
+import { isMoved } from '../../src/beta/moved.ts';
+import { dayWords, importedWords, lastPlayed, movedWords } from '../../src/beta/movedWords.ts';
+import { activeBeta, betaStatus, changesSince, wipeAppStorage } from '../../src/beta/state.ts';
 import { forgetOutdated, isOutdated, isOutdatedRefusal } from '../../src/beta/outdated.ts';
 import { alreadyPosted, dailyPostBody, NOTHING_GIVEN, postableDay, rawAnswer } from '../../src/beta/daily.ts';
 import { biggestFirst, leagueTable, ordinal, placeLine, playedIn, rowsAround } from '../../src/beta/league.ts';
@@ -965,12 +967,13 @@ export const betaTests = [
       const now = () => [loadStore().xp, loadBeta()?.key === KEY ? 'this device' : 'the file', loadBeta()?.name, loadBeta()?.nameUnchosen ?? false];
       const gone = () => answer(401, { error: 'not_joined', message: 'Not in the beta.' });
 
-      same(await bring(() => answer(200, { playerId: '2', name: 'File Now', nameKind: 'own', termsVersion: 2 })), [['GET /api/beta/me as the file'], ''], 'the server has the file’s account');
-      same([...now(), loadBeta()?.termsVersion], [500, 'the file', 'File Now', false, 2], 'the account moves here as the server has it now, with nothing left to choose');
+      // One copy plays: the account isn't only asked about, it is taken (POST /api/beta/claim), and this copy holds its count.
+      same(await bring(() => answer(200, { playerId: '2', name: 'File Now', nameKind: 'own', termsVersion: 2, moves: 4 })), [['POST /api/beta/claim as the file'], ''], 'the server has the file’s account');
+      same([...now(), loadBeta()?.termsVersion, loadBeta()?.moves], [500, 'the file', 'File Now', false, 2, 4], 'the account moves here as the server has it now, with nothing left to choose');
 
       same(
         await bring(gone, () => answer(200, { playerId: '1', name: 'File', nameKind: 'own', termsVersion: 1 })),
-        [['GET /api/beta/me as the file', 'PATCH /api/player as this device'], ''],
+        [['POST /api/beta/claim as the file', 'PATCH /api/player as this device'], ''],
         'the file’s account has gone',
       );
       same([...now(), loadBeta()?.playerId], [500, 'this device', 'File', false, '1'], 'this device’s account stays, under the file’s name');
@@ -997,6 +1000,127 @@ export const betaTests = [
       same(due('2026-11-01T09:00:00Z', false), false, 'not in the beta: nothing to ask');
       localStorage.clear();
       same(accountCheckDue(at), false, 'a first visit');
+    },
+  },
+  {
+    // WM, 27 Dec 2026: Safari and the app on the Home Screen had the same player after an import, and couldn't be told apart.
+    name: 'One copy plays: a copy sends the count it holds with its own key only; told its account has moved, it sends nothing more until it takes the account back',
+    run: async () => {
+      const OTHER = 'B'.repeat(43);
+      const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+      const account = { playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup' as const, termsVersion: BETA_TERMS_VERSION };
+      const moved = { at: '2026-12-27T09:30:00.000Z', home: true };
+      const real = globalThis.fetch;
+      /** Runs `step` with a server that answers so. Returns each call as "METHOD path [count sent]", and what it threw. */
+      const withServer = async (server: (path: string, method: string) => Response, step: () => Promise<unknown>): Promise<[string[], string]> => {
+        const asked: string[] = [];
+        globalThis.fetch = (async (path: unknown, init?: RequestInit) => {
+          const sent = new Headers(init?.headers).get(MOVE_HEADER);
+          asked.push(`${init?.method ?? 'GET'} ${String(path)}${sent === null ? '' : ` [${sent}]`}`);
+          return server(String(path), init?.method ?? 'GET');
+        }) as typeof fetch;
+        try {
+          await step();
+          return [asked, ''];
+        } catch (error) {
+          return [asked, error instanceof ApiError ? error.code : String(error)];
+        } finally {
+          globalThis.fetch = real;
+        }
+      };
+      const ok = (): Response => answer(200, account);
+
+      // A copy that has never been told a count sends none; one that holds a count sends it, with its own key only.
+      joined();
+      same((await withServer(ok, () => api.me(KEY)))[0], ['GET /api/beta/me'], 'no count held: none sent');
+      saveBeta({ ...loadBeta()!, moves: 3 });
+      same((await withServer(ok, () => api.me(KEY)))[0], ['GET /api/beta/me [3]'], 'the count this copy holds');
+      same((await withServer(ok, () => api.me(OTHER)))[0], ['GET /api/beta/me'], 'never with another account’s key (a file’s, or the one a device left behind)');
+
+      // What a copy knows of the moves is its own: never in an exported file, and never taken from one.
+      saveBeta({ ...loadBeta()!, moved, exported: true });
+      same([loadBeta()?.moves, loadBeta()?.moved, loadBeta()?.exported], [3, moved, true], 'kept on this device');
+      const exported = JSON.parse(exportProgress()) as { beta: Record<string, unknown> };
+      same([exported.beta.key, 'moves' in exported.beta, 'moved' in exported.beta, 'exported' in exported.beta], [KEY, false, false, false], 'an export holds the key and none of them');
+      const planted = parseProgressFile(JSON.stringify({ ...exported, beta: { ...exported.beta, moves: 9, moved, exported: true } }));
+      check(planted.ok && planted.store.beta?.moves === undefined && planted.store.beta?.moved === undefined && planted.store.beta?.exported === undefined, 'a file can’t bring them');
+      same(sanitizeBeta({ ...loadBeta(), moves: -1, moved: { at: 5, home: 'yes' } })?.moved ?? sanitizeBeta({ ...loadBeta(), moves: 1.5 })?.moves ?? null, null, 'anything else in their place is dropped');
+
+      // The server refuses a call because the account has moved: the copy notes where, and from then on sends nothing.
+      joined();
+      same(activeBeta()?.key, KEY, 'before: a tester whose records are sent');
+      const refusal = (): Response => answer(409, { error: 'moved', message: 'Your progress has moved to another copy of EarthQuiz.', moved });
+      same((await withServer(refusal, () => api.events(KEY, { events: [] })))[1], 'moved', 'refused');
+      same([loadBeta()?.moved, isMoved(), betaStatus(loadBeta()), activeBeta()], [moved, true, 'joined', null], 'it knows where the account went; still joined, but nothing is sent');
+      recordPress('export');
+      same([readQueue(), (await withServer(ok, () => flushEvents()))[0]], [[], []], 'nothing is recorded in a copy left behind, and nothing sent');
+      // A refusal for another account's key says nothing about this copy's.
+      joined();
+      await withServer(refusal, () => api.myLeagues(OTHER));
+      same(isMoved(), false, 'another account’s refusal isn’t this copy’s');
+
+      // As it opens (checkMembership): the answer says it has moved, or that it hasn't any more.
+      joined();
+      await withServer(() => answer(200, { ...account, moved }), () => checkMembership());
+      same(loadBeta()?.moved, moved, 'told as it opens');
+      await withServer(ok, () => checkMembership());
+      same([loadBeta()?.moved ?? null, loadBeta()?.key], [null, KEY], 'the server says this copy holds it after all: it plays again');
+
+      // "Play here instead": the copy takes the account back, with the count it holds from now on.
+      saveBeta({ ...loadBeta()!, moves: 1, moved });
+      same(await withServer(() => answer(200, { ...account, name: 'Zoë', nameKind: 'own', moves: 2 }), () => playHere()), [['POST /api/beta/claim [1]'], ''], 'the account is taken');
+      same([loadBeta()?.moves, loadBeta()?.moved ?? null, loadBeta()?.name, activeBeta()?.key], [2, null, 'Zoë', KEY], 'this copy plays again, as the server has the account now');
+      same((await withServer(ok, () => api.me(KEY)))[0], ['GET /api/beta/me [2]'], 'and sends the new count');
+      // No answer: nothing changes, and the page can say so. The account gone altogether: the welcome, as anywhere.
+      saveBeta({ ...loadBeta()!, moved });
+      same((await withServer(() => { throw new TypeError('no connection'); }, () => playHere()))[1], 'offline', 'no connection');
+      same([loadBeta()?.moves, loadBeta()?.moved], [2, moved], 'then it is still left behind');
+      await withServer(() => answer(401, { error: 'not_joined', message: 'Not in the beta.' }), () => playHere());
+      same(loadBeta() ?? null, null, 'an account the server no longer has: the key is dropped');
+
+      // A copy that has exported asks about its account each time it opens, whatever was saved today.
+      const at = Date.parse('2026-12-27T10:00:00Z');
+      const store = (beta: object) => localStorage.setItem(STORE_KEY, JSON.stringify({ version: 3, savedAt: '2026-12-27T09:59:00Z', scopes: { world: {}, china: {} }, beta: { key: KEY, playerId: '1', termsVersion: BETA_TERMS_VERSION, ...beta } }));
+      store({});
+      same(accountCheckDue(at), false, 'saved today, never exported: not asked again');
+      store({ exported: true });
+      same(accountCheckDue(at), true, 'exported: asked each time it opens');
+    },
+  },
+  {
+    name: 'One copy plays: the words say where to play, with the day the account moved and how far this copy’s progress goes',
+    run: () => {
+      const now = new Date(2026, 11, 28);
+      same([dayWords(new Date(2026, 11, 27, 9).toISOString(), now), dayWords(new Date(2025, 11, 27, 9).toISOString(), now)], ['27 December', '27 December 2025'], 'the day, with the year when it isn’t this one');
+      same([dayWords('', now), dayWords(undefined, now), dayWords('soon', now)], [null, null, null], 'no day that can be read: none said');
+      const round = (at: string) => ({ at, scope: 'world' as const, mode: 'classic' as const, score: 1, xp: 0 });
+      const daily = (completedAt: string) => ({ completedAt }) as unknown as NonNullable<ReturnType<typeof loadStore>['dailies']>[string];
+      same(lastPlayed({ history: [round('2026-12-20T10:00:00Z'), round('2026-12-24T10:00:00Z')], dailies: { 'world:2026-12-25': daily('2026-12-25T08:00:00Z') } }), '2026-12-25T08:00:00Z', 'the last game or Daily finished here');
+      same(lastPlayed({}), undefined, 'never played here');
+
+      const home = movedWords(true, '27 December', '25 December');
+      same(
+        [home.title, home.line],
+        ['You now play from your Home Screen', 'Your progress moved to the EarthQuiz app there on 27 December. Open it from your Home Screen to play.'],
+        'into the app on this device’s Home Screen',
+      );
+      same(home.insteadAbout, 'Only if the app is no longer on your Home Screen. This copy has your progress up to 25 December.', 'the way back, and what it brings');
+      const other = movedWords(false, '27 December', null);
+      same([other.title, other.line], ['Your progress has moved', 'It moved to another browser or device on 27 December. Open EarthQuiz there to play.'], 'anywhere else');
+      same(other.insteadAbout, 'Only if you can no longer play there.', 'nothing played here: no day to give');
+      // The question before taking the account back: what this copy has, and what it hasn't.
+      same(home.ask[0], 'This copy has your progress up to 25 December. Anything you’ve done since then in the Home Screen app isn’t here.', 'the question, with how far this copy goes');
+      same(other.ask[0], 'Anything you’ve done where you play now isn’t here.', 'nothing played here: no “since then”');
+      same(movedWords(true, '27 December', null).ask[0], 'Anything you’ve done in the Home Screen app isn’t here.', 'the same, for the Home Screen');
+      same(movedWords(true, null, null).line, 'Your progress moved to the EarthQuiz app there. Open it from your Home Screen to play.', 'no day known: none said');
+      // Nothing about a player's data says "I" or "me" (WM, 17 Dec 2026).
+      const all = [true, false].flatMap((toHome) => {
+        const said = movedWords(toHome, '27 December', '25 December');
+        return [said.title, said.line, said.insteadAbout, ...said.ask, said.whereLeague, said.joined, ...importedWords(toHome).lines];
+      });
+      check(all.every((line) => !/\b(I|me|my|we|our)\b/.test(line)), 'impersonal throughout');
+      same(importedWords(true).lines[0], 'From now on, play EarthQuiz here, from your Home Screen.', 'the copy that imported, on a Home Screen');
+      same(importedWords(false).lines[0], 'From now on, play EarthQuiz here.', 'and in a browser');
     },
   },
   {
@@ -1029,15 +1153,16 @@ export const betaTests = [
       // The server has the account: it's on this device as the server has it now, and no join was sent.
       freshStorage();
       same(
-        await bring(fileWith(file), () => answer(200, { playerId: '2', name: 'File Now', nameKind: 'own', termsVersion: 2 })),
-        [['GET /api/beta/me as the file'], { state: 'moved' }],
-        'the file’s account is asked about, and nothing else',
+        await bring(fileWith(file), () => answer(200, { playerId: '2', name: 'File Now', nameKind: 'own', termsVersion: 2, moves: 1 })),
+        [['POST /api/beta/claim as the file'], { state: 'moved' }],
+        'the file’s account is taken (one copy plays), and nothing else is asked',
       );
       same([loadStore().xp, loadBeta()?.key, loadBeta()?.playerId, loadBeta()?.name, loadBeta()?.termsVersion], [500, OTHER, '2', 'File Now', 2], 'the account and the progress are here');
+      same(loadBeta()?.moves, 1, 'with the count of its moves that this copy now holds');
 
       // The account has gone: nothing is written; they join, and the file comes in under the new account.
       freshStorage();
-      same(await bring(fileWith(file), gone), [['GET /api/beta/me as the file'], { state: 'join', name: 'File' }], 'the account has gone: its name is offered');
+      same(await bring(fileWith(file), gone), [['POST /api/beta/claim as the file'], { state: 'join', name: 'File' }], 'the account has gone: its name is offered');
       same([loadStore().xp, loadBeta() ?? null], [0, null], 'nothing written before joining');
       globalThis.fetch = (async () => answer(200, { playerId: '7', name: 'File', nameKind: 'own', termsVersion: BETA_TERMS_VERSION })) as typeof fetch;
       try {
@@ -1071,17 +1196,28 @@ export const betaTests = [
       const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
       const league = (code: string) => ({ code, name: `League ${code}`, members: 3 });
       const real = globalThis.fetch;
-      type Server = { device: string[]; file: string[]; unnamed?: boolean; rename?: () => Response; join?: (code: string, deleted: boolean) => Response; leave?: () => Response; leagues?: (who: string) => Response | null };
+      type Server = {
+        device: string[]; file: string[]; unnamed?: boolean; rename?: () => Response; join?: (code: string, deleted: boolean) => Response; leave?: () => Response; leagues?: (who: string) => Response | null;
+        claim?: () => Response;
+      };
+      /** Each time an account was taken (POST /api/beta/claim): whose, and after how many other calls. */
+      let claims: string[] = [];
       /** Switches with a server that has these leagues for each account. Returns what was asked, in order, and the outcome (or what it threw). */
       const move = async (server: Server): Promise<[string[], unknown]> => {
         freshStorage();
         saveBeta(account(KEY, '1', 'Device'));
+        claims = [];
         const asked: string[] = [];
         let deleted = false;
         globalThis.fetch = (async (path: unknown, init?: RequestInit) => {
           const who = new Headers(init?.headers).get('Authorization') === `Device ${KEY}` ? 'device' : 'file';
           const method = init?.method ?? 'GET';
           const code = init?.body ? (JSON.parse(String(init.body)) as { code?: string }).code : undefined;
+          // One copy plays: the file's account is taken first, before anything is written or asked (checked below).
+          if (String(path) === '/api/beta/claim') {
+            claims.push(`${who}, after ${asked.length} other calls`);
+            return server.claim?.() ?? answer(200, { ...me, ...(server.unnamed ? { name: '' } : {}), moves: 2 });
+          }
           asked.push(`${method} ${String(path)}${code ? ` ${code}` : ''} as the ${who}`);
           if (String(path) === '/api/leagues/me') return server.leagues?.(who) ?? answer(200, { leagues: server[who].map(league) });
           if (String(path) === '/api/league/join') return server.join?.(code!, deleted) ?? answer(200, { ...league(code!), players: [], daily: {}, week: {} });
@@ -1110,6 +1246,12 @@ export const betaTests = [
       same(asked, [...lists, 'POST /api/league/join AAA111 as the file', 'DELETE /api/player as the device'], 'the one league is joined, and only then is the old account deleted');
       same([result, now()], [{ missed: [], pending: false }, [500, 'the file', 'File Now', 'finished']], 'the device is on the file’s account, as the server has it now');
       check(!exportProgress().includes(KEY), 'and the old key is nowhere in an export');
+      same([claims, loadBeta()?.moves], [['file, after 0 other calls'], 2], 'the file’s account was taken first, once, and this copy holds its count');
+      // It can't be taken (no answer, or gone in the moment since it was asked about): nothing is written, nothing else asked.
+      const refusedClaim = await move({ device: ['AAA111'], file: [], claim: () => answer(500, { error: 'server_error', message: 'No.' }) });
+      same([refusedClaim, now()], [[[], 'server_error'], [0, 'the device', 'Device', 'finished']], 'not taken: the device is as it was');
+      const goneClaim = await move({ device: ['AAA111'], file: [], claim: () => answer(401, { error: 'not_joined', message: 'Gone.' }) });
+      same([goneClaim, now()], [[[], 'not_joined'], [0, 'the device', 'Device', 'finished']], 'gone meanwhile: the same');
 
       // The file's account has no name yet (WM, 20 Dec 2026: none is chosen on joining): a league shows one, so it takes
       // the name those leagues know the player by, before joining them. With no league to carry over, it stays as it is.

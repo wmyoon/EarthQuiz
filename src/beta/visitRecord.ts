@@ -97,7 +97,7 @@ export const noteWayIn = (): void => {
 };
 
 /** Opened from the Home Screen (or installed): the browser's own bars aren't there. */
-const fromHomeScreen = (): boolean =>
+export const fromHomeScreen = (): boolean =>
   (navigator as { standalone?: boolean }).standalone === true || (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches);
 
 /** 'en', 'zh': never the region that can follow it, which would say the country. */

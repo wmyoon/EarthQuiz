@@ -1,0 +1,45 @@
+/* What a copy of EarthQuiz shows once its account is played in another copy (screens/Moved.tsx). Tokens only. */
+
+/* The app's own page, with no tabs under it: a card that says where to play, and the way back in a row. */
+.moved-page {
+  display: grid;
+  gap: var(--space-3);
+  align-content: start;
+}
+.moved-page .league-welcome p {
+  margin: 0;
+}
+/* The sentence is what the screen is for: in ink, not the soft grey of a note. */
+.moved-page .league-welcome > p:not(.meta, .form-error) {
+  color: var(--color-ink);
+}
+.moved-page .league-name {
+  text-wrap: balance;
+}
+.moved-page .league-name:focus {
+  outline: none;
+}
+
+/* The app as it stands on a Home Screen: its picture with its name under it. The kit's larger corner, which is a
+   little squarer than iOS rounds an icon. */
+.moved-icon {
+  display: inline-grid;
+  justify-items: center;
+  gap: 6px;
+  margin: var(--space-1) 0;
+  font-size: 0.75rem;
+  line-height: 1;
+  color: var(--color-ink);
+}
+.moved-icon img {
+  display: block;
+  width: 60px;
+  height: 60px;
+  border-radius: var(--radius-lg);
+  box-shadow: 0 0 0 var(--line-w) var(--color-line), var(--shadow-raised);
+}
+
+/* The way back: one row, as in Settings. */
+.moved-instead {
+  text-align: start;
+}

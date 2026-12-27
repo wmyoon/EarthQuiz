@@ -1,5 +1,5 @@
 // Typed calls to EarthQuiz's own beta API (same origin, /api/*; the contract is in ./contract.ts).
-// Every call but join, me, count, earlyError and leagueInvitation is made only for a tester who has joined the beta;
+// Every call but join, me, claim, count, earlyError and leagueInvitation is made only for a tester who has joined the beta;
 // the screens check that first.
 // Failures become an ApiError: the server's own code and plain-English message, or `offline` when the
 // request never got an answer.
@@ -7,6 +7,8 @@ import type {
   ApiError as ApiErrorBody,
   ApiErrorCode,
   Board,
+  ClaimRequest,
+  ClaimResponse,
   DailyPostRequest,
   DailyPostResponse,
   EarlyErrorRequest,
@@ -19,13 +21,15 @@ import type {
   LeagueSummary,
   LeaveResponse,
   Me,
+  MeResponse,
   NameKind,
   QuestionReportRequest,
   Scope,
   StartResponse,
   VisitCount,
 } from './contract';
-import { APP_OUTDATED_MESSAGE, DAILY_DRAW, DRAW_HEADER } from './contract';
+import { APP_OUTDATED_MESSAGE, DAILY_DRAW, DRAW_HEADER, MOVE_HEADER } from './contract';
+import { movedFrom, moveHeld, noteMoved } from '../beta/moved';
 import { noteProblem } from '../beta/noticed';
 import { isOutdatedRefusal, noteOutdated } from '../beta/outdated';
 
@@ -77,7 +81,7 @@ export const makeDeviceKey = (): string => {
 type Options = { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; key?: string | null; body?: unknown; keepalive?: boolean };
 
 const KNOWN_CODES = new Set<string>([
-  'bad_request', 'unauthorised', 'not_joined', 'terms_outdated', 'app_outdated', 'wrong_day', 'stale_data', 'already_posted',
+  'bad_request', 'unauthorised', 'not_joined', 'terms_outdated', 'app_outdated', 'moved', 'wrong_day', 'stale_data', 'already_posted',
   'name_rejected', 'name_needed', 'rate_limited', 'not_found', 'league_full', 'too_many_leagues', 'server_error',
 ]);
 
@@ -89,6 +93,9 @@ const request = async <T>(path: string, { method = 'GET', key, body, keepalive }
   // nothing about who is asking. The server may answer a copy that is behind with `app_outdated`.
   const headers: Record<string, string> = { Accept: 'application/json', [DRAW_HEADER]: String(DAILY_DRAW) };
   if (key) headers.Authorization = `Device ${key}`;
+  // One copy plays (beta/moved.ts): the count of its account's moves that this copy holds, with its own key only.
+  const held = moveHeld(key);
+  if (held) headers[MOVE_HEADER] = String(held);
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   let response: Response;
   try {
@@ -121,6 +128,8 @@ const request = async <T>(path: string, { method = 'GET', key, body, keepalive }
       noteOutdated();
       throw new ApiError(code, response.status, APP_OUTDATED_MESSAGE, data);
     }
+    // The account is now played in another copy: this one says where (screens/Moved.tsx), from the next draw.
+    if (code === 'moved') noteMoved(key, movedFrom((data as { moved?: unknown } | null)?.moved) ?? { at: '', home: false });
     if (FAULTS.has(code)) noteProblem(`api-${path.split('/')[2]}-${code}`);
     throw new ApiError(code, response.status, message, data);
   }
@@ -131,7 +140,9 @@ const scopeDay = (scope: Scope, day: string): string => `${encodeURIComponent(sc
 
 export const api = {
   join: (key: string, body: JoinRequest) => request<JoinResponse>('/api/beta/join', { method: 'POST', key, body }),
-  me: (key: string) => request<Me>('/api/beta/me', { key }),
+  me: (key: string) => request<MeResponse>('/api/beta/me', { key }),
+  /** This copy takes the account `key` (one copy plays). `home`: this copy is an app on a Home Screen. */
+  claim: (key: string, home: boolean) => request<ClaimResponse>('/api/beta/claim', { method: 'POST', key, body: { home } satisfies ClaimRequest }),
   accept: (key: string, termsVersion: number) => request<Me>('/api/beta/accept', { method: 'POST', key, body: { termsVersion } }),
   rename: (key: string, name: string, nameKind: NameKind) => request<Me>('/api/player', { method: 'PATCH', key, body: { name, nameKind } }),
   leave: (key: string) => request<LeaveResponse>('/api/player', { method: 'DELETE', key }),
