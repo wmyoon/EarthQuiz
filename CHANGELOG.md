@@ -3,6 +3,22 @@
 Every release of EarthQuiz to earthquiz.org, newest first. How releases are numbered and recorded:
 [docs/VERSIONING.md](docs/VERSIONING.md).
 
+## 0.8.3 (27 December 2026)
+
+Small fixes: Pinpoint's instructions say what happens if you leave a round, and How to play and Settings list the games
+in the Games page's order. Saved progress, the beta terms, the database and the data are as in 0.8.2: nothing to
+migrate.
+
+### Fixed
+
+- Pinpoint: How to play says what happens if you leave during a round, as in every other game: the place you were on is
+  replaced by a new one. On a small phone the World's four levels leave no room for it before a round, and it is in the
+  game's ? alone ([#116](https://github.com/wmyoon/EarthQuiz/pull/116)).
+- How to play and Settings' "Instructions before a game" list the games in the Games page's order: Capital Flight,
+  Characters, Silhouette. Review stays last ([#116](https://github.com/wmyoon/EarthQuiz/pull/116)).
+- Behind the app: comments that no longer matched the code are corrected, and the script that builds China's data dates
+  Macau's area 2024, from the data's next rebuild ([#116](https://github.com/wmyoon/EarthQuiz/pull/116)).
+
 ## 0.8.2 (27 December 2026)
 
 Daily History is no longer a page of its own: Results holds your streak and one calendar of every Daily, with each
