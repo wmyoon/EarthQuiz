@@ -143,7 +143,7 @@ PRs written separately may have to be reconciled, as #130 and #131 were. There a
 ## 7. Deploy to staging (☁️ GitHub → ☁️ Cloudflare)
 Each merge into `staging` automatically starts a deploy script. The deploy itself takes two or three minutes, and quick *smoke tests* then visit the staging site. Meanwhile the full browser tests run on `staging` as a whole, where every merged PR meets the others; they usually take 10 to 17 minutes, sometimes over 20. When all of them pass, the script gives `staging` a check called `staging-verified`.
 
-Before each release, WM tries the changes together by hand on the private staging site (step 4 of "Cutting a release" in [VERSIONING.md](VERSIONING.md)). Staging is also the site that invited testers will use; "Before inviting testers" in the README lists what to set up first.
+Before each release, WM tries the changes together by hand on the private staging site (step 4 of "Cutting a release" in [VERSIONING.md](VERSIONING.md)). Only WM uses staging: the beta's testers play on the live site.
 
 ## 8. Release to live (☁️ GitHub → ☁️ Cloudflare)
 When WM approves, a final PR merges `staging` into `master`. GitHub allows it only once `checks` and `staging-verified` have passed for that same version of `staging`. Another script then publishes to **earthquiz.org**, and waits until the site really serves the new version. Finally the release is tagged with its number on GitHub, as [VERSIONING.md](VERSIONING.md) describes.

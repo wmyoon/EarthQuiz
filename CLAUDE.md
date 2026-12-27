@@ -20,7 +20,8 @@ short:
 - One version per release to `master`: `0.MINOR.PATCH` during the beta, starting at `0.1.0` (17 Dec 2026). `1.0.0` is
   the first release after the beta.
 - The version in `package.json`, `CHANGELOG.md` and `public/whats-new.json` change only on a `release/vX.Y.Z`
-  branch, and only on WM's word. Feature and fix PRs never touch them.
+  branch, or in an urgent fix's PR straight into `master`, and only on WM's word. Feature and fix PRs into `staging`
+  never touch them.
 - Release tags (`vX.Y.Z`) go on `master` once the deploy has succeeded, and are never moved or deleted.
 - Saved-progress format, beta terms and migrations keep their own counters; a change to any of them is listed in
   the release's changelog entry.

@@ -17,7 +17,8 @@ Until 17 December 2026:
 
 ## 1. What gets a version
 
-- **One version per release:** each PR that merges `staging` into `master` and so deploys earthquiz.org.
+- **One version per release:** each PR that merges into `master` and so deploys earthquiz.org. That is `staging`, or
+  now and then an urgent fix (section 7).
 - Feature and fix PRs into `staging` don't get their own versions. Previews and staging report the last release plus
   their commit (e.g. `0.4.0+1a2b3c4`); the PR and Staging badges already tell them apart.
 
@@ -85,8 +86,9 @@ Only on WM's word, as with every merge.
    Merge it with a **merge commit**, never squash or rebase, so `master` and `staging` keep the same history.
 6. Once the production deploy has succeeded, tag the merge commit and publish a GitHub Release (section 4).
 
-The release branch is the only place the version number changes. Feature PRs never touch `version` in
-`package.json`, `CHANGELOG.md` or `public/whats-new.json`.
+The version number changes only on the release branch, or in an urgent fix's own PR into `master` (section 7). PRs
+into `staging` for features and fixes never touch `version` in `package.json`, `CHANGELOG.md` or
+`public/whats-new.json`.
 
 ## 4. Tags and GitHub Releases
 
