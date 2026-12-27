@@ -1850,10 +1850,10 @@ test.describe('beta', () => {
     await seedJoined(page);
     const api = await mockApi(page);
     await page.goto('/#/results/world');
-    // A section of their own at the top of Results, above Level (WM, 9 Dec 2026).
+    // A section of their own at the top of Results, above the Daily and Level (WM, 9 Dec 2026).
     await expect(page.getByRole('heading', { level: 2, name: 'Level' })).toBeVisible();
     const order = await page.evaluate(() => [...document.querySelectorAll('main h2')].map((h) => h.textContent));
-    expect(order).toEqual(['Leagues', 'Level', 'Streak', 'World · skills', 'World · recent rounds']);
+    expect(order).toEqual(['Leagues', 'World · Daily', 'Level', 'World · skills', 'World · recent rounds']);
     await expect(page.locator('main')).not.toContainText(/leaderboard/i);
     // The leagues' card (WM, 11 Dec 2026): Start and Join, and how they work behind the ? in its corner. No
     // league yet, so no way to a list of them.
@@ -2280,6 +2280,9 @@ test.describe('beta', () => {
   test('Results opened at Level has it in view, below the leagues’ card, however slowly that loads (WM, 11 Dec 2026)', async ({ page }) => {
     await seedJoined(page);
     await mockApi(page, { leagues: [FRIDAY, OFFICE] });
+    // A short phone: with nothing played yet, the parts under Level are short, and on a tall one the page ends before
+    // Level reaches the row of buttons (the Daily's part, with its calendar, is above Level since 27 Dec 2026).
+    await page.setViewportSize({ width: 375, height: 548 });
     await page.goto('/#/results/world/level');
     await expect(page.locator('.leagues-box .league-list')).toBeVisible();
     const level = page.getByRole('heading', { name: 'Level', level: 2 });
@@ -2983,7 +2986,7 @@ test.describe('beta', () => {
     // Import: the choices in the file are on the page straight away, and its progress is on Results.
     const xpOnResults = async (): Promise<string> => {
       await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Results' }).click();
-      const xp = await page.locator('.results-stats').first().locator('dd').first().innerText();
+      const xp = await page.locator('section[aria-labelledby="results-level"] .results-stats dd').first().innerText();
       await page.getByRole('link', { name: 'Settings' }).click();
       await expect(card).toBeVisible();
       return xp;

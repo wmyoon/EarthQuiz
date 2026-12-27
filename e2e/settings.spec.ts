@@ -353,7 +353,7 @@ test('Reset your skills: one map’s average scores go; level and history stay (
   await expect(part(page, 'Reset and delete').locator('.setting strong')).toHaveText(['Reset your skills', 'Delete everything']);
 
   await tab(page, 'Results').click();
-  await expect(page.locator('.results-stats').first()).toContainText('450');
+  await expect(page.locator('section[aria-labelledby="results-level"] .results-stats')).toContainText('450');
   await expect(page.locator('.history-list').first()).toContainText('18,000 / 25,000');
   await expect(page.locator('.skill-list li')).toHaveCount(0);
   await page.locator('.site-bar').getByRole('link', { name: 'Settings' }).click();
@@ -404,7 +404,7 @@ test('Results: a button for each part puts it just under them, with the focus on
   await page.goto('/#/results/world');
   const bar = page.getByRole('navigation', { name: 'Parts of this page' });
   const buttons = bar.getByRole('button');
-  await expect(buttons).toHaveText(['Leagues', 'Level', 'Streak', 'Skills', 'History']);
+  await expect(buttons).toHaveText(['Leagues', 'Daily', 'Level', 'Skills', 'History']);
   const boxes = await buttons.evaluateAll((all) => all.map((button) => button.getBoundingClientRect()).map(({ top, left, right, height }) => ({ top, left, right, height })));
   expect(new Set(boxes.map(({ top }) => Math.round(top))).size, 'one row').toBe(1);
   expect(boxes[0].left).toBeGreaterThanOrEqual(0);
@@ -415,7 +415,7 @@ test('Results: a button for each part puts it just under them, with the focus on
   for (const [button, title] of [
     ['Level', 'Level'],
     ['History', 'World · recent rounds'],
-    ['Streak', 'Streak'],
+    ['Daily', 'World · Daily'],
     ['Skills', 'World · skills'],
     ['Leagues', 'Leagues'],
   ]) {
@@ -500,8 +500,8 @@ test('Results: while the page scrolls itself, taps still count, and a finger on 
   // Another one: there instead.
   await touchOnTheWay('Leagues', '.jump-bar button:nth-child(2)');
   await atRest(page);
-  await expect(current).toHaveText(['Level']);
-  await expect(page.getByRole('heading', { level: 2, name: 'Level', exact: true })).toBeFocused();
+  await expect(current).toHaveText(['Daily']);
+  await expect(page.getByRole('heading', { level: 2, name: 'World · Daily', exact: true })).toBeFocused();
   // The other map: its page opens at the part asked for.
   await touchOnTheWay('Skills', '.scope-option:not(.active)');
   await expect(page).toHaveURL(/#\/results\/china$/);
