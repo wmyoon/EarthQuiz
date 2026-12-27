@@ -50,16 +50,16 @@ const CapitalFlight = () => (
   </>
 );
 
-/** Each game: its address in the app, and how to play it. */
+/** Each game: its address in the app, and how to play it. In the Games page's order; Review, there only when due, is last. */
 export const GAMES: Array<{ id: string; hash: string; how: ReactNode }> = [
   { id: 'daily', hash: '#/daily/world', how: <TheDaily /> },
   { id: 'classic', hash: '#/classic/world', how: <Steps how={howClassic('world', 5)} /> },
   { id: 'pinpoint', hash: '#/pinpoint/world', how: <Steps how={howPinpoint('world')} /> },
   { id: 'size-off', hash: '#/bigger/world', how: <Steps how={howSizeOff('world')} /> },
   { id: 'name-it', hash: '#/choice/world', how: <Steps how={howNameIt('world')} /> },
-  { id: 'silhouette', hash: '#/silhouette/world', how: <Steps how={howSilhouette('world')} /> },
   { id: 'capital-flight', hash: '#/flight/world', how: <CapitalFlight /> },
   { id: 'characters', hash: '#/characters', how: <Steps how={howCharacters()} /> },
+  { id: 'silhouette', hash: '#/silhouette/world', how: <Steps how={howSilhouette('world')} /> },
   { id: 'review', hash: '#/review/world', how: <Steps how={howReview()} /> },
 ];
 
@@ -74,7 +74,7 @@ export const howToPlay: PublicPage = {
   type: 'WebPage',
   title: 'How to play EarthQuiz: the Daily and every game',
   description:
-    'How to play each EarthQuiz geography game: the Daily, Free Practice, Pinpoint, Size Off, Quick Pick, Silhouette, Capital Flight, Characters and Review.',
+    'How to play each EarthQuiz geography game: the Daily, Free Practice, Pinpoint, Size Off, Quick Pick, Capital Flight, Characters, Silhouette and Review.',
   name: 'How to play',
   group: 'EarthQuiz',
   heading: 'How to play EarthQuiz',

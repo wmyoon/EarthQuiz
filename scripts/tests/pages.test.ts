@@ -147,14 +147,16 @@ export const pagesTests: TestCase[] = [
       // (The last section is How to improve, which is not a game: it has a test of its own.)
       const sections = [...html.matchAll(/<section id="([^"]+)"[\s\S]*?<\/section>/g)].filter((m) => m[1] !== IMPROVE_ID).map((m) => m[0]);
       const games = sections.map((section) => parseHash(attr(section, /<a class="button primary"[^>]*>/, 'href').slice(1)).name);
-      // Size Off before Quick Pick, as on the Games page (WM, 26 Dec 2026).
-      const every: Array<Route['name']> = ['daily', 'classic', 'pinpoint', 'bigger', 'choice', 'silhouette', 'flight', 'characters', 'review'];
+      // As on the Games page (WM, 26 Dec 2026), Silhouette last; then Review, which is there only when places are due.
+      const every: Array<Route['name']> = ['daily', 'classic', 'pinpoint', 'bigger', 'choice', 'flight', 'characters', 'silhouette', 'review'];
       assertEqual(games.join(), every.join(), 'the games, in order');
       for (const section of sections) {
         const name = /<h2[^>]*>([^<]+)<\/h2>/.exec(section)?.[1] ?? '';
         assert(wordsOf(`<body>${section}`).endsWith(`Play ${name.replace(/^The /, 'the ')}`), `${name}: ends with its Play button`);
         assert((section.match(/<li><h3>/g) ?? []).length >= 2, `${name}: its steps, one heading down from its name`);
         assert(html.includes(`>${name}</a>`), `${name}: a link to it at the top`);
+        // (Not the Daily: its questions are the same for everyone, and stay.)
+        assert(games[sections.indexOf(section)] === 'daily' || section.includes('If you leave during a round, the '), `${name}: what leaving means`);
       }
     },
   },
