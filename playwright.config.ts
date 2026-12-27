@@ -65,7 +65,7 @@ const NOT_ON_PHONES = /@desktop-only/;
 
 const local: PlaywrightTestConfig = {
   ...shared,
-  // Tests are handed out one by one, not file by file: app.spec.ts alone is half the suite, and the other
+  // Tests are handed out one by one, not file by file: app.spec.ts alone is over a quarter of the suite, and the other
   // workers stood idle while one finished it. Each test has its own page and storage, so order doesn't matter.
   fullyParallel: true,
   use: {

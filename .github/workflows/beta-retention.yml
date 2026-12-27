@@ -1,9 +1,10 @@
 name: Beta clean-up
 
-# Daily retention for the beta database (Pages Functions have no cron): deletes everything recorded
-# more than 12 months ago (RETENTION_DAYS in src/api/contract.ts), players idle for 12 months, old
-# start tokens and rate-limit counters, in production (geofusion) and staging (geofusion-staging),
-# with scripts/retention.sql. Then checks that the live API's Daily answer keys don't run out.
+# Daily retention for the beta database (Pages Functions have no cron): deletes what was recorded more
+# than 12 months ago (RETENTION_DAYS in src/api/contract.ts), players idle for 12 months, old start
+# tokens and rate-limit counters, and leagues with no members, in production (geofusion) and staging
+# (geofusion-staging), with scripts/retention.sql. The totals for answers stay: they hold no player and
+# no day. Then checks that the live API's Daily answer keys don't run out.
 # Runs only once the repository variable BETA_API_ENABLED is 'true'; the production steps also need
 # BETA_LIVE 'true' (until then the live site has no beta and its database no tables).
 on:
