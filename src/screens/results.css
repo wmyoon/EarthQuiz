@@ -61,7 +61,7 @@
 .results .results-card :is(a, button) {
   scroll-margin-top: calc(var(--results-bar-h) + var(--space-1));
 }
-/* Rules, not boxes (WM, 21 Dec 2026): the page's own parts (Daily, Level, Streak, Skills, History) open with a rule
+/* Rules, not boxes (WM, 21 Dec 2026): the page's own parts (Daily, Level, Skills, History) open with a rule
    and a heading, on the page itself. The Leagues card, and the cards of other pages, stay cards. */
 .results-card.results-part {
   padding: var(--space-3) 0 var(--space-4);
@@ -83,7 +83,7 @@
   letter-spacing: var(--tracking-label);
   color: var(--color-accent);
 }
-/* A card's heading with its "?" in the top right corner (Streak, Skills). The button's margins take back the
+/* A card's heading with its "?" in the top right corner (Skills). The button's margins take back the
    difference between its 44px and the circle's, so the card is no taller for it. */
 .results-card-head {
   display: flex;

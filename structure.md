@@ -95,7 +95,7 @@ src/
     Boards.tsx             a league's own page and its invitation; Leagues and the public boards (#/boards), while those are open (until then the address opens Results)
     Welcome.tsx, LeftBeta.tsx   the beta's join window, and the end of leaving it
     BetaInfo.tsx           the data policy (#/beta)
-    DailyLinkDialog.tsx    the window that asks before a Daily starts: over Games when one is opened from a link, and over Daily History when a day is picked
+    DailyLinkDialog.tsx    the window that asks before a Daily starts: over Games when one is opened from a link, and over Results when a day is picked on its calendar
   engine/                  pure game rules, no DOM (covered by `npm test`)
     scoring.ts             the scoring table: an exact score out of 5,000, its mark out of 10 and its medal
     gameScoring.ts         how Quick Pick, Silhouette, Characters and Capital Flight are marked, in words (ScoringHelp.tsx)
