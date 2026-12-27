@@ -20,7 +20,7 @@ export const howClassic = (scope: GeoScope, questions: number): HowTo => ({
   lead: `Unlimited rounds in the Daily’s format, for training: ${questions === 6 ? 'six' : 'five'} questions, each about a different ${place(scope)}.`,
   steps: [
     { title: 'Answer one question of each type', body: <Kinds scope={scope} /> },
-    { title: 'Type, choose or pin your answer', body: 'Pick names from a list, estimate numbers, and pin places on the map.' },
+    { title: 'Choose, estimate or pin your answer', body: 'Pick names from a list, estimate numbers, and pin places on the map.' },
     { title: 'Stuck? Take the hint', body: 'Or take your time: there is no clock.' },
   ],
   note: leaving('question'),
