@@ -16,7 +16,7 @@ const seed = (page: Page, store: Record<string, unknown>): Promise<void> =>
     localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, ...extra }));
   }, store);
 
-/** A little play: a level, a Capital average for World, and a Classic round yesterday. */
+/** A little play: a level, a Capital average for World, and a Free Practice round yesterday. */
 const PLAYED = {
   xp: 450,
   xpCurve: 2,
@@ -40,6 +40,19 @@ const expectNoAxeViolations = async (page: Page, what: string): Promise<void> =>
   }
   await page.emulateMedia({ colorScheme: 'light' });
 };
+
+test('Import shows the keyboard’s focus, as Export does', async ({ page }) => {
+  await page.goto('/#/settings/world');
+  const ring = (name: string): Promise<string> => page.getByText(name, { exact: true }).evaluate((el) => getComputedStyle(el).outlineStyle);
+  await expect(page.getByRole('button', { name: 'Export progress' })).toBeVisible();
+  expect([await ring('Export'), await ring('Import')]).toEqual(['none', 'none']);
+  await page.getByRole('button', { name: 'Export progress' }).focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  expect([await ring('Export'), await ring('Import')]).toEqual(['solid', 'none']);
+  await page.keyboard.press('Tab');
+  expect([await ring('Export'), await ring('Import')]).toEqual(['none', 'solid']);
+});
 
 test('the gear on every tab opens Settings, and its title goes back to where it was opened', async ({ page }) => {
   const gear = page.locator('.site-bar').getByRole('link', { name: 'Settings' });
@@ -340,7 +353,7 @@ test('Reset your skills: one map’s average scores go; level and history stay (
   await expect(part(page, 'Reset and delete').locator('.setting strong')).toHaveText(['Reset your skills', 'Delete everything']);
 
   await tab(page, 'Results').click();
-  await expect(page.locator('.results-stats').first()).toContainText('450');
+  await expect(page.locator('section[aria-labelledby="results-level"] .results-stats')).toContainText('450');
   await expect(page.locator('.history-list').first()).toContainText('18,000 / 25,000');
   await expect(page.locator('.skill-list li')).toHaveCount(0);
   await page.locator('.site-bar').getByRole('link', { name: 'Settings' }).click();
@@ -391,7 +404,7 @@ test('Results: a button for each part puts it just under them, with the focus on
   await page.goto('/#/results/world');
   const bar = page.getByRole('navigation', { name: 'Parts of this page' });
   const buttons = bar.getByRole('button');
-  await expect(buttons).toHaveText(['Leagues', 'Level', 'Streak', 'Skills', 'History']);
+  await expect(buttons).toHaveText(['Leagues', 'Daily', 'Level', 'Skills', 'History']);
   const boxes = await buttons.evaluateAll((all) => all.map((button) => button.getBoundingClientRect()).map(({ top, left, right, height }) => ({ top, left, right, height })));
   expect(new Set(boxes.map(({ top }) => Math.round(top))).size, 'one row').toBe(1);
   expect(boxes[0].left).toBeGreaterThanOrEqual(0);
@@ -402,7 +415,7 @@ test('Results: a button for each part puts it just under them, with the focus on
   for (const [button, title] of [
     ['Level', 'Level'],
     ['History', 'World · recent rounds'],
-    ['Streak', 'Streak'],
+    ['Daily', 'World · Daily'],
     ['Skills', 'World · skills'],
     ['Leagues', 'Leagues'],
   ]) {
@@ -487,8 +500,8 @@ test('Results: while the page scrolls itself, taps still count, and a finger on 
   // Another one: there instead.
   await touchOnTheWay('Leagues', '.jump-bar button:nth-child(2)');
   await atRest(page);
-  await expect(current).toHaveText(['Level']);
-  await expect(page.getByRole('heading', { level: 2, name: 'Level', exact: true })).toBeFocused();
+  await expect(current).toHaveText(['Daily']);
+  await expect(page.getByRole('heading', { level: 2, name: 'World · Daily', exact: true })).toBeFocused();
   // The other map: its page opens at the part asked for.
   await touchOnTheWay('Skills', '.scope-option:not(.active)');
   await expect(page).toHaveURL(/#\/results\/china$/);
@@ -569,7 +582,7 @@ test('Results: World / 中国 switched from any part opens the other map at the 
       await expect(current, title).toHaveText([part]);
     }
   }
-  // Any other way in starts at the top: switched from there, the Results tab from a part opened on Play, or by way of Play.
+  // Any other way in starts at the top: switched from there, the Results tab from a part, or by way of Games.
   const atTop = async (what: string): Promise<void> => {
     await expect(page.getByRole('heading', { level: 1, name: 'Results' }), what).toBeFocused();
     await expect(current, what).toHaveText(['Leagues']);

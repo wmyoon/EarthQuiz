@@ -45,7 +45,7 @@ export const useRegistries = (selectedScope: GeoScope) => {
     return () => globalThis.clearTimeout(id);
   }, [registries.world]);
 
-  // The other scope is not prefetched: China's data (~274 KB gz) loads only when 中国 is chosen.
+  // The other scope is not prefetched: China's data (~170 KB gz) loads only when 中国 is chosen.
 
   return { registries, loadError, ensureRegistry };
 };

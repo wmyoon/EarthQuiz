@@ -1,7 +1,7 @@
 // How every game starts (WM, 13 Dec 2026). Its intro is the see-through window the Daily's "How to play" uses,
 // over the game itself: the game's name, what it is for as the window's title, a line on the round and a few short
 // steps on how to play (no scoring), then Play. Under Play, "Skip this screen next time", per game. A game with levels
-// (Pinpoint, Characters) lists them in the window and can be skipped too (WM, 19 Dec 2026): it then starts at the
+// (ui/LevelChoice) lists them in the window and can be skipped too (WM, 19 Dec 2026): it then starts at the
 // level last played. A ? in the game brings the same window back. Learn opens behind the same window (WM, 26 Dec 2026).
 import { ReactNode, useState } from 'react';
 import type { HelpPage } from '../api/contract';
@@ -10,7 +10,7 @@ import { noteRoundStart, recordOpen } from '../beta/records';
 import { IntroScreen, loadSettings, saveSettings, StartGame } from '../store/progress';
 import { closeGlass, GlassDialog } from './GlassDialog';
 
-/** True if this game goes straight in from Play (its box is ticked). */
+/** True if this game goes straight in from Games (its box is ticked). */
 export const skipsStart = (game: IntroScreen): boolean => Boolean(loadSettings().skipStart?.[game]);
 
 /** The box under Play. */

@@ -1,12 +1,14 @@
 # EarthQuiz
 
-Live at **https://earthquiz.org** (formerly Geofusion, on `geofusion.pages.dev`; the Cloudflare project and
-database names, storage keys and Daily seeds keep the old name on purpose: docs/RENAME-EARTHQUIZ.md).
-
+Live at **https://earthquiz.org**. It was called Geofusion, on `geofusion.pages.dev`, until December 2026. The
+Cloudflare project and database names, the storage keys and the Daily's seeds keep the old name on purpose: a new one
+would lose players' progress or change the Daily's questions.
 
 A geography quiz for the browser: World countries and China's provinces (PRC ADM1), on a 3D globe
-(with a flat-map fallback) or equal-area maps. Static site, no accounts: progress stays in the browser
-(`localStorage`, key `geofusion-v3`), and the app makes no third-party requests.
+(with a flat-map fallback) or equal-area maps. The site is static, and there is no email or password to give: progress
+stays in the browser (`localStorage`, key `geofusion-v3`). While the beta runs, playing on the live site means joining
+it, and a small server of its own keeps the leagues and the records of play ("Beta API", below). The app itself makes
+no third-party requests; Cloudflare adds its visitor counter to the pages it serves.
 
 ## Scopes
 
@@ -17,18 +19,20 @@ The scope switch in the top bar changes every screen at once.
 
 ## Modes
 
-- **Classic**: one question of each kind: outline, location, capital, population and area (five),
-  plus Chinese name for China (six). Resumes after a refresh.
+- **Free Practice** (`classic` in the code and in its address): one question of each kind: outline, location, capital,
+  population and area (five), plus Chinese name for China (six). Resumes after a refresh.
 - **Daily**: one shared puzzle per scope per UTC day, one attempt, with a spoiler-free share card.
-- **Pinpoint**: drop a pin on the named place; choose Well-known, All but the smallest or All countries, or Borders hidden (the 159 joined to another, on a map that shows no borders until you answer); 中国 asks in English, in Chinese, or by short names too.
+- **Pinpoint**: drop a pin on the named place; choose Well-known, All but the smallest or All countries, or Borders
+  hidden (the 159 joined to another, on a map that shows no borders until you answer); 中国 asks in English, in Chinese,
+  or by short names too.
 - **Quick Pick**: a place is highlighted; pick its name from four.
 - **Silhouette**: name the outline in six guesses, with distance and direction clues; outlines are upright, or each is
   rotated by a random amount.
 - **Capital Flight**: given a capital, pick which of four capitals is furthest from it; five questions at the level
   chosen (Easy, Normal or Hard; 中国 has no Easy).
-- **Bigger or Smaller**: pick the bigger of two places; the chain runs until the first miss.
+- **Size Off** (`bigger` in the code): pick the bigger of two places; the chain runs until the first miss.
 - **Characters** (China only): read the full Chinese name or its one-character 简称 and find the place on the map.
-- **Review**: spaced repetition (FSRS), one card per place and question type; on Home when cards are due.
+- **Review**: spaced repetition (FSRS), one card per place and question type; on the Games page when cards are due.
 
 Around the games: **Learn** (a page per place, and sortable **Tables**), **Passport** (stamps and
 regional medals), **Results** (play history, level, XP and streak), and **Settings**, behind the gear
@@ -54,11 +58,13 @@ npm run preview      # serve dist/
 ## Tests
 
 ```bash
-npm test             # unit tests (scripts/run-tests.ts): scoring, engines, store, router
-npm run test:e2e     # Playwright: builds, serves on port 4173, runs e2e/ on phone, desktop and no-WebGL
+npm test             # unit tests (scripts/run-tests.ts): scoring, engines, data, store, router, server
+npm run test:e2e     # Playwright: builds, serves on ports 4173 and 4174, runs e2e/ in every project
 ```
 
-The first e2e run needs browsers: `npx playwright install chromium`.
+The first e2e run needs browsers: `npx playwright install chromium webkit`. The projects (`playwright.config.ts`) are
+`phone`, `desktop`, `no-webgl` and `stage-build`, which GitHub runs on each pull request, and `phone-webkit`, the
+phone's tests in Safari's engine, which only runs here. `--project=phone` runs one of them.
 
 A browser test runs on the phone only, unless its title carries a tag. The layout is the same at every width
 above 420px, so a second run on a computer rarely finds anything new.
@@ -121,9 +127,29 @@ npm run build:data:prc
 
 Output files:
 
-- `public/data/country-registry.json` (full resolution, ~44 MB)
-- `public/data/prc-province-registry.json` (full resolution, ~11 MB)
-- `public/data/*.min.json` (simplified for the browser, ~1.9 MB total; regenerate with `npm run build:data:min`)
+- `public/data/country-registry.json` (full resolution, ~12 MB)
+- `public/data/prc-province-registry.json` (full resolution, ~4.5 MB)
+- `public/data/*.min.json` (simplified for the browser, ~1.8 MB total; regenerate with `npm run build:data:min`)
+
+### After a rebuild
+
+`npm run build:data` starts again from the sources, so it undoes four later corrections to the shapes. Put them back
+in this order, then make the browser's files again:
+
+```bash
+npm i --no-save polygon-clipping
+node scripts/replace-monaco-boundary.mjs
+node scripts/cut-major-lakes.mjs
+node scripts/add-macau-outline.mjs
+node scripts/add-china-outlines.mjs
+npm run build:data:min && npm run build:data:globe
+```
+
+The first two scripts need `polygon-clipping`, which isn't one of the project's dependencies. The unit tests fail if a
+correction is missing. They also say when new figures mean adding to the Daily's list of days
+([The Daily's questions](#the-dailys-questions)).
+
+### How the shapes are made
 
 Simplification is topology-preserving: shared borders are split into arcs and each arc is simplified once,
 so neighbours keep identical borders (no gaps or overlaps). Tolerance is ~2.5 km (World) / 0.8 km (China),
@@ -132,8 +158,9 @@ tighter for small shapes; any self-intersection is refined away; island states k
 Maps are drawn in proper projections, never raw longitude/latitude: Equal Earth (World), Albers equal-area
 conic 25°N/47°N, 105°E (China), and Lambert azimuthal equal-area centred on each shape (outline previews).
 
-The app loads the `.min.json` files (the full-resolution files are only tried in dev). The selected scope
-loads first; the other is fetched in the background.
+The app loads the `.min.json` files (the full-resolution files are only tried in dev), and a page asks only for the
+chosen scope's until the other is chosen. (The offline copy then stores both:
+[docs/OFFLINE-PLAN.md](docs/OFFLINE-PLAN.md).)
 
 `npm run build:data:patch` (`scripts/patch-missing-countries.mjs`) fills gaps the World Bank build leaves:
 countries with manual figures in `scripts/manual-overrides.json` (Israel, South Sudan, Kosovo) become
@@ -153,22 +180,26 @@ ODbL 1.0) because Natural Earth's polygon is 19 km² and covers parts of France;
 question shows the mainland only (`outlineFrame` in `world-aliases.ts`); the map keeps Svalbard.
 
 Screens that draw a World place on its own have more accurate shapes: `public/data/outlines/{ID}.json`, about
-1 kB each, and all of them in `public/data/outlines.json`. They follow OpenStreetMap's coasts and the U.S.
+2 kB each, and all of them in `public/data/outlines.json`. They follow OpenStreetMap's coasts and the U.S.
 Department of State's borders, joined by FieldMaps, so they have a licence of their own, the ODbL 1.0
-(`public/data/outlines/LICENSE.txt`). `scripts/build-outlines.py` makes them from a 1.1 GB download; its header says how.
+(`public/data/outlines/LICENSE.txt`). `scripts/build-outlines.py` makes them from a 1.1 GB download; its header says
+how.
 `scripts/data/outline-fixes.json` lists where they keep the maps' line instead, such as disputed borders. The maps, the
 globe and the scoring don't use them.
 
 China's places are drawn as on its map, except five: Beijing, Tianjin, Shanghai, Hong Kong and Macau have an
-`outlineGeometry` from OpenStreetMap (ODbL 1.0) in the China registry, and Hebei, Jiangsu and Zhejiang one whose edges fit
-the cities'. `scripts/build-china-outlines.py` and `scripts/add-china-outlines.mjs` make them (Macau's:
-`derive-macau-outline.py`, `add-macau-outline.mjs`). Run the two `add-` scripts again after `npm run build:data`.
+`outlineGeometry` from OpenStreetMap (ODbL 1.0) in the China registry, and Hebei, Jiangsu and Zhejiang one whose edges
+fit the cities'. `scripts/build-china-outlines.py` and `scripts/add-china-outlines.mjs` make them (Macau's:
+`derive-macau-outline.py`, `add-macau-outline.mjs`). Both `add-` scripts are among those to run
+[after a rebuild](#after-a-rebuild).
 
 ## Scoring rules
 
-All rules are pure functions in `src/engine/scoring.ts`, covered by `npm test`. Every answer is marked out of
+All rules are pure functions in `src/engine/`, covered by `npm test`: the table, the medals and what is shared are in
+`scoring.ts`, a game's own rules in its own file, XP and levels in `levels.ts`. Every answer is marked out of
 **10** (a five-question round out of 50). Behind each mark is an exact score out of 5,000: the mark is that score
-over 500, rounded down. The exact score is kept and sent with a Daily, and settles league rows with the same marks.
+over 500, rounded down. The exact score is kept, and settles league rows with the same marks. (A Daily is
+posted to its leagues as its answers, without a score: the server scores them again.)
 
 One table gives both. Each line is the furthest out an answer may be for that mark; between two lines the exact score
 runs in a straight line.
@@ -191,14 +222,15 @@ runs in a straight line.
   miss.
 - **Estimates** go by `max(guess / true, true / guess)`, so half and double score the same.
 - **Location:** on China's map the distances are two fifths of the table's (60 km to 1,400 km; 0 from 2,000 km).
-  "Knew it" (for spaced repetition) needs the pin inside the border or within the 9's line.
+  "Knew it" (for spaced repetition) needs the pin inside the border or within the 9's line. For a small place, a pin
+  within 25 km of its coast counts as inside (`src/lib/smallPlaces.ts`).
 - **Names (outline, capital):** picked from a list, so 10 or 0. A capital's list (`src/engine/capitals.ts`) has every
   capital, the second cities that are right too, and famous cities that are no capital. A name typed in a version
   from before the lists still gets part credit for a close spelling (outline 3,500 / 2,000, capital 4,000 / 2,500).
 - **Hints** cost 2 marks (1,000). The Daily has none.
 - **The other games** are totalled in the same marks, and their results, bars and bests show them:
-  - **Silhouette:** 10, 9, 7, 6, 4, 3 by the guess it took (1 for a neighbour found, World only). Five outlines: out
-    of 50.
+  - **Silhouette:** 10, 9, 7, 6, 4, 3 by the guess it took. Not solved after all six: 1 if a guess was a neighbour
+    (World only), else 0, as for giving up. Five outlines: out of 50.
   - **Quick Pick:** 10 in the first second and one less each second after, never under 1 for a right pick. Ten questions
     in World (out of 100), eight in 中国 (out of 80), fewer in a small region.
   - **Characters:** 10 on the first try, 5 on the second. Ten places: out of 100.
@@ -207,17 +239,18 @@ runs in a straight line.
     points of the game's exact score. (A game begun before a level was chosen for all five went from easy to hard,
     worth more as it went: `LEVEL_MARKS` marks such a game to its end.)
   - **Size Off** has no marks: its score is the chain.
-  - Each result has a link, "How scoring works", to these rules in words (`src/engine/gameScoring.ts`).
-- **Bests** are in marks, under keys of their own (`marks:…`). Nothing from before the marks was converted: an old
-  best in points is left in the store unread, except Capital Flight's, which still says the game has been played. A
+  - Each result but Size Off's has a link, "How scoring works", to these rules in words (`src/engine/gameScoring.ts`).
+- **Bests** are in marks, under keys of their own (`marks:…`); Size Off's is a chain (`bigger2:…`). Nothing from before
+  the marks was converted: an old best in points stays in the store, never shown. Two are still looked for, as a sign
+  that the game has been played: Capital Flight's and Quick Pick's, each of which sets the level its game opens at. A
   row in Results' recent rounds keeps the scale it was played in ("30 out of 50", or "15,000 / 25,000" from before).
   What the beta records of a round stays in exact points.
 - **Skip** scores 0 and shows the answer. In the Daily it is sent as an answer with nothing in it.
 - **XP, Daily:** (600 + score ÷ 40) × the streak multiplier, which grows by 0.25 for every 7 days of streak, up
   to ×2 from day 28.
 - **XP, practice:** per answer, gold 4, silver 2, bronze 1, no medal 0. Size Off pays 4 a right answer plus a bonus for
-  a record chain, Quick Pick 4 for each right pick beyond guessing, and Review 18 a round. After 600 XP of practice in a UTC
-  day, a quarter.
+  a record chain, Quick Pick 4 for each right pick beyond guessing, and Review 18 a round that scored anything. After
+  600 XP of practice in a UTC day, a quarter.
 - **Levels:** level 2 costs 125 XP, and each level after costs 850 more than the one before.
 
 ## The Daily's questions
@@ -282,7 +315,8 @@ Two Cloudflare API tokens, so code from an unmerged pull request never gets one 
 | **Previews** | Cloudflare Pages Edit | `CLOUDFLARE_API_TOKEN`, repository secret | PR previews and their removal (`ci.yml`) |
 
 Cloudflare's Pages and D1 permissions cover the whole account, not one project or database, so a token for staging
-alone could still change the live database. What can be limited is the token a pull request's code can reach: the preview job installs
+alone could still change the live database. What can be limited is the token a pull request's code can reach: the
+preview job installs
 and builds that code before it deploys. The previews token can still publish to any branch of the Pages project, the
 live one included; a rollback in Cloudflare undoes that.
 
@@ -331,37 +365,40 @@ The smoke tests reach staging with an Access service token in the secrets `CF_AC
 
 To check the badge locally: `npx playwright test --project=stage-build` (a preview build of "PR #123").
 
-### Before inviting testers
+### Letting anyone else into staging
 
-Testers will use staging. Staging and every preview share one Access policy, so adding testers to it would also let
-them into every preview, unfinished work included. Nothing here is needed until testers are invited:
+The beta runs on the live site, so its testers never need staging, and only WM can open it. None of this is needed
+unless someone else should one day try changes there first. Staging and every preview share one Access policy, so
+adding people to it would also let them into every preview, unfinished work included. So, before inviting anyone:
 
 1. **Give staging an Access application of its own** (Zero Trust → Access controls → Applications, a self-hosted
-   application for `staging.geofusion.pages.dev`), with three policies: WM's own address; the testers, as a *rule
-   group* of their email addresses (Access controls → Policies → Rule groups); and the smoke tests' service token, in
-   a policy of its own with the action **Service Auth** (without it the smoke tests can't reach staging, so
+   application for `staging.geofusion.pages.dev`), with three policies: WM's own address; the people invited, as a
+   *rule group* of their email addresses (Access controls → Policies → Rule groups); and the smoke tests' service
+   token, in a policy of its own with the action **Service Auth** (without it the smoke tests can't reach staging, so
    `staging-verified` never passes). Cloudflare's docs don't say whether this application or the previews' one
    (`*.geofusion.pages.dev`) applies to staging, so check before inviting anyone: signed in as an address from the
    rule group, staging must open and a `pr-<number>` preview must not.
 2. **Sign-in by emailed code:** the **One-time PIN** login method (Zero Trust → Integrations → Identity providers),
-   so testers need no account. The code comes from `noreply@notify.cloudflare.com` and lasts 10 minutes.
+   so they need no account. The code comes from `noreply@notify.cloudflare.com` and lasts 10 minutes.
 3. **Short sessions:** set the application's session duration to about a day. Taking someone off the list doesn't
    end a session they already have.
-4. **To remove a tester,** take them out of the rule group, then revoke their session (Zero Trust → Team & Resources
+4. **To remove someone,** take them out of the rule group, then revoke their session (Zero Trust → Team & Resources
    → Users → the user → Revoke). The application's **Revoke existing tokens** signs everyone out of it.
-5. **During a round, hold merges into `staging`,** or tell testers when one goes in: each merge redeploys the site
+5. **During a round, hold merges into `staging`,** or tell them when one goes in: each merge redeploys the site
    they're using, and may change the staging database.
-6. **Tell testers what stays where.** Their progress is kept in their own browser, under the staging address: it
+6. **Tell them what stays where.** Their progress is kept in their own browser, under the staging address: it
    doesn't appear on earthquiz.org, and stays until they clear it. What they send (beta accounts, Daily scores,
    leagues) goes to the staging database, which previews share; it shows in the staging copy of the reports site,
    and the daily clean-up deletes it after 12 months.
 
 ## Beta API (Pages Functions + D1)
 
-The closed beta's server (plan: `docs/LEADERBOARD-PLAN.md`; contract: `src/api/contract.ts`). Same origin,
-JSON only, under `/api/*` (`public/_routes.json` keeps every other path static and free).
+The beta's server. Its contract, shared with the app, is `src/api/contract.ts`; what it records and why is
+listed for testers in the data policy (`src/beta/text.ts`, `src/beta/kept.ts`). Same origin, JSON only, under `/api/*`
+(`public/_routes.json` keeps every other path static and free).
 
-- `functions/api/[[path]].ts` mounts `server/routes.ts`, which routes every request to `server/api/` (one file per topic). Errors are always
+- `functions/api/[[path]].ts` mounts `server/routes.ts`, which routes every request to `server/api/` (one file per
+  topic). Errors are always
   `{ error, message }`. Requests with a key send `Authorization: Device <key>`; the server stores only
   SHA-256 of the key. Bodies are capped at 4 KB and validated strictly (unknown fields are rejected).
 - **Database:** D1, binding `DB`; schema in `migrations/` (numbered, applied by the deploy workflows).
@@ -373,18 +410,18 @@ JSON only, under `/api/*` (`public/_routes.json` keeps every other path static a
   scores with the app's own `src/engine/questions.ts`; the parity tests prove identical scores for a
   year of Dailies. Parsing the full registry per request would take ~37 ms of CPU, over Workers Free's
   10 ms; with the keys a post takes ~1–5 ms. A Daily past the last key day can't be posted until the
-  next deploy: the daily clean-up workflow warns two weeks ahead.
+  next deploy: the daily clean-up workflow warns two months ahead, and fails in the last two weeks.
 - **Start token:** a Daily finished in under `DAILY_MIN_SECONDS` (a server constant in the contract) is
   refused. There is no longest time, and a post needs no start (since 22 Dec 2026; before, a Daily over five
   minutes, with a question over 60 seconds, or with no start was stored as untimed).
 - **A copy of the app too old for the server:** every call carries the number of the Daily's draw rules the
-  copy plays by (`DAILY_DRAW`, in the `X-EarthQuiz-Draw` header). A copy that is behind, or whose tester the
-  server finds on an older beta text than the copy knows of, is refused, and says it needs updating
+  copy plays by (`DAILY_DRAW`, in the `X-EarthQuiz-Draw` header). A copy that is behind is refused, and
+  says it needs updating; so is one that doesn't know of a newer beta text that the server asks its tester to accept
   (`src/beta/outdated.ts`, `src/ui/OutdatedNote.tsx`).
 - **Rate limits** use the `rate_counters` table (`server/rateLimit.ts`). The IP address is never stored:
   the counter key is an HMAC of the day and the address with the Pages secret `IP_HASH_SECRET`.
 - **Retention:** `.github/workflows/beta-retention.yml` runs `scripts/retention.sql` daily on both
-  databases (12 months), once the repository variable `BETA_API_ENABLED` is `true`.
+  databases (12 months), once the repository variable `BETA_API_ENABLED` is `true`; on the live one, `BETA_LIVE` too.
 
 ### Configuration
 
@@ -395,9 +432,10 @@ answers 503 "The beta isn't open yet."
 
 **The live site's beta switch:** until the repository variable `BETA_LIVE` is `true`, the production
 deploy builds the app with `VITE_BETA=off` (no join prompt, no beta section, the beta's screens open
-Home, nothing sent), writes no `wrangler.toml` and runs no production migration, so the live `/api`
+the Games page, nothing sent), writes no `wrangler.toml` and runs no production migration, so the live `/api`
 answers 503. Staging and PR previews always have the beta. Set `BETA_LIVE` to `true` and redeploy
-(Actions → Deploy to Cloudflare Pages → Run workflow) to open it on the live site. Migrations run in `deploy.yml` (production) and
+(Actions → Deploy to Cloudflare Pages → Run workflow) to open it on the live site. Migrations run in `deploy.yml`
+(production) and
 `deploy-staging.yml` (staging) only; PR previews never run them.
 
 The deploy token needs **Account → D1 → Edit** as well as Pages edit, for the migrations and the daily clean-up;

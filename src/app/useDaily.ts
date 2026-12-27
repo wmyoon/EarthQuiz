@@ -1,5 +1,5 @@
 // The Daily's clock: a re-render at 00:00 UTC (and on focus) so its screen stays current. (The rollover of
-// the old intro screen went with it, WM 10 Dec 2026: Home's tile moves to the new Daily by itself.)
+// the old intro screen went with it, WM 10 Dec 2026: the Daily's banner moves to the new Daily by itself.)
 import { useEffect, useState } from 'react';
 import { msUntilNextDaily } from '../engine/daily';
 

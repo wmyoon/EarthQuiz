@@ -10,7 +10,7 @@ export const OutdatedNote = () => {
   const outdated = useOutdated();
   const state = useUpdateProgress();
   if (!outdated) return null;
-  // What became of Update, in the words of Play's notice; until it is pressed, why it is there.
+  // What became of Update, in the words of the notice on Games and Home; until it is pressed, why it is there.
   const text = state === 'updating' || state === 'busy' || state === 'stuck' ? UPDATE_TEXT[state] : APP_OUTDATED_MESSAGE;
   return (
     <div className="notice outdated-note" role="status">

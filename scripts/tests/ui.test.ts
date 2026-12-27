@@ -274,7 +274,7 @@ export const uiTests: TestCase[] = [
       const FALL = 0.35;
       assertEqual(DROP.fall, FALL * 1000, 'the time WM chose');
       // The picture takes its time from the same place, and falls as things do: as far as the square of the time.
-      const css = fs.readFileSync('src/styles.css', 'utf8');
+      const css = fs.readFileSync('src/styles/globe.css', 'utf8');
       const curve = /animation: pin-falls var\(--fall\) cubic-bezier\(([^)]+)\)/.exec(css)?.[1].split(',').map(Number);
       assert(curve?.length === 4, 'the fall lasts --fall');
       for (const s of [0.25, 0.5, 0.75]) {

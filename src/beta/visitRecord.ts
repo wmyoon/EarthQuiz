@@ -55,7 +55,6 @@ export const screenName = (route: Pick<Route, 'name'>): ScreenName => {
     case 'front': return 'home';
     case 'home': return 'games';
     case 'choice': return 'nameit';
-    case 'dailyHistory': return 'history';
     case 'beta': return 'policy';
     // Read from Settings, and counted with it: a name of its own would be something new to record.
     case 'about': return 'settings';

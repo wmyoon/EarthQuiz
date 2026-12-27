@@ -139,7 +139,7 @@ const play = async (h: H, key: string, scope: Scope, answers: DailyAnswer[], sec
  */
 const fullRecords = (at: string) => {
   const about = { at, device: 'phone', appVersion: '1' } as const;
-  // An answer with everything one can hold. It is counted (api/totals.ts) and never stored with the round.
+  // An answer with everything one can hold. It is counted (server/api/totals.ts) and never stored with the round.
   const answer: Required<AnswerCount> = { place: 'FRA', asking: 'location', marks: 4, took: 2, level: 'borderless', hint: true, skip: true, way: 'over', picked: ['ESP'], after: 3, remembered: false };
   const round: Required<RoundEvent> = {
     ...about, kind: 'round', roundId: 'r1', mode: 'daily', scope: 'world', score: 18000, max: 25000, questions: 5, seconds: 95,
@@ -840,7 +840,7 @@ export const apiTests = [
       // P-01: a key nobody has is answered like no key, cached the same.
       const stranger = await h.call('GET', `board/daily/world/${DAY}`, { key: h.newKey() });
       equal([stranger.headers.get('Cache-Control'), stranger.body.me, stranger.body.count], ['public, max-age=30', null, 5], 'unknown key: public');
-      // "You beat N%": others with a lower score / other timed players.
+      // "You beat N%": others with a lower score / all the others.
       const china = await h.join();
       const chinaPost = await play(h, china.key, 'china', rightAnswers('china'));
       equal([chinaPost.body.rank, chinaPost.body.of, chinaPost.body.beatPercent], [1, 1, null], 'separate board per scope');
@@ -1384,7 +1384,7 @@ export const apiTests = [
         ['its date, your answers', 'daily_scores.scope daily_scores.day daily_scores.answers daily_scores.answers.input'],
         ['the type, score and time of each question, any hint you used', 'daily_scores.answers.dimension daily_scores.per_question daily_scores.answers.seconds daily_scores.answers.hintUsed'],
         ['your total score and time, and when it was sent', 'daily_scores.score daily_scores.max daily_scores.seconds daily_scores.posted_at'],
-        // Two columns nothing writes to any more but a 0. They go, with these words, in the next release's migration.
+        // Two columns nothing writes to any more but a 0. They go, with these words, in a later migration.
         ['For older ones, also whether you kept to the time limit and how many days in a row you’d posted', 'daily_scores.untimed daily_scores.streak'],
         ['player name, whether EarthQuiz made it up, when it last changed', 'players.name players.name_kind players.name_changed_at'],
         ['when you joined, when you agreed to this page and which version of it, and the last day you used EarthQuiz', 'players.created_at players.terms_accepted_at players.terms_version players.last_seen_day'],

@@ -1,4 +1,4 @@
-// Size Off's chain while it is being built (WM, 20, 21 and 24 Dec 2026), in the round's head (.pair-head in styles.css):
+// Size Off's chain while it is being built (WM, 20, 21 and 24 Dec 2026), in the round's head (.pair-head in styles/):
 // its length, large, at the end of the question's line, where Quick Pick has its seconds; under that a row of links, and
 // the best. Solid links are this run; outlined ones are what is left to reach the best. Past the best the new links are
 // gold, and the best gives way to "New best", also in gold. A long chain shows its latest links. In China, links after the

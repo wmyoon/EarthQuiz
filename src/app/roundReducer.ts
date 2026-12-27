@@ -1,6 +1,6 @@
 // The state of one Classic, Daily, Pinpoint or Review round on the App screen, as a pure reducer: which
 // phase the screen is in, the questions, where the player is, the answers so far, and the question on
-// screen (what's typed or picked, the hint, the scored answer). Storage and other tabs stay in App.
+// screen (what's set, picked or pinned, the hint, the scored answer). Storage and other tabs stay in App.
 import type { RoundQuestion } from '../engine/picker';
 import type { GeoScope, Point, QuestionResult } from '../types';
 
@@ -68,7 +68,7 @@ export type RoundAction =
   /** The round ended elsewhere (another tab finished it, or it left storage): back to the intro. */
   | { type: 'ended' }
   | { type: 'confirmQuit'; value: boolean }
-  /** Quit, or back to the intro from a summary: the round is dropped. */
+  /** Quit, or the window before a round put away: the round is dropped. */
   | { type: 'reset' };
 
 const freshQuestion = {
@@ -135,7 +135,7 @@ export const roundReducer = (state: RoundState, action: RoundAction): RoundState
     case 'answer':
       return { ...state, inputError: '', submitted: action.result };
     case 'skip':
-      // What was typed, picked or pinned is not an answer, so none of it is shown as one.
+      // What was set, picked or pinned is not an answer, so none of it is shown as one.
       return { ...state, ...freshQuestion, hintUsed: state.hintUsed, submitted: action.result };
     case 'next':
       return { ...state, results: action.results, index: state.index + 1, ...freshQuestion };

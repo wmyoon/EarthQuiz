@@ -72,7 +72,7 @@ export type GuessFeedback = {
   proximity: number;
   arrow: string;
   direction: string;
-  /** The guess shares a land border with the answer: the clue says "borders it" in place of the distance. */
+  /** The guess shares a land border with the answer: the clue says "borders" in place of the distance. */
   borders: boolean;
 };
 
@@ -149,7 +149,7 @@ export const outlineTurn = (runId: string, unitId: string): number => {
 
 // --- Neighbour clues (Phase 3e′) ----------------------------------------------------------------------
 // A wrong guess that shares a land border with the answer is drawn beside the mystery shape, as an outline
-// only: never named, and with no words about it. A wrong guess that doesn't border it adds nothing, and
+// only, never named there; its clue says that it borders. A wrong guess that doesn't border it adds nothing, and
 // no place is ever shown that the player didn't guess (WM, 9 Dec 2026: guessing South Korea for South
 // Africa had revealed Zimbabwe). Islands have no land neighbours, so no guess outlines anything beside
 // them. Context land (disputed, or not in the quiz) is never shown.
@@ -169,7 +169,7 @@ export type NeighbourClue = {
  */
 export const landNeighbours = (target: GeoUnitRecord, links: NeighbourLink[], units: GeoUnitRecord[]): NeighbourClue[] => {
   const byId = new Map(units.map((u) => [u.id, u]));
-  // Neighbours of the shape the player sees: a place shown by its outline frame (the European
+  // Neighbours of the shape the player sees: a place shown only in part (mainland Norway, the European
   // Netherlands, mainland France) gets the neighbours of that part, not of overseas parts far off the
   // picture (WM, 7 Dec 2026: the Netherlands' "nearby" places were St Kitts, Curaçao and Sint Maarten).
   // The outline drawn also leaves out far-off specks (the Caribbean Netherlands): the same parts here.

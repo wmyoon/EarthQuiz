@@ -61,7 +61,8 @@ const languageName = (code: string): string => {
 };
 /** Characters' levels, as its start window has them (screens/Characters.tsx, which a Worker can't import). */
 const CHARACTER_LEVELS: Record<string, string> = { easy: 'Full names', advanced: 'Short names' };
-/** How a round was set up, in the words the player chose from: 'medium:europe' is "Most, Europe". One not known here is shown as it came. */
+/** How a round was set up, in the words the player chose from: 'medium:europe' is "All but the smallest, Europe".
+ * One not known here is shown as it came. */
 const setupWords = (mode: string, scope: string, setup: string | undefined): string => {
   if (!setup) return '';
   const map = scope === 'china' ? 'china' : 'world';
@@ -436,7 +437,7 @@ ${line('Language', d.language ? languageName(d.language) : '')}
 
 const entryView = (e: Entry): Raw => {
   const on = 'device' in e ? html`<span class="meta">${[deviceWord(e.device), e.version].filter(Boolean).join(' · ')}</span>` : null;
-  /** The game, how it was set up and its map: "Pinpoint · Most, Europe · World". */
+  /** The game, how it was set up and its map: "Pinpoint · All but the smallest, Europe · World". */
   const played = (mode: string, scope: string, detail: RoundDetail): Raw => {
     const setup = setupWords(mode, scope, detail.setup);
     return html`<strong>${game(mode)}</strong>${setup ? ` · ${setup}` : ''} · ${place(scope)}`;

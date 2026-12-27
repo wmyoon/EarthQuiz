@@ -1,6 +1,6 @@
 // The kit, held on the screens themselves (WM, 22 Dec 2026): on each main screen, in the light and the dark theme,
-// every corner is square, 6 px, 10 px or a full round; every button is one of the kit's kinds and square (in a glass
-// window it has the window's corner); side by side, the main button is on the right; and all text is in one of the app's type families.
+// every corner is square, 6 px, 10 px or a full round; every button is one of the kit's kinds, with a
+// corner of 6 px; side by side, the main button is on the right; and all text is in one of the app's type families.
 // scripts/tests/ui.test.ts holds the stylesheets to the same kit; this holds what a player is shown.
 import { expect, Page, test } from './fixtures';
 
@@ -10,7 +10,6 @@ const SCREENS: Array<[name: string, path: string, ready: (page: Page) => Promise
   ['Home', '/#/home', (page) => page.locator('.front-stage .hero-globe-box').waitFor()],
   ['Learn', '/#/learn/world', (page) => page.getByRole('heading', { level: 1 }).first().waitFor()],
   ['Results', '/#/results/world', (page) => page.getByRole('heading', { level: 1 }).first().waitFor()],
-  ['Daily History', '/#/daily-history/world', (page) => page.getByRole('heading', { level: 1 }).first().waitFor()],
   ['Passport', '/#/passport/world', (page) => page.getByRole('heading', { level: 1 }).first().waitFor()],
   ['Settings', '/#/settings/world', (page) => page.getByRole('heading', { level: 1 }).first().waitFor()],
   ['Leagues', '/#/boards/world', (page) => page.getByRole('heading', { level: 1 }).first().waitFor()],

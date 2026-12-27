@@ -1,0 +1,384 @@
+/* A question: its words, its hint, its fields, and the marks and their key. */
+
+/* QUIZ UI */
+
+.progress-pill {
+  border: var(--line-w) solid var(--color-line);
+  background: var(--surface);
+  padding: 0.3rem 0.5rem;
+  display: inline-flex;
+  gap: 0.3rem;
+}
+
+.dot {
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--ink);
+  background: var(--surface);
+}
+
+.dot.current {
+  background: var(--ink);
+}
+
+.dot.done {
+  background: var(--color-fill);
+}
+
+.prompt {
+  color: var(--ink);
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+/* Pinpoint, China, Chinese and Short names: the name asked, in characters large enough to read. */
+.prompt-chinese {
+  display: inline-block;
+  font-size: 1.6em;
+  line-height: 1.2;
+  vertical-align: -0.08em;
+}
+/* The question with a small Hint beside it (WM, 7 Dec 2026: the hint was a full button in the dock). */
+.prompt-row {
+  display: flex;
+  /* Hint sits level with the question's first line, however many lines the question takes. */
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.prompt-row .prompt {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+/* A first Daily, question 1: the rule in a line over the question (board A2). */
+.first-rule {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: var(--line-w) solid var(--color-line);
+  background: var(--color-surface-2);
+  font-size: var(--text-sm);
+  line-height: 1.3;
+}
+/* "You get one go." stays in one piece. */
+.first-rule strong {
+  white-space: nowrap;
+}
+.hint-button {
+  flex: none;
+  min-height: 32px;
+  padding: 0.2rem 0.6rem;
+  border: var(--line-w, 1px) solid var(--color-line);
+  border-radius: var(--radius-md);
+  letter-spacing: 0.05em;
+  background: var(--color-surface-2);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.hint-button {
+  display: inline-grid;
+  place-items: center;
+}
+.hint-label {
+  grid-area: 1 / 1;
+}
+.hint-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.hint-button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+/* Drop pin, and a mouse's Submit: one width. */
+.globe-controls .drop-pin,
+.actions-row .drop-pin {
+  min-width: 7rem;
+  white-space: nowrap;
+}
+/* A map question's own Skip, and Drop pin or Submit, drawn by the map at the foot (surfaces/types.ts: actionsHost):
+   they lie in the row as any question's Skip and Submit do. */
+.map-actions {
+  display: contents;
+}
+
+/* INPUTS */
+.field {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.field span {
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  font-weight: 700;
+  letter-spacing: 0.05em; /* the one field-label style (eyebrows are the other): visual consistency, 12 Dec 2026 */
+}
+
+input[type='text'], select {
+  width: 100%;
+  min-height: 48px;
+  border: var(--line-w) solid var(--color-line);
+  padding: 0.6rem 0.8rem;
+  font-size: 1rem;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-body);
+}
+
+input[type='text']::placeholder {
+  color: var(--color-ink-soft);
+}
+
+input[type='text']:focus, select:focus {
+  outline: none;
+  box-shadow: var(--shadow-card);
+}
+
+.dimension-picker {
+  margin: 0;
+  border: var(--line-w) solid var(--color-line);
+  background: var(--surface);
+  padding: 1rem;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.dimension-picker legend {
+  font-weight: 700;
+  padding: 0 0.5rem;
+  color: var(--ink);
+  text-transform: uppercase;
+  font-size: 0.8rem;
+}
+
+.local-name-card {
+  border: var(--line-w) solid var(--color-line);
+  /* Theme tokens: a hard-coded light grey left dark mode's light text unreadable (Gate 2, R11-1). */
+  background: var(--color-surface-2);
+  color: var(--color-ink);
+  padding: 1rem;
+}
+
+.local-name-text {
+  width: 100%;
+  min-height: 100px;
+  margin-top: 0.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-ink);
+  line-height: 1;
+  font-weight: 700;
+  font-size: clamp(3rem, 14vw, 5rem);
+  letter-spacing: 0.15em;
+  font-family: var(--font-cjk);
+}
+
+.hint {
+  border: var(--line-w) solid var(--color-line);
+  padding: 0.8rem;
+  background: var(--surface-soft);
+  color: var(--ink);
+  font-size: 0.95rem;
+  font-family: var(--font-body);
+}
+
+/* Why the question changed while the player was away (WM, 20 Dec 2026). Empty, it takes no room. */
+.away-note {
+  margin: 0;
+  color: var(--color-ink-soft);
+  font-size: var(--text-sm);
+}
+.away-note:empty {
+  position: absolute;
+}
+
+.error-text {
+  color: var(--accent);
+  font-weight: 700;
+  text-transform: none;
+  font-size: 0.85rem;
+}
+
+.feedback {
+  border: var(--line-w) solid var(--color-line);
+  padding: 1rem;
+  display: grid;
+  gap: 0.5rem;
+  background: var(--surface-strong);
+}
+
+.feedback-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.penalty-note {
+  color: var(--accent);
+  font-weight: 700;
+  text-transform: none;
+  font-size: 0.8rem;
+}
+
+.score-chip {
+  /* What every chip shares: each is a disc (.mark-disc, below), which has a size of its own. The width was
+     for a chip in words ("● 5,000"). */
+  flex: none;
+  box-sizing: border-box;
+  width: 5.75rem;
+  white-space: nowrap;
+  text-align: center;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.9rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  border: var(--line-w) solid var(--color-line);
+}
+
+/* An answer's mark, in a disc of its medal's colour (WM, 22 Dec 2026; boards S1 and S2): the one score chip of every
+   game. One size wherever it stands beside words, so the headline next to it always starts at the same place. */
+.score-chip.mark-disc {
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border-radius: 50%;
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  font-weight: var(--weight-display);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  letter-spacing: 0;
+  text-transform: none; /* its words for a screen reader are read as written */
+}
+/* A medal's colour alone, in a key or a count: the size of the words it stands in. */
+.score-chip.mark-disc-key {
+  width: 0.85em;
+  height: 0.85em;
+  vertical-align: -0.08em;
+  border-width: 1px;
+  box-shadow: none;
+}
+/* Under what happened: the mark in words, with its medal ("4 out of 10 · bronze"). */
+.feedback-mark {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--color-ink-soft);
+}
+
+/* The medals' colours: gold, silver and bronze. The mark in the disc is a figure, so colour is never the only signal.
+   No medal is hollow, in ink with a heavier line (WM, 21 Dec 2026): claret is the colour of the main button, so it
+   doesn't also say "wrong" on a score. (The class names are the bands' old words; see scoring.ts.) */
+.score-chip.great { color: var(--color-band-great-ink); background: var(--color-band-great); }
+.score-chip.good { color: var(--color-band-good-ink); background: var(--color-band-good); }
+.score-chip.close { color: var(--color-band-close-ink); background: var(--color-band-close); }
+.score-chip.miss { color: var(--color-ink); background: var(--color-surface); border-color: var(--color-ink); box-shadow: inset 0 0 0 1px var(--color-ink); }
+/* The key to the medals: each colour with its marks, kept whole when the line breaks. */
+.score-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.75em;
+}
+.score-legend-key {
+  white-space: nowrap;
+}
+/* The link at the end of a result's key: it only explains (how an answer is marked). */
+.score-legend .scoring-link {
+  margin-left: auto;
+  padding: 0;
+  font-size: inherit;
+}
+/* The window it opens: the one table (board S5). */
+.scoring-help {
+  display: grid;
+  gap: 0.6rem;
+}
+.scoring-help > * {
+  margin: 0;
+}
+.scoring-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+.scoring-table th,
+.scoring-table td {
+  padding: 0.1rem 0.5rem 0.1rem 0;
+  border-bottom: var(--line-w) solid var(--color-line);
+  text-align: left;
+  vertical-align: middle;
+  font-weight: 400;
+}
+.scoring-table thead th {
+  padding-bottom: 0.3rem;
+  border-bottom-color: var(--color-ink);
+  font-size: 0.8rem;
+  font-weight: var(--weight-strong);
+  line-height: 1.2;
+  vertical-align: bottom;
+}
+.scoring-table .score-chip.mark-disc {
+  width: 1.3rem;
+  height: 1.3rem;
+  font-size: 0.75rem;
+}
+/* The smallest iPhone: closer set, so the whole table and the medals' key under it are in the window without
+   scrolling it. */
+@media (max-height: 600px) {
+  .scoring-help {
+    gap: 0.3rem;
+  }
+  .scoring-table th,
+  .scoring-table td {
+    padding-block: 0;
+  }
+  .scoring-table {
+    font-size: 0.85rem;
+    line-height: 1.3;
+  }
+  .scoring-table .score-chip.mark-disc {
+    width: 1.05rem;
+    height: 1.05rem;
+    font-size: 0.65rem;
+  }
+}
+/* Right, where there are no points to band (Size Off's chain). */
+.score-chip.right { color: var(--color-bg); background: var(--color-correct); }
+.feedback.right { border-left: 6px solid var(--color-correct); }
+
+.outline-preview {
+  margin: 0;
+  width: 100%;
+  border: var(--line-w) solid var(--color-line);
+  padding: 1rem;
+  display: grid;
+  place-items: center;
+  /* Theme tokens: a hard-coded near-white made dark mode's cream outlines all but invisible (Gate 2, R12-1). */
+  background: var(--color-surface-2);
+}
+
+.outline-preview svg {
+  width: min(92%, 320px);
+  color: var(--color-ink);
+}
+
+/* In the frame of an outline that is a while coming. Only a delay, so Reduce Motion keeps it. */
+.outline-loading {
+  fill: var(--color-ink-soft);
+  font-size: 15px;
+  text-anchor: middle;
+  animation: outline-loading 0.01s 1s backwards !important;
+}
+@keyframes outline-loading {
+  from { visibility: hidden; }
+}

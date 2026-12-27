@@ -1,4 +1,4 @@
-// The window an answer is picked in (src/ui/NamePicker.tsx): a place, for an outline in Classic or Silhouette, or a city, for
+// The window an answer is picked in (src/ui/NamePicker.tsx): a place, for an outline in any game, or a city, for
 // a capital. WM, 15 and 17 Dec 2026: what's asked stays in view above it, and the keyboard waits until the search is tapped.
 // That the list's last match can be reached above the keyboard is in keyboard.spec.ts.
 import { expect, Page, test } from './fixtures';
@@ -6,7 +6,7 @@ import { lowerKeyboard, raiseKeyboard } from './keyboard';
 import { openSaved } from './saved';
 import { searchBox } from './pickerSearch';
 
-/** A Classic round at its first question: this one. */
+/** A Free Practice round at its first question: this one. */
 const openQuestion = async (page: Page, dimension: 'outline' | 'capital', unitId: string): Promise<void> => {
   const rest = ['PER', 'MNG', 'CHL', 'NZL'].map((id, i) => ({ dimension: i % 2 ? 'area' : 'population', unitId: id }));
   await openSaved(page, '/#/classic/world/resume', 'geo-fusion-round-in-progress', {
@@ -99,7 +99,7 @@ test.describe('picking an answer on a phone', () => {
         await expect(field(page)).toBeInViewport({ ratio: 1 });
         await page.getByRole('button', { name: send, exact: true }).tap();
         await expect(page.locator('.feedback')).toBeVisible();
-        // (Silhouette's answer, with guesses above it, has always been a little longer than the smallest phone.)
+        // (Silhouette's answer, with guesses above it, was a little longer than the smallest phone until 21 Dec 2026.)
         expect(await overflow(page), 'answered').toEqual([0, 0]);
       });
     }

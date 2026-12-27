@@ -1,5 +1,5 @@
 // The arrow drawn by hand after a correct answer in the warm-up (WM, 23 Dec 2026): to the Daily's Play after the first,
-// for that is what Home is for, and to the Games tab after each later one, with two or three words by it. It is written
+// for that is what Home is for, and to the Games tab after each later one, with four words by it. It is written
 // and drawn once, nudges at what it points to, and stays until a hand is on the globe; with reduced motion it is
 // simply there. A picture only: it takes no touches, and what it points to is a button and a link already.
 import { useLayoutEffect, useState } from 'react';

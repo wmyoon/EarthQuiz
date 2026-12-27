@@ -2,9 +2,9 @@
 //
 // Fairness rules this file keeps:
 // - picks are a raycast to latitude/longitude; scoring happens elsewhere on the detailed geometry;
-// - the camera never starts near the target: it keeps wherever the player left it;
+// - the camera never starts near the target: it stays where the player left it, or over the last right answer;
 // - nothing about the target is drawn until `reveal` is set;
-// - on touch screens the default is a crosshair: rotate the globe under a fixed reticle and press
+// - in a round, a touch screen has a crosshair: rotate the globe under a fixed reticle and press
 //   "Drop pin", so small countries don't depend on finger size.
 import { CSSProperties, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -80,7 +80,7 @@ const PinShadow = () => (
   </>
 );
 
-/** How far it stands up from its place once the answer is in (px): .pin-rest in styles.css. */
+/** How far it stands up from its place once the answer is in (px): .pin-rest in styles/globe.css. */
 const PIN_HEAD = 32;
 
 const RING_RGB = '153, 15, 61';
@@ -140,16 +140,16 @@ const Globe3D = ({ units, contextGeometries, borderless = false, guess, onGuess,
   // Set once the globe has rendered, so a reveal that arrived earlier (Learn opened on a place) still plays.
   const [ready, setReady] = useState(false);
   const [ringScale, setRingScale] = useState(() => ringScaleFor(lastView.altitude));
-  // Pinpoint's No borders: nothing on the land until the answer is in.
+  // Pinpoint's Borders hidden: nothing on the land until the answer is in.
   const blank = borderless && !reveal;
   // Circles around the small places (all of them, every question), so the Maldives can be found.
   const circles = useMemo(() => scopeMarkers(units).map((m) => ({ id: m.id, ring: markerRing(m) })), [units]);
   const markers = useMemo(() => (blank ? circles.filter((m) => !ON_A_MAINLAND.has(m.id)) : circles), [circles, blank]);
-  // Learn's capitals (WM, 21 Dec 2026): a dot each, the chosen place's larger and named.
   // The globe has arrived: a pin can go down (again for each question it stays up for, as `onReady` changes with it).
   useEffect(() => {
     if (ready) onReady?.();
   }, [ready, onReady]);
+  // Learn's capitals (WM, 21 Dec 2026): a dot each, the chosen place's larger and named.
   const capitalDots = useMemo(() => (ready ? (capitals ?? []).map((c) => ({ ...c.point, id: c.id, name: c.name })) : []), [capitals, ready]);
   const flyingRef = useRef(false);
   const movedSinceDropRef = useRef(true);
@@ -213,7 +213,7 @@ const Globe3D = ({ units, contextGeometries, borderless = false, guess, onGuess,
   }, []);
   // In a round the frame is as tall as the screen has left between the question above it and the button at the foot
   // (fitScreen.ts), so the whole question fits a 375×548 phone without scrolling (WM, 8 Dec 2026). It asks for no more
-  // than its width, and on a tall phone it takes the rest (styles.css). Until that is measured, the screen less 214 px.
+  // than its width, and on a tall phone it takes the rest (styles/round.css). Until that is measured, the screen less 214 px.
   const [screenH, setScreenH] = useState(() => window.visualViewport?.height ?? window.innerHeight);
   useEffect(() => {
     const onResize = (): void => setScreenH(window.visualViewport?.height ?? window.innerHeight);
@@ -620,7 +620,7 @@ const Globe3D = ({ units, contextGeometries, borderless = false, guess, onGuess,
         style={{ height, '--fall': `${DROP.fall}ms` } as CSSProperties}
         role="application"
         aria-roledescription="globe"
-        aria-label={`${ariaLabel} Arrow keys turn the globe, plus and minus zoom, ${browse ? 'Enter chooses the place at the centre.' : 'Enter drops a pin at the centre and Enter again submits.'}`}
+        aria-label={`${ariaLabel} Arrow keys turn the globe, plus and minus zoom, ${browse ? 'Enter chooses the place at the centre.' : 'Enter drops a pin at the centre and submits it.'}`}
         aria-describedby="globe-pin-status"
         tabIndex={0}
         onKeyDown={onKeyDown}

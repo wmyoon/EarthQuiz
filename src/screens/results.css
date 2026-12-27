@@ -61,8 +61,8 @@
 .results .results-card :is(a, button) {
   scroll-margin-top: calc(var(--results-bar-h) + var(--space-1));
 }
-/* Rules, not boxes (WM, 21 Dec 2026): the page's own parts (Level, Streak, Skills, History) open with a rule and a
-   heading, on the page itself. The Leagues card, and the cards of other pages, stay cards. */
+/* Rules, not boxes (WM, 21 Dec 2026): the page's own parts (Daily, Level, Skills, History) open with a rule
+   and a heading, on the page itself. The Leagues card, and the cards of other pages, stay cards. */
 .results-card.results-part {
   padding: var(--space-3) 0 var(--space-4);
   background: none;
@@ -70,7 +70,7 @@
   border-top: var(--line-w) solid var(--color-line-strong);
   border-radius: 0;
 }
-/* The part opened from Home is marked by a stronger rule (not colour alone: it is also focused). */
+/* The part its address opens is marked by a stronger rule (not colour alone: it is also focused). */
 .results-card[data-focus] {
   border-color: var(--color-line-strong);
   box-shadow: inset 0 3px 0 var(--color-accent);
@@ -83,8 +83,8 @@
   letter-spacing: var(--tracking-label);
   color: var(--color-accent);
 }
-/* A card's heading with its "?" in the top right corner (Skills). The button's margins take back the difference between
-   its 44px and the circle's, so the card is no taller for it. */
+/* A card's heading with its "?" in the top right corner (Skills). The button's margins take back the
+   difference between its 44px and the circle's, so the card is no taller for it. */
 .results-card-head {
   display: flex;
   align-items: center;
@@ -107,10 +107,6 @@
 .results-card .meta {
   margin: 0;
 }
-.results-note {
-  font-size: var(--text-sm);
-}
-
 .results-stats {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -264,8 +260,195 @@
   color: var(--color-ink);
   font-variant-numeric: tabular-nums;
 }
-.results-daily .button {
+/* The streak, in the Daily's part since 27 Dec 2026: its three figures in the page's columns, a small line under one
+   where there is more to say ("longest 12", "1 in use"), then whether today counts. */
+.streak-figures {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: var(--line-w) solid var(--color-line);
+}
+.streak-figures .results-stats dd.meta {
+  font-size: var(--text-sm);
+  font-weight: normal;
+}
+.streak-today.done {
+  color: var(--color-correct);
+  font-weight: var(--weight-strong);
+}
+
+/* The calendar of every Daily (screens/DailyCalendar.tsx; WM, 27 Dec 2026: design F), a month to a page. No boxes: a
+   day is its date, small, over its marks or the sign to play it. The streak is a line under each day that counted, so
+   a run of days reads as one line and a gap in it as a break. Never colour alone: each day's name says it too. */
+.daily-calendar {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: var(--line-w) solid var(--color-line);
+}
+.past-month {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.past-month h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: var(--weight-display);
+  font-size: var(--text-lg);
+  font-variant-numeric: lining-nums;
+}
+.past-turn {
+  width: var(--tap-min);
+  height: var(--tap-min);
+  padding: 0;
+  border: var(--line-w) solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.past-turn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.past-week,
+.past-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.past-week {
+  text-align: center;
+  font-size: var(--text-xs);
+  color: var(--color-ink-soft);
+}
+.past-days {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* A day: as wide as its column, and tall enough for a finger. Its border is unseen, but for a screen set to forced
+   colours, where it shows what can be pressed. */
+.past-day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
   width: 100%;
+  height: 52px;
+  margin: 0;
+  padding: 4px 0 0;
+  border: var(--line-w) solid transparent;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-ink);
+  font: inherit;
+}
+button.past-day {
+  cursor: pointer;
+}
+.past-date {
+  font-size: 0.6875rem;
+  line-height: 1;
+  color: var(--color-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.past-day strong {
+  font-family: var(--font-display);
+  font-weight: var(--weight-display);
+  font-size: 1.125rem;
+  line-height: 1.2;
+  font-variant-numeric: lining-nums;
+}
+.past-day > .icon {
+  width: 17px;
+  height: 17px;
+  margin: 2px 0;
+  color: var(--color-accent);
+}
+/* It counted for the streak: the line, reaching halfway to the days beside it, where theirs meets it. */
+.past-day.counted::after {
+  content: '';
+  position: absolute;
+  right: -3px;
+  bottom: 0;
+  left: -3px;
+  border-top: 4px solid var(--color-fill);
+}
+/* A freeze covered it: the snowflake stands where the line would run. */
+.past-freeze {
+  position: absolute;
+  right: 0;
+  bottom: -5px;
+  left: 0;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+}
+.past-freeze .icon {
+  width: 13px;
+  height: 13px;
+  color: var(--color-ink);
+}
+/* Today: a ring round its date and its marks, standing on the line. */
+.past-day.today::before {
+  content: '';
+  position: absolute;
+  inset: -2px -1px 7px;
+  border: 2px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  pointer-events: none;
+}
+.past-day:focus-visible,
+.past-turn:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+/* Under the days: what the line and the snowflake mean, and the "?" about freezes at the row's end. Its margins take
+   back the difference between its 44px and the circle's, as in a part's heading. */
+.calendar-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.calendar-foot > .help-toggle {
+  margin: calc((var(--help-circle) - var(--tap-min)) / 2);
+  margin-left: 0;
+}
+.calendar-key {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: var(--text-xs);
+}
+.calendar-key > span {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  margin: 0 var(--space-1) 0 var(--space-3);
+}
+.calendar-key > .key-counted {
+  height: 0;
+  margin-left: 0;
+  border-top: 4px solid var(--color-fill);
+}
+.calendar-key > .key-frozen {
+  color: var(--color-ink);
+}
+.calendar-key .icon {
+  width: 14px;
+  height: 14px;
+}
+.calendar-note {
+  font-size: var(--text-sm);
 }
 
 .xp-chart {
@@ -292,104 +475,6 @@
   font-size: 10px;
   fill: var(--color-ink-soft);
   font-family: var(--font-body);
-}
-
-.streak-now {
-  margin: 0;
-  font-size: var(--text-lg);
-}
-.streak-now strong {
-  font-size: var(--text-xl);
-  font-weight: var(--weight-display);
-  font-family: var(--font-display);
-}
-.freezes-in-use {
-  display: block;
-  font-weight: normal;
-}
-.streak-today.done {
-  color: var(--color-correct);
-  font-weight: var(--weight-strong);
-}
-
-.streak-calendar {
-  width: 100%;
-  border-collapse: separate;
-  border-spacing: 4px;
-  table-layout: fixed;
-  font-size: var(--text-sm);
-  font-variant-numeric: tabular-nums;
-}
-.streak-calendar th {
-  font-size: var(--text-xs);
-  font-weight: normal;
-  color: var(--color-ink-soft);
-}
-.streak-calendar td {
-  height: 36px;
-  padding: 0;
-  text-align: center;
-  color: var(--color-ink-soft);
-}
-/* A day is a plain number (WM, 21 Dec 2026): a played day is a filled disc, a freeze is the snowflake, today is
-   ringed, and a missed day has no mark. Never colour alone: each day's state is also in its hidden text. */
-.streak-calendar td > span:first-child {
-  display: inline-grid;
-  place-items: center;
-  box-sizing: border-box;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-}
-.cal-played > span:first-child {
-  background: var(--color-fill);
-  color: var(--color-fill-ink);
-  font-weight: var(--weight-strong);
-}
-.cal-frozen > span:first-child {
-  color: var(--color-ink);
-}
-td.cal-today > span:first-child {
-  border: 2px solid var(--color-line-strong);
-  font-weight: var(--weight-strong);
-}
-td.cal-today:not(.cal-played) > span:first-child {
-  color: var(--color-ink);
-}
-.legend {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  font-size: var(--text-xs);
-}
-.cal-key {
-  display: inline-grid;
-  place-items: center;
-  box-sizing: border-box;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  margin-left: var(--space-2);
-}
-.cal-key .icon {
-  width: 13px;
-  height: 13px;
-}
-.cal-key:first-child {
-  margin-left: 0;
-}
-.cal-key.cal-played {
-  background: var(--color-fill);
-}
-.cal-key.cal-frozen {
-  color: var(--color-ink);
-}
-.cal-key-today {
-  border: 2px solid var(--color-line-strong);
-}
-.cal-key-none {
-  margin-left: var(--space-2);
 }
 
 .skill-list,

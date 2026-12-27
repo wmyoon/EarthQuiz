@@ -111,7 +111,7 @@ export const scopeMarkers = (units: GeoUnitRecord[]): Array<Marker & { id: strin
 
 /**
  * Andorra, Liechtenstein, Monaco and San Marino: the small places on a larger one's land. A map without borders
- * (Pinpoint's No borders) leaves their circles out, as they would point out countries on land that is meant to be blank.
+ * (Pinpoint's Borders hidden) leaves their circles out, as they would point out countries on land meant to be blank.
  * All the others are islands: there to be seen, though at most zooms they can't be, so their circles stay.
  */
 export const ON_A_MAINLAND: ReadonlySet<string> = new Set(['AND', 'LIE', 'MCO', 'SMR']);

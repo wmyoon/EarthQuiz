@@ -1,4 +1,4 @@
-// "A new version is ready", on Play only (WM, 16 Dec 2026): Later puts it away, Update switches to it and reloads.
+// "A new version is ready", on Games and Home (WM, 16 Dec 2026): Later puts it away, Update switches and reloads.
 import { useEffect } from 'react';
 import { lookForUpdate, updateLater, updateNow, useUpdateState, useWhatsNew } from '../app/appUpdate';
 import { UPDATE_TEXT } from '../app/updateText';

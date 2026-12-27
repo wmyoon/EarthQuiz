@@ -9,13 +9,13 @@ import type { GeoScope } from '../types';
 import { closeGlass, GlassDialog } from './GlassDialog';
 
 export type Leave = {
-  /** Throws the round away (the caller then is at Play). Null where it can't be (the Daily). */
+  /** Throws the round away (the caller then goes to Games). Null where it can't be (the Daily). */
   onQuit: (() => void) | null;
   /** What leaving means here, under the title. */
   note: string;
 };
 
-/** `back`: where it leads when that isn't Games (a past Daily picked on Daily History). */
+/** `back`: where it leads when that isn't Games (a Daily picked on Results' calendar). */
 export const LeaveLink = ({ scope, leave, back }: { scope: GeoScope; leave?: Leave; back?: Route }) => {
   const [open, setOpen] = useState(false);
   const to = back ?? { name: 'home', scope };

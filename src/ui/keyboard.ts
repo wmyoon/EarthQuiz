@@ -8,7 +8,7 @@
 // of buttons stays at the foot of the screen: nothing is typed in it since the dial and the list of names.
 import { useEffect } from 'react';
 
-/** Below this, a round's typed answer drops to its tightest layout (an iPhone SE has 365 px over a plain keyboard). */
+/** Below this, what is left is 'short' (an iPhone SE has 365 px over a plain keyboard). No rule asks for it now. */
 const SHORT = 330;
 
 /** What a keyboard types into. It is up for nothing else: not for a button, nor for a field that has gone. */

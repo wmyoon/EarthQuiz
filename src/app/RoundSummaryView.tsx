@@ -27,7 +27,7 @@ export type XpResult = { gained: number; before: LevelInfo; after: LevelInfo; no
 
 type Props = {
   mode: AppMode;
-  /** "Classic", "Daily #12 · 8 Dec", "Pinpoint · Well-known", "Review". */
+  /** "Free Practice", "Daily #12 · 8 Dec", "Pinpoint · Well-known", "Review". */
   modeTitle: string;
   scope: GeoScope;
   summary: RoundSummary;
@@ -44,9 +44,9 @@ type Props = {
    */
   daily: { shareText: string; status: string; onCopy: () => void; onShare: () => void; seconds: number | null; post?: ReactNode } | null;
   headingRef: RefObject<HTMLHeadingElement | null>;
-  /** New Round, Play again or Review more. */
+  /** Play again or Review more. */
   onStart: () => void;
-  /** Pinpoint: back to the intro to change what it asks. */
+  /** Pinpoint: a new round behind its window, where what it asks can be changed. */
   onChangeSetup: () => void;
   /** A practice pass over the misses. */
   onPractise: () => void;

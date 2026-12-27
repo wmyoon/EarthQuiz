@@ -17,7 +17,8 @@ Until 17 December 2026:
 
 ## 1. What gets a version
 
-- **One version per release:** each PR that merges `staging` into `master` and so deploys earthquiz.org.
+- **One version per release:** each PR that merges into `master` and so deploys earthquiz.org. That is `staging`, or
+  now and then an urgent fix (section 7).
 - Feature and fix PRs into `staging` don't get their own versions. Previews and staging report the last release plus
   their commit (e.g. `0.4.0+1a2b3c4`); the PR and Staging badges already tell them apart.
 
@@ -85,8 +86,9 @@ Only on WM's word, as with every merge.
    Merge it with a **merge commit**, never squash or rebase, so `master` and `staging` keep the same history.
 6. Once the production deploy has succeeded, tag the merge commit and publish a GitHub Release (section 4).
 
-The release branch is the only place the version number changes. Feature PRs never touch `version` in
-`package.json`, `CHANGELOG.md` or `public/whats-new.json`.
+The version number changes only on the release branch, or in an urgent fix's own PR into `master` (section 7). PRs
+into `staging` for features and fixes never touch `version` in `package.json`, `CHANGELOG.md` or
+`public/whats-new.json`.
 
 ## 4. Tags and GitHub Releases
 
@@ -118,7 +120,7 @@ The release branch is the only place the version number changes. Feature PRs nev
 ## 5. Changelog and What's new
 
 - `CHANGELOG.md` at the repository root, newest first: one section per version with its date, under **Added**,
-  **Changed**, **Fixed** and **Data**. The first release after `0.1.0` creates it, with a short entry for `0.1.0` below
+  **Changed**, **Fixed** and **Data**. The first release after `0.1.0` created it, with a short entry for `0.1.0` below
   its own.
 - It's written only in the release commit, from the titles of PRs merged since the last tag:
 
@@ -198,6 +200,8 @@ here, and every commit got a new ID in the process; messages and dates are as th
 - [ ] Number chosen from the PRs merged since the last tag
 - [ ] What's new line picked from the PRs' suggestions (if there's a headline)
 - [ ] `release/vX.Y.Z`: version, changelog, What's new
+- [ ] Only if a change to the places' data has waited on `staging` for more than a week: the Daily's list of days asked
+  is added to again on the release branch ("The Daily's questions" in the [README](../README.md#the-dailys-questions))
 - [ ] Merged into `staging` and tested by hand there
 - [ ] `Release vX.Y.Z` PR from `staging` to `master`, merged with a merge commit
 - [ ] Production deploy passed

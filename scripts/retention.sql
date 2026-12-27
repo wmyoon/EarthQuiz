@@ -1,8 +1,8 @@
 -- Daily clean-up of the beta database (.github/workflows/beta-retention.yml runs it with
 -- `wrangler d1 execute --remote --file`). Keeps 12 months: RETENTION_DAYS = 365 in src/api/contract.ts
--- (a unit test checks that every interval below matches it). Safe to run any number of times.
+-- (a unit test checks that every interval below of more than 2 days matches it). Safe to run any number of times.
 
--- Players with no join, post or records of play for 12 months, and everything linked to them.
+-- Players with no join, post, feedback or records of play for 12 months, and everything linked to them.
 DELETE FROM events WHERE player_id IN (SELECT id FROM players WHERE last_seen_day < date('now', '-365 days'));
 DELETE FROM unfinished_rounds WHERE player_id IN (SELECT id FROM players WHERE last_seen_day < date('now', '-365 days'));
 DELETE FROM opens WHERE player_id IN (SELECT id FROM players WHERE last_seen_day < date('now', '-365 days'));

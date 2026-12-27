@@ -1,4 +1,4 @@
-// The closed beta's pure parts: the device key, the records-of-play queue, the beta state in the v3
+// The beta's pure parts: the device key, the records-of-play queue, the beta state in the v3
 // store (old stores still load; Export/Import carries it), Daily answers, and the beta's routes.
 import { api, ApiError, base64url, makeDeviceKey, SIGNED_OUT_MESSAGE } from '../../src/api/client.ts';
 import {
@@ -590,7 +590,7 @@ export const betaTests = [
       visitScreen('games', T0);
       same([visits(), kept()], [[], null], 'nor before the changed text is accepted');
 
-      // A visit: Games, the Daily, and a minute in another app.
+      // A visit: Games, the Daily, and ten minutes in another app.
       joined();
       visitScreen('games', T0);
       const [first] = visits();
@@ -731,7 +731,8 @@ export const betaTests = [
       const named = (hash: string): string => screenName(parseHash(hash));
       same(
         ['#/home/world', '#/', '#/daily/world/2026-12-23', '#/daily-history', '#/choice/world/europe', '#/learn/world/FRA', '#/beta', '#/boards', '#/league/world/K7QX2M', '#/join/K7QX2M', '#/results/china'].map(named),
-        ['home', 'games', 'daily', 'history', 'nameit', 'learn', 'policy', 'boards', 'league', 'invitation', 'results'],
+        // Daily History's old address opens Results: no visit is named 'history' any more (WM, 27 Dec 2026).
+        ['home', 'games', 'daily', 'results', 'nameit', 'learn', 'policy', 'boards', 'league', 'invitation', 'results'],
         'names only',
       );
       check(['#/classic', '#/pinpoint', '#/review', '#/silhouette', '#/bigger', '#/flight', '#/characters', '#/passport', '#/settings'].every((hash) => (SCREENS as readonly string[]).includes(named(hash))), 'every one the server knows');
@@ -1328,7 +1329,7 @@ export const betaTests = [
     run: () => {
       const players = ['ann', 'bo', 'cy', 'di', 'ed', 'fay'].map((playerId) => ({ playerId, name: playerId }));
       const score = (playerId: string, marks: number, exact: number, seconds?: number) => ({ playerId, marks, exact, answers: [marks, 0, 0, 0, 0], ...(seconds === undefined ? {} : { seconds }) });
-      // 46 marks from an exact 23,000, and 44 from 23,497 (SCORING 4.1): marks first, so the 46 is above.
+      // 46 marks from an exact 23,000, and 44 from 23,497: marks first, so the 46 is above.
       const world = [score('cy', 44, 22_100), score('ann', 44, 23_497), score('bo', 46, 23_000), score('ed', 0, 300)];
       const table = leagueTable({ players, today: { world, china: [] }, week: { world: [], china: [] } }, 'world', 'today');
       same(table.map((r) => [r.rank, r.name, r.marks, r.closer]), [

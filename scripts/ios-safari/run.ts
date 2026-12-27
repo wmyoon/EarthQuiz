@@ -1,5 +1,5 @@
 // Runs the app in real Safari on iOS simulators, driven by safaridriver (Safari's own WebDriver), on a Mac
-// with Xcode. Builds the app as the live site is built (beta off), serves it, and runs tests.ts on each
+// with Xcode. Builds the app with the beta off, serves it, and runs tests.ts on each
 // simulator upright, with a screenshot per test in test-results/ios-safari/.
 //
 //   npm run test:ios                           the default devices (devices.ts)
@@ -102,7 +102,7 @@ const main = async (): Promise<number> => {
     };
     const open = (): Promise<Session | null> =>
       Session.start(DRIVER, device.udid).catch((error: Error) => {
-        // safaridriver 27 drops the connection on iOS 17 simulators: use iOS 18 or later.
+        // safaridriver 27 drops the connection on iOS 17 simulators, and 27.3 can't drive iOS 18 (below): use iOS 26.
         console.log(`  FAIL couldn't start Safari: ${error.message}`);
         return null;
       });

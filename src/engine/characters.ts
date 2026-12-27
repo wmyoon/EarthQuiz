@@ -8,7 +8,7 @@
 //
 // The 简称 are in data/china-abbreviations.ts. Macau is left out of both levels: too small to click fairly on the whole-China map.
 //
-// Scoring, 5,000 a question like every other mode: right on the first click 5,000, on the second
+// Scoring, 5,000 a question like every other mode but Size Off: right on the first click 5,000, on the second
 // 2,500, else 0 (the answer is shown).
 import { CHINA_ABBREVIATIONS } from '../data/china-abbreviations';
 import { mulberry32 } from '../lib/random';
@@ -34,13 +34,13 @@ export const abbreviationFor = (unitId: string) => CHINA_ABBREVIATIONS[unitId] ?
 export const characterScore = (triesUsed: number, found: boolean): number =>
   !found ? 0 : triesUsed <= 1 ? ROUND_MAX : Math.round(ROUND_MAX / 2);
 
-/** Ten different places, by Chinese name (easy) or by one of their 简称 (advanced). */
 /** The places a level can ask about (Macau and other specks left out). */
 export const characterPlaceIds = (units: readonly GeoUnitRecord[], level: CharacterLevel): string[] =>
   units
     .filter((u) => u.areaKm2.value >= MIN_CHARACTERS_AREA_KM2 && (level === 'advanced' ? abbreviationFor(u.id) : u.nameLocal))
     .map((u) => u.id);
 
+/** Ten different places, by Chinese name (easy) or by one of their 简称 (advanced). */
 export const buildCharacterRound = (
   units: readonly GeoUnitRecord[],
   seed: number,

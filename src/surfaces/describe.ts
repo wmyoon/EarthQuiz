@@ -15,6 +15,6 @@ export const isOnLand = (point: Point, units: GeoUnitRecord[], contextGeometries
   units.some((unit) => isPointInsideGeometry(point, unit.geometry)) ||
   Boolean(contextGeometries?.some((geometry) => isPointInsideGeometry(point, geometry)));
 
-/** "12° N, 45° E, on land": position only, no names. */
+/** "12.0° N, 45.0° E, on land": position only, no names. */
 export const describePosition = (point: Point, units: GeoUnitRecord[], contextGeometries?: RegionGeometry[]): string =>
   `${formatLatLng(point)}, ${isOnLand(point, units, contextGeometries) ? 'on land' : 'at sea'}`;

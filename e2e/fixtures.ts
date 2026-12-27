@@ -9,11 +9,11 @@
 // Each page counts what it made, for checks: window.__audio = { oscillators, connections, muted, gates },
 // where `gates` are the silent gain nodes in front of the speakers.
 //
-// Shared test fixture for every spec but the beta's: the app can't be played without joining the beta (WM,
+// Shared test fixture for nearly every spec: the app can't be played without joining the beta (WM,
 // 10 Dec 2026), so every page in the test's browser context starts as a tester who has joined, and the
 // beta's API is answered here (nothing is sent to a server, the deployed one the smoke tests open included).
 // Nothing about the app changes: the store is read exactly as the app stores it, with `beta` added when it
-// is missing. e2e/beta.spec.ts uses `mutedTest` (sound muted only) and sees the real first launch.
+// is missing. e2e/beta.spec.ts and pages.spec.ts use `mutedTest` (sound muted only) and see the real first launch.
 //
 // Learn's window (how to use it, over Learn each time it opens: WM, 26 Dec 2026) is switched off here, as its box or
 // Settings would switch it off, so that the many tests that open Learn find Learn. e2e/start.spec.ts switches it on.
@@ -69,7 +69,7 @@ export const muteAudio = (): void => {
   }
 };
 
-/** The tester every spec but the beta's plays as. */
+/** The tester nearly every spec plays as. */
 const TESTER = {
   key: 'T'.repeat(43),
   playerId: '42',
@@ -120,7 +120,7 @@ const answerApi = (context: BrowserContext): Promise<unknown> =>
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) }).catch(() => undefined); // the page has gone
   });
 
-/** Sound muted only: for e2e/beta.spec.ts, which needs the real first launch. */
+/** Sound muted only: for e2e/beta.spec.ts and the others that need the real first launch. */
 export const mutedTest = base.extend({
   context: async ({ context }, provide) => {
     await context.addInitScript(muteAudio);

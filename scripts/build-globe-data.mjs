@@ -15,7 +15,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  CHINA_MIN_OPTS,
   DATA_DIRECTORY,
   findCrossings,
   interiorPoint,
@@ -24,7 +23,6 @@ import {
   openRing,
   polysOf,
   simplifyWithRefinement,
-  WORLD_MIN_OPTS,
 } from './simplify-registries.mjs';
 
 const GLOBE_VERSION = 1;
@@ -36,7 +34,7 @@ const haversineKm = (a, b) => {
   return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
 };
 
-// Coarse tolerances for the globe set: ~25k points World. Small shapes keep proportionally finer detail.
+// Coarse tolerances for the globe set: ~42k points World. Small shapes keep proportionally finer detail.
 // Islands under 750 km² (was 600) are left off the World globe, to pay for the lake shores within the
 // size budget (cut-major-lakes.mjs, 7 Dec 2026); the flat map and outlines keep them.
 const WORLD_GLOBE_OPTS = { epsKm: 18, relEps: 0.02, minIslandKm2: 750, keepTop: 6, microStateKm2: 2_000, precision: 1e4 };

@@ -7,9 +7,3 @@ export const mulberry32 = (seed: number): (() => number) => {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 };
-
-export const pickOne = <T>(items: readonly T[], seed: number): T => {
-  const rng = mulberry32(seed);
-  const index = Math.floor(rng() * items.length);
-  return items[Math.max(0, Math.min(items.length - 1, index))];
-};

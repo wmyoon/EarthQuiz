@@ -1,12 +1,12 @@
-// The beta's join prompt (docs/LEADERBOARD-PLAN.md, changed by WM on 8 Dec 2026): a small see-through
-// window over Home. First launch is a welcome: what the app offers, then one small line with the agreement and
-// the data policy link (WM, 10 Dec 2026). No "For adults (18+)" there since 21 Dec 2026 (WM): it made the app look
+// The beta's join prompt (WM, 8 Dec 2026): a small see-through
+// window over Games or Home. First launch is a welcome: what the app offers, then one small line with the agreement
+// and the data policy link (WM, 10 Dec 2026). No "For adults (18+)" there since 21 Dec 2026 (WM): it made the app look
 // like an adults-only product; the About page still says the beta is for adults. Shown before anything is sent. When what
 // the beta records has changed, it asks again with the privacy text instead: stay or leave, with no "Not now" (WM,
 // 26 Dec 2026: it was confusing; until then it put the question off for the visit). Joining is the agreement.
 // No name is asked for (WM, 20 Dec 2026): that waits until a league is started or joined. So only someone who came
 // by a league's invitation gets the name step here, as they're joining one.
-// Not now: on first launch the app doesn't start (Root sends the tab away); from Results it just closes.
+// Not now: on first launch the app doesn't start (Root sends the tab away).
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from "react";
 import type { LeagueInvitation } from "../api/contract";
 import { api, errorMessage, isApiError } from "../api/client";
@@ -31,7 +31,7 @@ import { Trophy } from "../ui/Trophy";
 import "../ui/beta.css";
 
 type Props = {
-  /** `outdated`: joined on an older text; asked again, with Leave offered. */
+  /** Joined on an older text: asked again, with Leave offered. */
   changed: boolean;
   beta: BetaState | undefined;
   /** Came by a league's invite link (its code): the welcome is that invitation (WM, 11 Dec 2026). */
@@ -40,7 +40,7 @@ type Props = {
   onNotNow: () => void;
   /** Joined, or accepted the changed text. If that fails, the window stays: no playing without joining. */
   onDone: () => void;
-  /** A backup's progress has just been put on this device (the name step's Import progress). */
+  /** A backup's progress has just been put on this device (the window's "Import your progress"). */
   onImported: () => void;
 };
 
@@ -109,7 +109,7 @@ export const Welcome = ({
   const pick = useNamePick();
   // The name in a backup whose account has gone: they join with it again, without being asked.
   const [keepName, setKeepName] = useState(false);
-  // A backup chosen on the name step (WM, 18 Dec 2026). `backup`: one whose account the server no longer has, brought
+  // A backup chosen in the window (WM, 18 Dec 2026). `backup`: one whose account the server no longer has, brought
   // in once they've joined; until then nothing of it is kept on this device.
   const [backup, setBackup] = useState<string>();
   const [fileNote, setFileNote] = useState("");

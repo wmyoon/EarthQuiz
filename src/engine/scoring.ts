@@ -2,7 +2,7 @@
 //
 // An answer has an exact score out of 5,000 and a mark out of 10 (WM, 22 Dec 2026). The mark is what a player
 // sees; the exact score sets XP and says which of two equal marks was the closer answer. Both come from one table
-// (EDGES below): the furthest out an answer can be and still earn each mark. The exact score runs in straight
+// (PIN_EDGES_KM, ESTIMATE_EDGES): the furthest out an answer can be for each mark. The exact score runs in straight
 // lines between the table's points, 5,000 at the edge of a 10, 4,500 at the edge of a 9 and so on down to 500 at
 // the edge of a 1, then to nothing. A mark is the exact score over 500, rounded down, so the two can't disagree.
 import { GeoScope } from '../types';

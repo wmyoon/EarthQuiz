@@ -1,7 +1,7 @@
 // How leagues work, in one place (WM, 11 Dec 2026: leagues were confusing). In the manner of NYT Games'
-// How To Play (WM, 11 Dec 2026): a sentence, three short steps, then an example: a league's own table. On
-// the Leagues page itself until the player has a league; behind a ? on every league page and in Results' leagues
-// card, where it doesn't compete with the scores.
+// How To Play (WM, 11 Dec 2026): three short steps, then an example: a league's own table. On
+// the Leaderboards page, once it opens, until the player has a league; behind a ? on every league page and in
+// Results' leagues card, where it doesn't compete with the scores.
 import { useState } from 'react';
 import { LEAGUE_HELP } from '../beta/text';
 import type { LeagueRow } from '../beta/league';

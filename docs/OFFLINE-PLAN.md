@@ -1,164 +1,92 @@
-# EarthQuiz offline: what it would take
+# EarthQuiz offline
 
-14 Dec 2026. Based on `fix/mnt-4-screenshots` at `17ac607`. WM chose the recommended answers to the
-decisions below (14 Dec 2026), and no Add to Home Screen hint for now (3). PR 1 (manifest and icons) is merged (#150),
-and so is PR 2 (service worker, with its offline e2e tests from item 5: #153). PR 3 (offline wording, #155) is merged too,
-without the optional Offline chip. The iOS Simulator run now has an offline check.
+After one visit online, EarthQuiz opens and plays with no connection. This page says how that works, what was decided
+and why. It began on 14 December 2026 as a plan for WM, which is why the file is called that; code comments still name
+its three pull requests: PR 1 (the manifest and icons, #150), PR 2 (the service worker, #153) and PR 3 (what is said
+offline, #155), numbered as in the project's first GitHub repository.
 
-## Summary
+## What works offline
 
-Most of the work is already done. Every game, Learn, Passport, Results, Review and the Daily puzzle run in the
-browser. The Daily is picked from the UTC date on the device, and progress lives in `localStorage`. What's
-missing is a way to **load** the app with no connection. That means a **service worker** that keeps a copy of
-the app's files, plus a **web app manifest** so it can be added to the Home Screen and opened like an app.
-
-About 2.3 MB (gzipped) would be stored on the device. The estimate is **1.5–2 days over 3–4 PRs**. Only the
-beta's online features (Post my score, boards, leagues, joining) can't work offline, and they would say so.
-
-## Where it stands today
-
-| Part | Offline today | Why |
+| Part | Offline | Why |
 |---|---|---|
-| First visit | ✗ | Nothing is stored yet (no service worker). |
-| Coming back later | ✗ | `index.html` has no cache rule, so the browser always asks the server for it. Hashed files are cached for a year, but nothing loads them without `index.html`. |
-| A tab left open, then offline | Partly | The current screen keeps working. The next lazily loaded screen (Learn, Passport, the 3D globe…) or the first load of a scope's data fails. **Worse:** `reloadOnce()` (`src/ui/Recovery.tsx:27`) treats the failed file as a deploy and reloads the page. Offline, that swaps the app for the browser's "You're not connected" page. |
-| Game logic, scoring, Daily seed, Review (FSRS) | ✓ | All in the browser (`src/engine/*`, `utcDay()` in `src/engine/daily.ts`). |
-| Progress | ✓ | `localStorage` (`geofusion-v3`). |
-| Beta: records of play | ✓ (queued) | `src/beta/records.ts` keeps unsent events for the next try. |
-| Beta: Daily start, Post my score, boards, leagues, join, rename, leave | ✗ | They need `/api/*`. Errors already come back as `ApiError('offline')` with a plain message. A Daily started offline already posts as untimed (`PostScore.tsx:109`). |
-| Reporting plan (email, downloads, AI) | ✗ | Server features, online only by nature. |
+| The first visit | No | Nothing is stored until it has been online once |
+| Every game, Learn, Passport, Results, Review, Settings, How to play and About | Yes | They run in the browser, from files the service worker has stored |
+| The Daily | Yes | Its questions are worked out on the device from the UTC date (`src/engine/daily.ts`) |
+| Saved progress | Yes | `localStorage`, under `geofusion-v3` (`src/store/progress.ts`) |
+| Records of play (beta) | Kept, then sent | `src/beta/records.ts` keeps what couldn't be sent for the next try |
+| A league member's Daily | Kept, then sent | The next time EarthQuiz is opened, shown again or back online, while its day can still be posted (`src/beta/send.ts`): today, or yesterday for the first hour after 00:00 UTC |
+| Joining, leagues, changing a name, leaving the beta | No | They need the server, and say in place that EarthQuiz couldn't be reached |
+| The public pages at their own addresses (`scripts/pages.ts`) | No | They are ordinary web pages, left to the network |
 
-## What a device would store
+It works in a normal browser tab as well as from the Home Screen, with these limits:
 
-Measured from the current `dist/`:
+- **Safari on iPhone and iPad** deletes a site's stored files, progress included, after seven days of Safari use without
+  a visit. Apps on the Home Screen are exempt.
+- **Chrome and desktop browsers** delete them only when the device is short of space, or when the player clears site
+  data. EarthQuiz doesn't ask for persistent storage.
+- **Private browsing** keeps nothing that lasts.
+- **The Home Screen app and Safari don't share storage on iOS**, so someone who adds EarthQuiz to the Home Screen starts
+  there with no progress. A progress file (Settings) carries it over.
 
-| Files | Gzipped | Notes |
-|---|---|---|
-| `index.html`, all 67 files in `assets/` (every lazy screen, three.js, the globe chunk, land worker, fonts, tile images) | ~1.1 MB | All hashed, never change under the same name. |
-| `data/*.min.json` registries, `*-globe.json`, `*-graph.json`, `*-facts.json` for both scopes | ~1.1 MB | |
-| Icons | ~0.1 MB | |
-| **Total** | **~2.3 MB** | |
+## How it works
 
-**Left out:** the full-resolution `country-registry.json` (12 MB) and `prc-province-registry.json` (4 MB),
-which production never loads, and `og-image.png`. A unit test should fail the build if either full registry
-ends up in the precache list, or if the total goes over a set budget (3 MB gz, say).
+**The manifest** (`public/manifest.webmanifest`) lets Add to Home Screen open EarthQuiz as an app. It locks no
+orientation: tablets play sideways too. Its icons are drawn from `docs/brand/earthquiz-logo-master.jpg` by
+`docs/brand/render-icons.mjs`.
 
-## The plan
+**The service worker** (`sw.js`) is made at build time by `vite-plugin-pwa`; its settings are `offlineCopy` in
+`vite.config.ts`, and `src/app/serviceWorker.ts` registers it once the page has loaded.
 
-### 1. Web app manifest and icons (S)
+- **What it stores:** every screen's code, the fonts and images, and both maps' simplified data: 114 files, about 2.8 MB
+  compressed, at v0.8.1. Left out are the two full-resolution registries (16 MB, which production never loads), the
+  outlines' single files (`outlines.json` has them all), the social preview image and `_routes.json`.
+  `e2e/offline.spec.ts` checks the list.
+- **What it answers:** `/` alone. `/api/*` is never cached, and the public pages, `robots.txt`, `sitemap.xml` and
+  `llms.txt` open as themselves.
+- **Where it runs:** the live site, staging, and a build served on this computer. Not in development, and not on pull
+  request previews, where each push would otherwise show the previous version.
+- **Never stale:** `public/_headers` has `sw.js` and the manifest checked with the server every time.
 
-- `public/manifest.webmanifest`: name and short name EarthQuiz, `start_url: "/"`, `display: "standalone"`,
-  theme and background `#fff1e5` (a manifest has one theme colour; the light and dark `theme-color` meta tags
-  in `index.html` still apply on top). **No orientation lock:** tablets play sideways too, and a phone held
-  sideways already gets the "turn your phone upright" screen. (Done in PR 1.)
-- Icons: the existing 192 px `favicon.png`, plus a new 512 px one and a 512 px maskable one, rendered from
-  `docs/brand/earthquiz-logo-master.jpg` with `docs/brand/render-icons.mjs`.
-- `<link rel="manifest">` in `index.html`.
-- This is also **B5 (a)** in `docs/IMPROVEMENTS-PLAN.md`. Home Screen web apps on iOS are exempt from
-  Safari's 7-day storage deletion, so it protects progress even without offline support.
+**The kill switch.** If a stored version ever goes bad, build with `VITE_SW=kill`: `scripts/sw/kill-switch.js` then goes
+out as `/sw.js`, and each device deletes its stored files and unregisters on its next visit. An open page isn't
+reloaded, and progress isn't touched.
 
-### 2. Service worker (M)
+**Updates** (`src/app/appUpdate.ts`; WM, 16 December 2026). A new version is stored in the background while the old one
+keeps running, and an open tab looks for one when the player comes back to it, or opens Home or the Games page.
 
-**Recommendation: `vite-plugin-pwa` (Workbox) in `generateSW` mode.** It reads Vite's build output, so the
-precache list can't drift from the real files, and it handles cache versioning and old-cache cleanup. Everything
-runs on our own origin, so "no third-party requests" stays true. The alternative is our own ~150-line worker
-listed by a Vite plugin, like the two already in `vite.config.ts`. That means no new dependency, but we'd own
-the edge cases Workbox already handles.
+- **Asked for:** once it is stored, Home and the Games page show "A new version is ready", with Later and Update. The
+  line under it is `public/whats-new.json`, shown only when it has changed (section 5 of
+  [VERSIONING.md](VERSIONING.md)).
+- **Ignored:** it takes over by itself when the player comes back after a minute or more, or refreshes, on the same
+  screen. Later puts that off for an hour.
+- **Never** during a round, over something being typed, or while another tab has a round under way.
+- **Needed:** once the server has refused a copy as too old (`src/beta/outdated.ts`), Update fetches the new version
+  first if it isn't stored yet.
 
-Rules:
+Until the update an open tab keeps its own version's files, so a deploy can't break the next screen it opens. The update
+is every tab's at once: another tab loads again at its next safe screen, never during a round.
 
-- **Precache** everything in the table above, at install.
-- **Navigation:** any page request gets the cached `index.html`. The hash router (`src/app/router.ts`) means
-  `/` is the only real page.
-- **`/api/*`: network only, never cached.** Answers carry personal data and are already sent `no-store`.
-- **`/data/*`:** precached with a content hash, so a deploy that changes a registry replaces it. The beta's
-  `dataVersion` hash (`src/lib/registry.ts`) is worked out from the same bytes, so it still matches.
-- **Not in development** (`npm run dev`), so the cache never gets in the way of HMR.
-- `public/_headers`: `/sw.js` and `/manifest.webmanifest` get `Cache-Control: no-cache`, so a new deploy is
-  always noticed. Extend `scripts/tests/headers.test.ts`.
-- **Kill switch:** keep a ready-made "unregister and clear caches" worker in the repo. If a cached
-  version ever goes bad, deploying it gets every device back to plain online loading on its next visit.
-  **How (PR 2):** build with `VITE_SW=kill` (`scripts/sw/kill-switch.js` becomes `/sw.js`). It deletes
-  the caches and unregisters on each device's next visit, without reloading an open page. Progress isn't touched.
+**With no connection and no stored copy**, `src/ui/Recovery.tsx` says "You're offline" and doesn't reload, which would
+swap the app for the browser's own error page.
 
-### 3. Updates (S)
+## What checks it
 
-We deploy several times a day, so this matters. A new version downloads in the background while the old one
-keeps running. **Recommended:** it takes over at the next cold start (the app closed and reopened), and never
-mid-round. A **"New version — Reload"** button on Home is the alternative (**WM**).
+| Check | What it covers |
+|---|---|
+| `e2e/offline.spec.ts` | Every screen, a round, the stored list, and the addresses left alone |
+| `e2e/offline-wording.spec.ts` | What is said when there is no stored copy, and on the beta's screens |
+| `e2e/update.spec.ts` | A new version: offered, put off, taken by itself, and never mid-round |
+| `scripts/tests/manifest.test.ts`, `scripts/tests/headers.test.ts` | The manifest, and what is never cached |
+| `npm run test:ios` | A round on real iOS Safari with the site unreachable |
 
-**WM, 16 Dec 2026: both.** An open tab now looks for a new version when the player comes back to it or opens Play.
-Once it's stored, Play shows "A new version is ready" with **Later** and **Update** (`src/app/appUpdate.ts`). Ignored,
-it takes over by itself when the player comes back after a minute or more, or refreshes: on the same screen, never
-during a round or while something is being typed, and not for an hour after Later. Both wait while another tab has a
-round under way. The notice's second line is `public/whats-new.json`: change it in a release players would notice;
-left as it is, nothing extra is shown.
+A preview has no offline copy, so by hand it is tried on staging, or here with `npm run build && npm run preview`.
 
-A side effect: once the worker is live, **B1 goes away** ("Failed to fetch dynamically imported module" after a
-deploy), because the old version's files stay in the cache until the tab is closed.
+## What was decided
 
-### 4. Offline behaviour in the app (S–M)
-
-- `reloadOnce()` / `vite:preloadError` (`src/main.tsx:17`): with no connection (`navigator.onLine === false`),
-  don't reload. Show the Recovery message with "You're offline" wording.
-- Beta screens (Boards, leagues, join, rename, Leave the beta): the existing offline error message is right.
-  Check that each one shows it in place, not as a blank screen. Leave the beta must say nothing was deleted.
-  `LeaveBeta.tsx:34` already does this.
-- Join overlay: a new visitor's first visit is always online, so it can't come up offline. A tester who's
-  already joined and opens the app offline goes straight to Home.
-- Optional: a small "Offline" chip in the top bar while `navigator.onLine` is false, so the greyed-out
-  beta features make sense.
-
-### 5. Tests (M)
-
-- Playwright (`e2e/offline.spec.ts`), on Chromium and WebKit: visit once, wait for the worker, call
-  `context.setOffline(true)`, reload. Then open every mode in both scopes, finish a Classic round and the Daily,
-  and check that progress was saved. Also: offline Boards shows the message, and an offline reload doesn't
-  show the browser's error page.
-- Update test: build A, visit, build B, check that the version switches at the next load, not mid-round.
-- iOS Safari (`npm run test:ios`): the same offline reload on a real Safari, because WebKit's service-worker
-  storage limits and its eviction differ from Chromium's.
-- Unit: precache list budget and exclusions; `_headers` for `sw.js`.
-
-## Things to know before deciding
-
-- **Offline works in a normal browser tab too.** The Home Screen isn't needed. Once a visit online has
-  finished storing the files, typing earthquiz.org, or opening a bookmark or a tab, loads the stored copy with
-  no connection. This holds in Safari, Chrome and Firefox, on phones and computers. The limits:
-  - **iPhone/iPad Safari** deletes the stored copy (and progress) after 7 days of Safari use without a visit
-    to EarthQuiz. Then the next visit has to be online. Home Screen apps are exempt, and that's the main
-    reason to add one.
-  - **Chrome/Android and desktop browsers** delete it only when the device runs short of space, or when the
-    player clears site data.
-  - **Private browsing** stores nothing that lasts, so there's no offline copy.
-  - **The first visit** has to stay online until the ~2.3 MB has downloaded (a few seconds on wifi).
-
-- **iOS keeps Home Screen apps separate from Safari.** A player who adds EarthQuiz to the Home Screen starts
-  with **empty progress** there. Export/Import progress (moving to Results under B5 (c)) is the only bridge.
-  A one-line note in the "Add to Home Screen" hint would avoid a nasty surprise.
-- **Staging and PR previews sit behind Cloudflare Access.** A cached copy would open even after the Access
-  sign-in has run out. API calls already handle that (`SIGNED_OUT_MESSAGE`), so it's harmless. Still, I'd turn
-  the worker on for staging (to test it) and off for `pr-<n>` previews, where it's easier to see an unchanged
-  page.
-- **The beta's Daily, played offline:** it already scores locally and posts as untimed. It can be posted
-  later only within `postableDay` (today, or yesterday for an hour after midnight UTC). Holding the post and
-  sending it on reconnect is possible, but it changes the server's fairness rules, so it's **WM's** call. I'd
-  leave it as is.
-- **Storage:** 2.3 MB is well under every browser's quota. `navigator.storage.persist()` (B5 (b)) makes
-  eviction less likely on Chromium; it does nothing on iOS.
-
-## Suggested PRs
-
-1. Manifest + icons (B5 (a)). Useful by itself, no risk.
-2. Service worker + `_headers` + kill switch + update rule, on staging first.
-3. Offline wording: Recovery, beta screens, optional Offline chip.
-4. Offline e2e + iOS Safari checks (could ride with 2).
-
-## Decisions for WM
-
-1. Updates: take over at next cold start (recommended), or a "New version — Reload" button?
-2. `vite-plugin-pwa` (recommended) or our own small service worker?
-3. Show an "Add to Home Screen" hint (with the separate-progress note), or leave it to people who know?
-   **WM, 14 Dec 2026: no hint until there are hundreds of players.**
-4. Store both scopes up front (recommended, +0.4 MB for China), or China only after it's first chosen?
-5. Beta Daily played offline: keep as is (recommended), or queue the post for reconnect?
+| Question | WM's answer (14 December 2026, unless dated) |
+|---|---|
+| Our own service worker, or `vite-plugin-pwa`? | `vite-plugin-pwa`: its list is read from the build, so it can't drift from the real files |
+| When does an update take over? | At the next cold start; since 16 December also as above |
+| Store China's data only once it is chosen? | No, both maps from the start |
+| A hint to add EarthQuiz to the Home Screen? | Not until there are hundreds of players |
+| A Daily played offline by a beta tester? | Left unsent at first. Since 22 December a league member's is kept and sent later, as above |

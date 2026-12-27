@@ -1,5 +1,5 @@
 // A bottom sheet opened by the screen rather than by its own button (Post my score's name and result,
-// Leave the beta's confirmation). Same look and behaviour as ui/Sheet: a native modal <dialog>, Escape
+// Leave the beta's confirmation, and others). Same look and behaviour as ui/Sheet: a native modal <dialog>, Escape
 // and Close shut it, and focus returns to where it was.
 import { ReactNode, useEffect, useId, useRef } from "react";
 

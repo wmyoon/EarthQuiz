@@ -2,7 +2,7 @@
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import { awardDailyXp, awardPracticeXp, loadStore, HISTORY_LIMIT, loadHistory, recordScoredRound, sanitizeHistory } from '../../src/store/progress.ts';
 import { levelFromXp } from '../../src/engine/levels.ts';
-import { combinedHistory, coveringNote, freezeNote, historyScore, nextFreezeIn, recentByDay, roundsByMode, roundsToNextLevel, streakCalendar, streakFacts, xpByDay } from '../../src/engine/results.ts';
+import { combinedHistory, coveringNote, freezeNote, historyScore, nextFreezeIn, recentByDay, roundsByMode, roundsToNextLevel, streakFacts, xpByDay } from '../../src/engine/results.ts';
 import { TestCase, assertEqual, memoryStorage } from './harness.ts';
 
 export const resultsTests: TestCase[] = [
@@ -89,7 +89,7 @@ export const resultsTests: TestCase[] = [
     },
   },
   {
-    name: 'Results: streak facts (longest, freeze-covered days), next freeze, and the calendar',
+    name: 'Results: streak facts (longest, freeze-covered days) and the next freeze',
     run: () => {
       // 7 days earn a freeze; one missed day is covered; then a 2-day gap with no freezes left breaks it.
       const days = ['2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06', '2026-11-07', '2026-11-09', '2026-11-12'];
@@ -102,15 +102,6 @@ export const resultsTests: TestCase[] = [
       assertEqual(nextFreezeIn(7, 1), 7, 'just earned one');
       assertEqual(nextFreezeIn(10, 2), null, 'full');
       assertEqual(nextFreezeIn(0, 0), null, 'no streak');
-      const cal = streakCalendar(days, facts.frozen, '2026-11-12', 2);
-      assertEqual(cal.length, 2, 'two weeks');
-      assertEqual(cal[0][0].day, '2026-11-02', 'starts on a Monday');
-      assertEqual(cal[1][6].day, '2026-11-15', 'ends on Sunday');
-      const state = Object.fromEntries(cal.flat().map((c) => [c.day, c.state]));
-      assertEqual(state['2026-11-08'], 'frozen', 'frozen day');
-      assertEqual(state['2026-11-10'], 'missed', 'missed day');
-      assertEqual(state['2026-11-12'], 'played', 'today');
-      assertEqual(state['2026-11-13'], 'future', 'tomorrow');
     },
   },
   {

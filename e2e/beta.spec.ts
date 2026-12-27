@@ -1,4 +1,4 @@
-// The closed beta (docs/LEADERBOARD-PLAN.md, with WM's changes of 8 Dec 2026): the join prompt over Home,
+// The beta ("Beta API" in README.md): the join prompt over Games or Home,
 // Not now (the tab leaves for About, nothing stored), joining, links (which ask like any first launch),
 // records of play, the Daily's start token and its score going to the player's leagues by itself (the public boards are
 // hidden: WM, 11 Dec 2026), leagues, Leave the beta, a
@@ -420,7 +420,7 @@ test.describe('beta', () => {
     await expect(dialog).not.toContainText('18+');
     await expect(dialog.getByRole('button', { name: 'Not now' })).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Join the beta' })).toBeVisible();
-    // Home is drawn behind it, visible but inert: nothing behind can be reached until it's answered.
+    // Games is drawn behind it, visible but inert: nothing behind can be reached until it's answered.
     await expect(page.locator('nav.mode-tiles')).toBeVisible();
     expect(await page.locator('.beta-behind').evaluate((el) => (el as HTMLElement).inert)).toBe(true);
     const background = await dialog.evaluate((el) => getComputedStyle(el).backgroundColor);
@@ -570,7 +570,7 @@ test.describe('beta', () => {
     await mockApi(page);
     const heading = page.getByRole('heading', { level: 1, name: 'Data policy' });
     const back = page.getByRole('link', { name: 'Back', exact: true });
-    // Its own address, opened first: Home.
+    // Its own address, opened first: Games.
     await page.goto('/#/beta');
     await expect(heading).toBeVisible();
     await expect(page.getByRole('group', { name: 'World or China' })).toHaveCount(0); // nothing here depends on the map
@@ -789,7 +789,7 @@ test.describe('beta', () => {
     await expect(prompt(page)).toBeVisible();
     await expect.poll(() => api.visits).toEqual(['shown', 'notnow', 'shown']);
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3') ?? '{}').beta ?? null)).toBeNull();
-    // A screen opened by hand from Home while unanswered stays behind the prompt (Home is drawn instead).
+    // A screen opened by hand from Home while unanswered stays behind the prompt (Games is drawn instead).
     await page.evaluate(() => (window.location.hash = '#/classic/world/play'));
     await expect(prompt(page)).toBeVisible();
     await expect(page.locator('.quiz-card')).toHaveCount(0);
@@ -805,7 +805,7 @@ test.describe('beta', () => {
     test(`a link to ${label}, opened first: asks like any first launch (nothing sent), and shows the screen after joining`, async ({ page }) => {
       const api = await mockApi(page);
       await page.goto(`/${hash}`);
-      // The welcome, over Home (inert); the linked screen waits behind the question.
+      // The welcome, over Games (inert); the linked screen waits behind the question.
       await expect(prompt(page)).toBeVisible();
       await expect(page.getByRole('dialog')).toHaveCount(1);
       await expect(page.locator('.beta-behind')).toHaveAttribute('inert', '');
@@ -815,7 +815,7 @@ test.describe('beta', () => {
       expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3') ?? '{}').beta ?? null)).toBeNull();
       await joinFromPrompt(page);
       await expect(prompt(page)).toHaveCount(0);
-      // A Daily link shows Home with a window over it, not a screen of its own: the one asking to play it (WM,
+      // A Daily link shows Games with a window over it, not a screen of its own: the one asking to play it (WM,
       // 10 Dec 2026), for someone new too (23 Dec 2026: the rule is said on question 1, not in a window first).
       if (hash.startsWith('#/daily')) await expect(page.getByRole('dialog', { name: 'Today’s Daily' })).toContainText('You get one go.');
       else if (hash.startsWith('#/league')) await expect(page.getByRole('table', { name: 'Friday quiz: World today' })).toBeVisible();
@@ -1385,7 +1385,7 @@ test.describe('beta', () => {
     expect(post.answers).toHaveLength(5);
     for (const answer of post.answers) {
       expect(answer.dimension).toMatch(/^(outline|location|capital|population|area|chineseName)$/);
-      // As given: one field, or for a number the text as typed and the number read from it.
+      // As given: one field, or for a number the dial's figure, as text and as a number.
       expect(Object.keys(answer.input).sort()).toEqual(/^(population|area)$/.test(answer.dimension) ? ['number', 'text'] : [expect.any(String)]);
       expect(answer.seconds).toBeGreaterThanOrEqual(0);
       expect(answer.seconds).toBeLessThan(90);
@@ -1511,7 +1511,7 @@ test.describe('beta', () => {
     expect(await axeViolations(page)).toEqual([]);
     await shoot(page, 'outdated-note');
 
-    // It stays as the player moves about, over Play's own "A new version is ready"; their leagues are still listed.
+    // It stays as the player moves about, over Games' own "A new version is ready"; their leagues are still listed.
     await page.goto('/#/');
     await expect(note).toBeVisible();
     await expect(page.locator('.update-notice')).toHaveCount(0);
@@ -1644,7 +1644,7 @@ test.describe('beta', () => {
     const api = await mockApi(page, { leagues: [FRIDAY], newcomer: true });
     await page.goto('/#/');
     await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
-    // No window before it (WM, 23 Dec 2026): the question at once, and its clock with it.
+    // No window before it (WM, 23 Dec 2026): the question at once, and its start recorded.
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect.poll(() => api.count('POST', /\/start$/)).toBe(1);
@@ -1850,10 +1850,10 @@ test.describe('beta', () => {
     await seedJoined(page);
     const api = await mockApi(page);
     await page.goto('/#/results/world');
-    // A section of their own at the top of Results, above Level (WM, 9 Dec 2026).
+    // A section of their own at the top of Results, above the Daily and Level (WM, 9 Dec 2026).
     await expect(page.getByRole('heading', { level: 2, name: 'Level' })).toBeVisible();
     const order = await page.evaluate(() => [...document.querySelectorAll('main h2')].map((h) => h.textContent));
-    expect(order).toEqual(['Leagues', 'Level', 'Streak', 'World · skills', 'World · recent rounds']);
+    expect(order).toEqual(['Leagues', 'World · Daily', 'Level', 'World · skills', 'World · recent rounds']);
     await expect(page.locator('main')).not.toContainText(/leaderboard/i);
     // The leagues' card (WM, 11 Dec 2026): Start and Join, and how they work behind the ? in its corner. No
     // league yet, so no way to a list of them.
@@ -2280,6 +2280,9 @@ test.describe('beta', () => {
   test('Results opened at Level has it in view, below the leagues’ card, however slowly that loads (WM, 11 Dec 2026)', async ({ page }) => {
     await seedJoined(page);
     await mockApi(page, { leagues: [FRIDAY, OFFICE] });
+    // A short phone: with nothing played yet, the parts under Level are short, and on a tall one the page ends before
+    // Level reaches the row of buttons (the Daily's part, with its calendar, is above Level since 27 Dec 2026).
+    await page.setViewportSize({ width: 375, height: 548 });
     await page.goto('/#/results/world/level');
     await expect(page.locator('.leagues-box .league-list')).toBeVisible();
     const level = page.getByRole('heading', { name: 'Level', level: 2 });
@@ -2983,7 +2986,7 @@ test.describe('beta', () => {
     // Import: the choices in the file are on the page straight away, and its progress is on Results.
     const xpOnResults = async (): Promise<string> => {
       await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Results' }).click();
-      const xp = await page.locator('.results-stats').first().locator('dd').first().innerText();
+      const xp = await page.locator('section[aria-labelledby="results-level"] .results-stats dd').first().innerText();
       await page.getByRole('link', { name: 'Settings' }).click();
       await expect(card).toBeVisible();
       return xp;

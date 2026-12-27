@@ -91,7 +91,7 @@ const answersFor = (scope: Scope, unit: GeoUnitRecord, dimension: DailyAnswer['d
       const actual = dimension === 'population' ? unit.population.value : unit.areaKm2.value;
       const texts = [0.2, 0.5, 0.8, 0.95, 1, 1.08, 1.2, 1.6, 2.5, 3.5, 8].map((f) => String(Number((actual * f * (0.97 + rng() * 0.06)).toPrecision(3))));
       texts.push(`${(actual / 1e6).toFixed(1)}m`, `${Math.round(actual / 1e3)}k`, '1,234,567');
-      // The app sends either the text, or the number it parsed from it.
+      // The app sends the text and the number it parsed from it: each is tried here alone.
       return texts.flatMap((text) => {
         const sent = make({ number: parseHumanNumber(text)! });
         typedText.set(sent, text);

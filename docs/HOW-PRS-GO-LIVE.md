@@ -90,7 +90,7 @@ No, only when it matters. A few words are enough: "Add this to #131", "Make this
 - **Pushing to an open PR:** a new round starts and cancels any still running. It's one round per push, however many commits it contains.
 
 ### How long do they take?
-About 6 to 10 minutes: the browser tests are shared between two machines, side by side with the fast checks. Changes that only touch documents, and the final release to `master`, skip the slow browser tests and are much quicker.
+About 10 to 16 minutes: the browser tests are shared between two machines, side by side with the fast checks. Changes that only touch documents, and the final release to `master`, skip the slow browser tests and are much quicker.
 
 ### Is that a reason to bundle commits?
 It's a reason to bundle pushes, but not to make bigger PRs:
@@ -141,9 +141,9 @@ PRs written separately may have to be reconciled, as #130 and #131 were. There a
 **In short:** the conflict was fixed on the Mac, but both merges *into* `staging` happened on GitHub. For those, the Mac only sent the instruction, like pressing a remote control. The two talk over an encrypted internet connection, signed in to WM's GitHub account.
 
 ## 7. Deploy to staging (☁️ GitHub → ☁️ Cloudflare)
-Each merge into `staging` automatically starts a deploy script. The deploy itself takes two or three minutes, and quick *smoke tests* then visit the staging site. Meanwhile the full browser tests run on `staging` as a whole, where every merged PR meets the others; they usually take about ten minutes, sometimes fifteen. When all of them pass, the script gives `staging` a check called `staging-verified`.
+Each merge into `staging` automatically starts a deploy script. The deploy itself takes two or three minutes, and quick *smoke tests* then visit the staging site. Meanwhile the full browser tests run on `staging` as a whole, where every merged PR meets the others; they usually take 10 to 17 minutes, sometimes over 20. When all of them pass, the script gives `staging` a check called `staging-verified`.
 
-Before each release, WM tries the changes together by hand on the private staging site (step 4 of "Cutting a release" in [VERSIONING.md](VERSIONING.md)). Staging is also the site that invited testers will use; "Before inviting testers" in the README lists what to set up first.
+Before each release, WM tries the changes together by hand on the private staging site (step 4 of "Cutting a release" in [VERSIONING.md](VERSIONING.md)). Only WM uses staging: the beta's testers play on the live site.
 
 ## 8. Release to live (☁️ GitHub → ☁️ Cloudflare)
 When WM approves, a final PR merges `staging` into `master`. GitHub allows it only once `checks` and `staging-verified` have passed for that same version of `staging`. Another script then publishes to **earthquiz.org**, and waits until the site really serves the new version. Finally the release is tagged with its number on GitHub, as [VERSIONING.md](VERSIONING.md) describes.
@@ -229,7 +229,7 @@ These work like a proofreader.
 2. **Do:** ask the game for the multiplier
 3. **Compare:** is it 2?
 
-EarthQuiz's unit tests, 279 of them in December 2026, take less than a minute.
+EarthQuiz's unit tests, 447 of them at the end of December 2026, take less than a minute.
 
 ### Tools that use the website
 **End-to-end tests (Playwright)** open a private copy of the site in a real browser, normally with no visible window, and operate it like a remote control:

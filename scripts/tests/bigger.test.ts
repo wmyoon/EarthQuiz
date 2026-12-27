@@ -1,4 +1,4 @@
-// Bigger or Smaller (src/engine/bigger.ts): pairs, carry-over, fairness.
+// Size Off (src/engine/bigger.ts): pairs, carry-over, fairness.
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import { askFor, biggerPool, Carry, firstPair, freshPair, isProvince, LEVEL_UP, levelUpFor, MAX_STAY, MIN_RATIO, metricValue, nextInChain, nextPair, Pair, populationFloor, rivalPool, STAGES, stageAt, startsStage, winner } from '../../src/engine/bigger.ts';
 import { chainWindow } from '../../src/ui/ChainBar.tsx';
@@ -102,7 +102,7 @@ export const biggerTests: TestCase[] = [
             cells[key][0] += winner(pair).id === lo.id ? 1 : 0;
             cells[key][1] += 1;
           }
-          // A chain of random length (a coin-flip player), so carried and fresh pairs both occur.
+          // A new chain every third step, so carried and fresh pairs both occur.
           if (step % 3 === 0) {
             c3 = undefined;
             usedNow = new Set();

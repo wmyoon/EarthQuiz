@@ -1,0 +1,138 @@
+/* --- Learn ----------------------------------------------------------------------------------------- */
+.place-local {
+  font-size: 0.8em;
+  color: var(--color-ink-soft);
+}
+.place-facts {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+.place-facts div {
+  display: grid;
+  gap: 2px;
+}
+.place-facts dt {
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-label);
+  color: var(--color-ink-soft);
+  font-weight: var(--weight-strong);
+}
+.place-facts dd {
+  margin: 0;
+  font-weight: var(--weight-strong);
+}
+.neighbours h3 {
+  font-size: var(--text-md);
+  margin-bottom: var(--space-1);
+}
+.neighbours ul,
+.fact-lines,
+.place-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.neighbours ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+.neighbours li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+/* Small name chips that wrap (layout A, 14 Dec 2026): 28px tall, above WCAG's 24px minimum target. */
+.neighbours .mini-button {
+  min-height: 28px;
+  padding: 0 var(--space-2);
+  /* Rounded, as name chips (WM, 14 Dec 2026) and, since 24 Dec 2026, every button. */
+  border-radius: var(--radius-md);
+  justify-content: center;
+  background: var(--color-bg);
+  font-size: var(--text-sm);
+  font-weight: normal;
+  letter-spacing: normal;
+}
+.neighbours small {
+  color: var(--color-ink-soft);
+  font-size: var(--text-xs);
+}
+.fact-lines {
+  display: grid;
+  gap: var(--space-2);
+}
+.fact-lines .source {
+  display: block;
+  /* Long source URLs wrap instead of widening the page on phones (Gate 1, F7). */
+  overflow-wrap: anywhere;
+  color: var(--color-ink-soft);
+  font-size: var(--text-xs);
+}
+.place-empty {
+  color: var(--color-ink-soft);
+}
+.place-list {
+  max-height: 520px;
+  overflow-y: auto;
+  border: var(--line-w) solid var(--color-line);
+  border-radius: var(--radius-md);
+}
+.place-option {
+  width: 100%;
+  min-height: var(--tap-min);
+  padding: 0 var(--space-3);
+  text-align: left;
+  font: inherit;
+  color: var(--color-ink);
+  background: transparent;
+  border: 0;
+  border-bottom: var(--line-w) solid var(--color-line);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .place-option:hover {
+    background: var(--color-surface-2);
+  }
+}
+.place-option.active {
+  background: var(--color-fill);
+  color: var(--color-fill-ink);
+}
+.place-option:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.pick-note {
+  min-height: 1.5em;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-ink-soft);
+}
+
+/* --- Gate 1 fixes ---------------------------------------------------------------------------------- */
+/* Nothing in a screen may widen it past the viewport (F7). */
+.app-shell > *,
+.layout-grid > * {
+  min-width: 0;
+}
+/* 44 px touch targets for text-style controls, links and disclosures (brief; F10). */
+.text-button,
+.home-link {
+  min-height: var(--tap-min);
+  display: inline-flex;
+  align-items: center;
+}
+/* Summaries stay list items (keeps the disclosure triangle) and reach 44 px with padding. */
+details > summary {
+  display: list-item;
+  padding-block: 0.8rem;
+}
+.eyebrow .home-link {
+  min-height: var(--tap-min);
+  padding-right: var(--space-2);
+}

@@ -108,7 +108,6 @@ export const openRing = (ring) => {
 // Refinement zones: grid cells (0.05°) where a previous pass produced a self-intersection.
 // Arcs touching a zone are re-simplified with a tolerance halved per refinement level.
 const ZONE = 0.05;
-export const ZONE_DEG = ZONE;
 export const zoneKey = (p) => `${Math.floor(p[0] / ZONE)},${Math.floor(p[1] / ZONE)}`;
 
 export const simplifyCollection = (shapes, { epsKm, relEps, minIslandKm2, keepTop = KEEP_TOP, microStateKm2 = 5_000 }, zones = new Map()) => {
@@ -332,10 +331,6 @@ export const interiorPoint = (geometry) => {
     }
   }
   return best ? { lat: round(best.y), lng: round(best.x) } : null;
-};
-
-export const setPrecision = (value) => {
-  precision = value;
 };
 
 /** Simplify units + context land together, refining wherever the result self-intersects. */

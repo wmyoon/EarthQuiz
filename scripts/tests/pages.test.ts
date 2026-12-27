@@ -103,7 +103,7 @@ export const pagesTests: TestCase[] = [
           const ok = link.startsWith('#')
             ? ids.has(link.slice(1))
             : link.startsWith('/#/')
-              ? parseHash(link.slice(1)).name !== 'home' // an address the router doesn't know opens Home
+              ? parseHash(link.slice(1)).name !== 'home' // an address the router doesn't know opens Games
               : link === '/' || addresses.has(link) || isPlaceOnPage(link) || isTextFile(link) || (link.startsWith('https://') && !link.startsWith(SITE));
           assert(ok, `${path}: ${link} goes nowhere`);
         }

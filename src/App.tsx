@@ -18,7 +18,7 @@ import { buildRoundQuestions, RoundQuestion } from './engine/picker';
 import { buildDailyQuestions, dailyNumber, utcDay } from './engine/daily';
 import { dailySeconds } from './engine/dailyResult';
 import { marksBestKey } from './engine/scoring';
-import { dailyLabel, shareText } from './engine/share';
+import { dailyLabel } from './engine/share';
 import { buildPinpointRound, pinpointBestKey, Tier, TIER_LABEL, tierIn, playableRegion } from './engine/pinpoint';
 import { buildReviewQuestions, cardKey, unitSrsWeight } from './engine/srs';
 import {
@@ -30,7 +30,6 @@ import {
   loadDailyProgress,
   saveDailyProgress,
   loadDayStreak,
-  loadResultsData,
   loadSettings,
   mapChoice,
   saveSettings,
@@ -81,13 +80,15 @@ import { pinpointSetup, scoreRound } from './app/scoreRound';
 import { afterScoring, planFinish, practiceMisses, summaryFromDailyRecord } from './app/roundEnd';
 import { useRegistries } from './app/useRegistries';
 import { useDailyClock } from './app/useDaily';
+import { useChoiceKeys, useQuestionFocus } from './app/useQuestionKeys';
+import { useDailyShare } from './app/useDailyShare';
 import { useOnSharedChange } from './app/useSharedRoundSync';
 import type { SurfaceProps } from './surfaces/types';
 import { isPublicDay } from './api/contract';
 import { answerCount, holdAnswer, reviewCount } from './beta/answers';
 import { NOTHING_GIVEN, rawAnswer, startDaily, type GivenAnswer } from './beta/daily';
 import { sendDailies } from './beta/send';
-import { dailyRoundId, recordNext, recordShare } from './beta/records';
+import { dailyRoundId, recordNext } from './beta/records';
 import { useRoundRecord } from './beta/roundRecord';
 import { noteProblem } from './beta/noticed';
 import { activeBeta } from './beta/state';
@@ -116,7 +117,7 @@ export type ClassicProps = {
   region?: string;
   /** UTC day for a Daily. */
   day?: string;
-  /** Set when the player pressed Play / Resume on Home: start without a second tap on this screen. */
+  /** Set when the player pressed Play / Resume on Games or Home: start without a second tap on this screen. */
   autoStart?: 'new' | 'resume';
   onNavigate: (route: Route) => void;
 };
@@ -140,16 +141,14 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const dailyNo = dailyNumber(dailyDay);
   const [dailyRecord, setDailyRecord] = useState<DailyRecord | null>(() => (isDaily ? loadDaily(scope, dailyDay) : null));
   const [dayStreak, setDayStreak] = useState(() => loadDayStreak());
-  const [shareStatus, setShareStatus] = useState('');
-  // The UTC day when this screen opened, and a tick at 00:00 UTC / focus so the Daily intro stays current.
+  // The UTC day when this screen opened, and a tick at 00:00 UTC / focus so the Daily's screen stays current.
   const [mountedDay] = useState(() => utcDay());
   useDailyClock(isDaily);
   const [xpResult, setXpResult] = useState<XpResult | null>(null);
   /** Places stamped in the Passport by the round just finished. */
   const [newStamps, setNewStamps] = useState<string[]>([]);
-  /** The round's run id, start day, and (beta, the Daily) answers as given and when the question appeared. */
+  /** The round's run id, start day, and (beta, the Daily) answers as given and when the question was ready. */
   const meta = useRef<RoundMeta>(emptyMeta);
-  // Open on the scope of an interrupted round (if any) so the Resume button is right there.
   // The route owns the scope; switching scope navigates (and remounts this screen).
   const selectedScope = scope;
   const [progressByScope, setProgressByScope] = useState<Record<GeoScope, ProgressState>>(loadAllProgress);
@@ -372,7 +371,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     meta.current = { ...meta.current, startDay: null };
     onNavigate({ name: 'home', scope: selectedScope });
   };
-  /** Quit round: back to Play. */
+  /** Quit round: back to Games. */
   const quitRound = (): void => {
     resetToIntro();
     onNavigate({ name: 'home', scope: selectedScope });
@@ -414,7 +413,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
   const measure = useMeasure();
   const { isNumeric: isNumericQuestion, typed, parsedRaw } = parseGuess(currentDimension, textGuess, measure);
-  // How it's answered shapes the card (styles.css): an estimate is set on a dial in the dock; a place or a city is
+  // How it's answered shapes the card (styles/round.css): an estimate is set on a dial in the dock; a place or a city is
   // picked in a window over the round; a pin goes on the map; a Chinese name is chosen from four. In each the picture
   // takes the room that's left, so the button at the foot is in one place whatever is asked.
   const answerKind = isNumericQuestion ? 'dialled' : isPicked(currentDimension) ? 'picked' : currentDimension === 'location' ? 'pinned' : 'chosen';
@@ -433,38 +432,11 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     if (firstDaily && phase === 'quiz' && !isRetryRound && questionIndex > 0) saveSettings({ dailyHelp: 'seen' });
   }, [firstDaily, phase, isRetryRound, questionIndex]);
 
-  // Keyboard flow: focus the answer on each new question, then "Next" once feedback shows,
-  // so a desktop player can type → Enter → Enter. On phones, bring the question card into view. A question
-  // replaced at the same number (another tab dealt a new one: Gate 2, R12-3) is a new question too: its
-  // field is a new element, and the old one took the focus with it.
-  useEffect(() => {
-    if (!inRound) {
-      return;
-    }
-
-    if (submittedResult) {
-      nextButtonRef.current?.focus({ preventScroll: true });
-      // Feedback sits above Next; make sure both are visible (they can land below the fold).
-      nextButtonRef.current?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() });
-      return;
-    }
-
-    const card = quizCardRef.current;
-    if (card && card.getBoundingClientRect().top < 0) {
-      card.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
-    }
-    // Skip the dial and the map on touch screens, where a focus ring only looks like an error state.
-    const coarse = window.matchMedia?.('(pointer: coarse)').matches;
-    const field = pickerButtonRef.current ?? (coarse ? null : answerInputRef.current);
-    if (field) {
-      field.focus({ preventScroll: true });
-    } else {
-      // Map / multiple-choice: move focus off the stale button onto the question itself
-      // (the option group, not an option, so Enter submits rather than re-picking option 1).
-      const target = card?.querySelector<HTMLElement>(coarse ? '.dimension-picker' : '.world-map, .dimension-picker');
-      target?.focus({ preventScroll: true });
-    }
-  }, [inRound, questionIndex, activeUnit?.id, currentDimension, submittedResult, intro]); // and once the window before the round is put away
+  // Again once the window before the round is put away.
+  useQuestionFocus(
+    { card: quizCardRef, picker: pickerButtonRef, answer: answerInputRef, next: nextButtonRef },
+    { inRound, index: questionIndex, unitId: activeUnit?.id, dimension: currentDimension, result: submittedResult, intro },
+  );
 
   // Stable between renders, so the globe plays its reveal once rather than restarting it on every render.
   const locationReveal = useMemo(
@@ -620,7 +592,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     if (proceededFrom.current.questions === roundQuestions && proceededFrom.current.index === questionIndex) return;
     proceededFrom.current = { questions: roundQuestions, index: questionIndex };
 
-    // Daily: the shared copy is the source of truth (first answer stands, every hint penalty applied).
+    // The shared copy is the source of truth (first answer stands, every hint penalty applied).
     const mergedResults = mergeWithShared(results, submittedResult, sharedRound());
 
     if (questionIndex < roundQuestions.length - 1) {
@@ -681,7 +653,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   // Beta: the server is told the Daily has begun when question 1 can be answered (joined testers only, once).
   useEffect(() => {
     if (isDaily && phase === 'quiz' && !isRetryRound && questionIndex === 0 && answerable) startDaily(selectedScope, dailyDay);
-    // This tab is playing it: a refresh goes straight back to the question, not to Home's dialog.
+    // This tab is playing it: a refresh goes straight back to the question, not to the dialog over Games.
     if (isDaily && phase === 'quiz' && !isRetryRound) markDailyPlaying(selectedScope, dailyDay);
   }, [isDaily, phase, isRetryRound, questionIndex, answerable, selectedScope, dailyDay]);
 
@@ -820,7 +792,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
   // Opened: a round left under way here carries on; otherwise one is drawn as soon as the data is ready, behind
   // the window that says how to play (unless its box says skip it, or a link asked to start straight away).
-  // Pinpoint's window stays up while its setup is being changed. The Daily's is on Home: it starts only when asked.
+  // Pinpoint's window stays up while its setup is being changed. The Daily has none: it starts only when asked.
   const autoStarted = useRef(false);
   useEffect(() => {
     if (autoStarted.current || !activeRegistry || phase !== 'intro' || (isDaily && !autoStart)) {
@@ -857,67 +829,15 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoStart, activeRegistry, phase]);
 
-  // Number keys pick multiple-choice options.
-  useEffect(() => {
-    if (currentDimension !== 'chineseName' || submittedResult) {
-      return undefined;
-    }
+  useChoiceKeys({
+    active: currentDimension === 'chineseName' && !submittedResult,
+    options: choiceOptions,
+    onChoose: (id) => dispatch({ type: 'choose', id }),
+    form: formRef,
+  });
 
-    const onKey = (event: KeyboardEvent): void => {
-      const index = Number(event.key) - 1;
-      if (Number.isInteger(index) && index >= 0 && index < choiceOptions.length) {
-        dispatch({ type: 'choose', id: choiceOptions[index].id });
-        return;
-      }
-      // Enter submits, unless a button has focus (then the button's own click wins).
-      if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)) {
-        event.preventDefault();
-        formRef.current?.requestSubmit();
-      }
-    };
-
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [currentDimension, submittedResult, choiceOptions]);
-
+  const share = useDailyShare(selectedScope, dailyDay, dailyRecord, dayStreak);
   const liveRoundResults = submittedResult ? [...results, submittedResult] : results;
-
-  const dailyShareText = (): string =>
-    dailyRecord
-      ? shareText({
-          scope: selectedScope,
-          day: dailyDay,
-          number: dailyNo,
-          scores: dailyRecord.scores,
-          // The streak is the one the Daily was finished into: its text has it on the day it was finished (that is the
-          // day after its own, for one begun before midnight and finished after), and none when an older result is
-          // opened again, or for a past Daily played today: neither is what the streak is for.
-          streak: utcDay(new Date(dailyRecord.completedAt)) === utcDay() && loadResultsData().streakDays.includes(dailyDay) ? dayStreak : 0,
-          seconds: dailySeconds(dailyRecord),
-          url: `${window.location.origin}${window.location.pathname}#/daily/${selectedScope}/${dailyDay}`,
-        })
-      : '';
-
-  const copyShare = async (): Promise<void> => {
-    recordShare();
-    try {
-      await navigator.clipboard.writeText(dailyShareText());
-      setShareStatus('Copied. Paste it anywhere: it gives nothing away.');
-    } catch {
-      setShareStatus('Couldn’t copy it for you: select the text above and copy it.');
-    }
-  };
-
-  const nativeShare = async (): Promise<void> => {
-    recordShare();
-    try {
-      await navigator.share({ text: dailyShareText() });
-      setShareStatus('');
-    } catch {
-      // Cancelled or unsupported: nothing to report.
-    }
-  };
-
 
   // What an outline's and a capital's answers are picked from (ui/NamePicker).
   const pickerOptions = useMemo<PickerOption[]>(
@@ -1017,7 +937,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       ) : null}
       <section className="layout-grid">
         <article className={inRound && answerKind ? `card quiz-card ${answerKind}` : 'card quiz-card'} ref={quizCardRef}>
-          {/* The Daily has no intro screen (WM, 10 Dec 2026): links open Home with a dialog (dailyLink.ts). */}
+          {/* The Daily has no intro screen (WM, 10 Dec 2026): links open Games with a dialog (dailyLink.ts). */}
 
           {phase === 'intro' && isReview ? (
             <ReviewIntro scope={selectedScope} saved={savedHere} onResume={resumeSavedRound} onStart={startRound} onNavigate={onNavigate} />
@@ -1087,10 +1007,10 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
               daily={
                 isDaily && dailyRecord
                   ? {
-                      shareText: dailyShareText(),
-                      status: shareStatus,
-                      onCopy: () => void copyShare(),
-                      onShare: () => void nativeShare(),
+                      shareText: share.text(),
+                      status: share.status,
+                      onCopy: () => void share.copy(),
+                      onShare: () => void share.share(),
                       seconds: dailySeconds(dailyRecord),
                       post: isPublicDay(dailyRecord.day) ? (
                         <PostScore key={`${dailyRecord.scope}:${dailyRecord.day}`} record={dailyRecord} onNavigate={onNavigate} />
@@ -1109,7 +1029,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
           ) : null}
         </article>
 
-        {/* On the Daily, Pinpoint and Review intros the panel (Classic's question types) waits for the summary (Phase 4). */}
+        {/* Before a round only Free Practice has the panel (its question types); a round and its summary hide it. */}
         {phase === 'intro' && mode !== 'classic' ? null : (
           <ProgressPanel
             scope={selectedScope}

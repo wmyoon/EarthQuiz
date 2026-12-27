@@ -14,7 +14,7 @@ type Props = {
 };
 
 /**
- * Review with nothing due: when the next place comes back, and a Classic round meanwhile. (With places due, a
+ * Review with nothing due: when the next place comes back, and a Free Practice round meanwhile. (With places due, a
  * session starts at once behind the window that says how to play; these buttons are the way in if that fails.)
  */
 export const ReviewIntro = ({ scope, saved, onResume, onStart, onNavigate }: Props) => {

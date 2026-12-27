@@ -1,9 +1,9 @@
-// Rounds left under way in the games that keep their own (this tab's sessionStorage): whether there is one, for
-// Play's tiles (WM, 13 Dec 2026: an unfinished game shows on its tile), and Quick Pick's own round, which it didn't
-// keep before. Each game's screen still reads its own round in full; this only answers "is there one?".
+// Rounds left under way in the games that keep their own (this tab's sessionStorage): reading and writing them for the
+// games' screens, and whether there is one, for the Games page's tiles (WM, 13 Dec 2026: an unfinished game shows on its
+// tile). Free Practice, the Daily, Pinpoint and Review keep theirs in store/round.ts.
 import type { ChoiceLevel, ChoiceQuestion } from '../engine/choice';
 import type { GeoScope } from '../types';
-import { latestRun } from './sharedRun';
+import { latestRun, type Versioned } from './sharedRun';
 
 const KEYS = {
   choice: 'geofusion-choice-round',
@@ -37,6 +37,35 @@ const read = (game: SavedRunGame): Record<string, unknown> | null => {
   }
 };
 
+const write = (game: SavedRunGame, saved: object | null): void => {
+  try {
+    if (saved) sessionStorage.setItem(KEYS[game], JSON.stringify(saved));
+    else sessionStorage.removeItem(KEYS[game]);
+  } catch {
+    // resume just isn't offered
+  }
+};
+
+/** The games whose rounds other tabs share (sharedRun.ts): all but Quick Pick, whose clock runs in one tab. */
+export type SharedRunGame = Exclude<SavedRunGame, 'choice'>;
+
+/**
+ * A game's round as this tab left it, or as another tab has since moved it on; null when there is none to carry on.
+ * `fits`: what was saved is a round this screen can show. `isOver`: the round has ended, here or in another tab.
+ */
+export const readSavedRun = <T extends Versioned>(game: SharedRunGame, fits: (saved: T) => boolean, isOver: (round: T) => boolean): T | null => {
+  try {
+    const saved = read(game) as T | null;
+    if (!saved || typeof saved.runId !== 'string' || !fits(saved)) return null;
+    const newest = latestRun(saved);
+    return newest.gone || isOver(newest) ? null : newest;
+  } catch {
+    return null;
+  }
+};
+/** Keeps a game's round in this tab, or with null, keeps none. */
+export const writeSavedRun = (game: SharedRunGame, round: Versioned | null): void => write(game, round);
+
 export const readSavedChoice = (scope: GeoScope, region: string): SavedChoice | null => {
   const saved = read('choice') as SavedChoice | null;
   if (!saved || saved.scope !== scope || saved.region !== region) return null;
@@ -49,14 +78,7 @@ export const savedChoiceRegion = (scope: GeoScope): string | null => {
   const saved = read('choice');
   return saved && saved.scope === scope && typeof saved.region === 'string' && readSavedChoice(scope, saved.region) ? saved.region : null;
 };
-export const writeSavedChoice = (saved: SavedChoice | null): void => {
-  try {
-    if (saved) sessionStorage.setItem(KEYS.choice, JSON.stringify(saved));
-    else sessionStorage.removeItem(KEYS.choice);
-  } catch {
-    // resume just isn't offered
-  }
-};
+export const writeSavedChoice = (saved: SavedChoice | null): void => write('choice', saved);
 
 /** True if this game has a round under way in this scope that its start screen would offer. */
 export const hasSavedRun = (game: SavedRunGame, scope: GeoScope): boolean => {

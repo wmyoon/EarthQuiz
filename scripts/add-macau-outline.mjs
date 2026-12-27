@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Gives Macau a detailed land outline for the screens that draw it on its own (Learn, Silhouette,
-// Bigger or Smaller). The China map keeps the World Bank shape, so shared borders stay identical.
+// Size Off). The China map keeps the World Bank shape, so shared borders stay identical.
 //
 // Outline: scripts/data/macau-land-osm.geojson, derived from OpenStreetMap by
 // scripts/derive-macau-outline.py (© OpenStreetMap contributors, ODbL 1.0).

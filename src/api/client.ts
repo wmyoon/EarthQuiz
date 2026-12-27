@@ -1,6 +1,6 @@
 // Typed calls to EarthQuiz's own beta API (same origin, /api/*; the contract is in ./contract.ts).
-// Every call but count, earlyError and leagueInvitation is made only for a tester who has joined the beta; the screens
-// check that first.
+// Every call but join, me, count, earlyError and leagueInvitation is made only for a tester who has joined the beta;
+// the screens check that first.
 // Failures become an ApiError: the server's own code and plain-English message, or `offline` when the
 // request never got an answer.
 import type {
@@ -81,7 +81,7 @@ const KNOWN_CODES = new Set<string>([
   'name_rejected', 'name_needed', 'rate_limited', 'not_found', 'league_full', 'too_many_leagues', 'server_error',
 ]);
 
-/** The answers that mean something is wrong. The rest are ordinary (a name already taken, a league that is full). */
+/** The answers that mean something is wrong. The rest are ordinary (a name refused, a league that is full). */
 const FAULTS = new Set<string>(['bad_request', 'rate_limited', 'wrong_day', 'stale_data', 'server_error']);
 
 const request = async <T>(path: string, { method = 'GET', key, body, keepalive }: Options = {}): Promise<T> => {
