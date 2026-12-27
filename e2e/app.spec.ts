@@ -2009,7 +2009,10 @@ test.describe('phase 3b: site bar', () => {
     await page.goto('/#/classic/world/play');
     await expect(questionHeading(page)).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Main' })).toBeHidden();
-    await expect(page.locator('.round-bar .home-link').first()).toBeVisible();
+    await page.locator('.round-bar .home-link').first().click();
+    await page.getByRole('button', { name: 'Save and leave' }).click();
+    await expect(page.locator('.round-bar')).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
   });
 
   test('a dot says a Daily is waiting: on the Games tab for today’s, and on World or 中国 for the other one if it was played this week (WM, 22 Dec 2026)', async ({ page }) => {
@@ -2761,6 +2764,7 @@ test.describe('phase 3c: play', () => {
     for (let i = 0; i < 13; i += 1) await page.keyboard.press('ArrowLeft');
     await page.waitForTimeout(600);
     const pin = await centre();
+    await expect(globe).toHaveAttribute('aria-label', /Enter drops a pin at the centre and submits it\.$/);
     await page.keyboard.press('Enter'); // the answer, once the pin lands
     await expect(page.locator('.feedback')).toBeVisible();
     const answer = await page.evaluate(async () => {
@@ -2853,6 +2857,30 @@ test.describe('phase 3e: other modes in the round frame', () => {
     const box = await button.boundingBox();
     expect(box && box.y + box.height).toBeLessThanOrEqual(667);
     await expectNoAxeViolations(page, 'silhouette phone round');
+  });
+
+  test('Silhouette: the outline keeps its size from the question to the answer, on a short phone too', async ({ page }, info) => {
+    test.skip(!isPhone(info), 'phone layout');
+    const height = (): Promise<number> => page.locator('.quiz-card.silhouette > .outline-preview svg').evaluate((svg) => Math.round(svg.getBoundingClientRect().height));
+    await page.goto('/#/silhouette/world/play');
+    for (const tall of [548, 664]) {
+      await page.setViewportSize({ width: 375, height: tall });
+      await expect(page.locator('.guess-form')).toBeVisible();
+      // While the screen loads it is 0 px high, and can be again for a moment: the height once it stays.
+      let asked = 0;
+      await expect(async () => {
+        const first = await height();
+        await page.waitForTimeout(300);
+        asked = await height();
+        expect(asked).toBeGreaterThan(100);
+        expect(asked).toBe(first);
+      }).toPass();
+      await page.getByRole('button', { name: 'Give up', exact: true }).click();
+      await page.getByRole('button', { name: 'Give up?', exact: true }).click();
+      await expect(page.locator('.silhouette-reveal')).toBeVisible();
+      expect(await height(), `${tall} px high`).toBe(asked);
+      await page.getByRole('button', { name: 'Next outline →' }).click();
+    }
   });
 
   test('Learn on a phone: the A–Z list opens in a sheet, and a choice closes it', async ({ page }, info) => {

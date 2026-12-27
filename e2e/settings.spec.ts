@@ -41,6 +41,19 @@ const expectNoAxeViolations = async (page: Page, what: string): Promise<void> =>
   await page.emulateMedia({ colorScheme: 'light' });
 };
 
+test('Import shows the keyboard’s focus, as Export does', async ({ page }) => {
+  await page.goto('/#/settings/world');
+  const ring = (name: string): Promise<string> => page.getByText(name, { exact: true }).evaluate((el) => getComputedStyle(el).outlineStyle);
+  await expect(page.getByRole('button', { name: 'Export progress' })).toBeVisible();
+  expect([await ring('Export'), await ring('Import')]).toEqual(['none', 'none']);
+  await page.getByRole('button', { name: 'Export progress' }).focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  expect([await ring('Export'), await ring('Import')]).toEqual(['solid', 'none']);
+  await page.keyboard.press('Tab');
+  expect([await ring('Export'), await ring('Import')]).toEqual(['none', 'solid']);
+});
+
 test('the gear on every tab opens Settings, and its title goes back to where it was opened', async ({ page }) => {
   const gear = page.locator('.site-bar').getByRole('link', { name: 'Settings' });
   for (const [hash, from, scope] of [

@@ -74,8 +74,8 @@ button {
   outline-offset: 2px;
 }
 
-/* "Import progress" is a label round a visually hidden file input: show focus on the label. */
-.progress-file label:focus-within {
+/* Import, in Settings, is a label round a visually hidden file input: show the keyboard's focus on the label. */
+.mini-button:has(> input:focus-visible) {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }

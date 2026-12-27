@@ -620,7 +620,7 @@ const Globe3D = ({ units, contextGeometries, borderless = false, guess, onGuess,
         style={{ height, '--fall': `${DROP.fall}ms` } as CSSProperties}
         role="application"
         aria-roledescription="globe"
-        aria-label={`${ariaLabel} Arrow keys turn the globe, plus and minus zoom, ${browse ? 'Enter chooses the place at the centre.' : 'Enter drops a pin at the centre and Enter again submits.'}`}
+        aria-label={`${ariaLabel} Arrow keys turn the globe, plus and minus zoom, ${browse ? 'Enter chooses the place at the centre.' : 'Enter drops a pin at the centre and submits it.'}`}
         aria-describedby="globe-pin-status"
         tabIndex={0}
         onKeyDown={onKeyDown}

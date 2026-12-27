@@ -89,8 +89,9 @@
   }
 }
 
-/* A short phone (an iPhone SE): the heading, the answer card and the outline's margin each give a little, so the outline
-   is nearly as large at first sight as when the whole screen below the heading was its own. */
+/* A short phone (an iPhone SE): the heading and the outline's margin each give a little, so the outline is nearly as
+   large at first sight as when the whole screen below the heading was its own. The answer card is smaller too, but the
+   dock keeps its height: 8 px less there made the outline grow by as much at the answer. */
 @media (max-height: 600px) {
   @container app (max-width: 520px) {
     .in-round .quiz-card.silhouette > .silhouette-head {
@@ -103,9 +104,6 @@
       inset: 0.25rem;
       width: calc(100% - 0.5rem);
       height: calc(100% - 0.5rem);
-    }
-    .in-round .quiz-card.silhouette > .answer-dock {
-      min-height: calc(112px + 0.5rem + max(0.5rem, env(safe-area-inset-bottom)));
     }
     .quiz-card.silhouette .answer-dock .silhouette-reveal {
       height: 56px;
