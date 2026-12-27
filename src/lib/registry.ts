@@ -283,11 +283,6 @@ const fetchRegistry = async (scope: GeoScope): Promise<GeoRegistryBundle> => {
   throw new Error(`Could not load the ${scope} registry`);
 };
 
-export const loadRegistries = async (): Promise<Record<GeoScope, GeoRegistryBundle>> => {
-  const [world, china] = await Promise.all([loadRegistry('world'), loadRegistry('china')]);
-  return { world, china };
-};
-
 /** No shape: light units are never for drawing, nor for scoring a place on the map. */
 const NO_GEOMETRY: RegionGeometry = { type: 'Polygon', coordinates: [] };
 

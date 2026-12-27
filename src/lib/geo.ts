@@ -18,42 +18,6 @@ const forEachRing = (geometry: RegionGeometry, onRing: (ring: Ring) => void): vo
   });
 };
 
-export const projectEquirectangular = (
-  point: LonLat,
-  width: number,
-  height: number,
-): { x: number; y: number } => {
-  const [lng, lat] = point;
-  return {
-    x: ((lng + 180) / 360) * width,
-    y: ((90 - lat) / 180) * height,
-  };
-};
-
-export const inverseProjectEquirectangular = (
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-): Point => ({
-  lng: (x / width) * 360 - 180,
-  lat: 90 - (y / height) * 180,
-});
-
-export const geometryToWorldPath = (geometry: RegionGeometry, width: number, height: number): string => {
-  let path = '';
-
-  forEachRing(geometry, (ring) => {
-    ring.forEach(([lng, lat], index) => {
-      const { x, y } = projectEquirectangular([lng, lat], width, height);
-      path += `${index === 0 ? 'M' : 'L'}${x.toFixed(2)} ${y.toFixed(2)} `;
-    });
-    path += 'Z ';
-  });
-
-  return path.trim();
-};
-
 export const geometryBounds = (geometry: RegionGeometry): { minLng: number; maxLng: number; minLat: number; maxLat: number } => {
   let minLng = Number.POSITIVE_INFINITY;
   let maxLng = Number.NEGATIVE_INFINITY;
@@ -78,23 +42,6 @@ export const mainPartBounds = (geometry: RegionGeometry): ReturnType<typeof geom
   const boxes = parts.map((coordinates) => geometryBounds({ type: 'Polygon', coordinates }));
   const size = (box: (typeof boxes)[number]): number => (box.maxLng - box.minLng) * (box.maxLat - box.minLat);
   return boxes.reduce((a, b) => (size(b) > size(a) ? b : a));
-};
-
-export const geometriesBounds = (geometries: RegionGeometry[]): { minLng: number; maxLng: number; minLat: number; maxLat: number } => {
-  let minLng = Number.POSITIVE_INFINITY;
-  let maxLng = Number.NEGATIVE_INFINITY;
-  let minLat = Number.POSITIVE_INFINITY;
-  let maxLat = Number.NEGATIVE_INFINITY;
-
-  geometries.forEach((geometry) => {
-    const bounds = geometryBounds(geometry);
-    minLng = Math.min(minLng, bounds.minLng);
-    maxLng = Math.max(maxLng, bounds.maxLng);
-    minLat = Math.min(minLat, bounds.minLat);
-    maxLat = Math.max(maxLat, bounds.maxLat);
-  });
-
-  return { minLng, maxLng, minLat, maxLat };
 };
 
 const shouldWrapLongitudeFit = (geometry: RegionGeometry): boolean => {
@@ -678,9 +625,6 @@ export const isPointInsideGeometry = (point: Point, geometry: RegionGeometry): b
 
   return false;
 };
-
-// An older name for it, which nothing uses now.
-export const isPointInsideCountryGeometry = isPointInsideGeometry;
 
 const toPlanarKm = (lng: number, lat: number, refLatRad: number): { x: number; y: number } => ({
   x: (lng * Math.PI * EARTH_RADIUS_KM * Math.cos(refLatRad)) / 180,

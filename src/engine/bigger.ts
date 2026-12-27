@@ -18,7 +18,6 @@ export type Metric = 'population' | 'area';
 export type Ask = 'more' | 'less';
 export type Pair = { a: GeoUnitRecord; b: GeoUnitRecord; metric: Metric; ask?: Ask };
 
-export const PAIR_POINTS = 1000;
 /** Without a stage, pairs closer than this ratio are never asked: the answer would be a coin-flip, not knowledge. */
 export const MIN_RATIO = 1.2;
 /** The most pairs in a row one place stays on screen. */

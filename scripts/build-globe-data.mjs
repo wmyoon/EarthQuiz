@@ -15,7 +15,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  CHINA_MIN_OPTS,
   DATA_DIRECTORY,
   findCrossings,
   interiorPoint,
@@ -24,7 +23,6 @@ import {
   openRing,
   polysOf,
   simplifyWithRefinement,
-  WORLD_MIN_OPTS,
 } from './simplify-registries.mjs';
 
 const GLOBE_VERSION = 1;

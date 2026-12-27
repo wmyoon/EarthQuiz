@@ -41,10 +41,6 @@ const dayBefore = (day: string): string => {
   return localDay(new Date(y, m - 1, d - 1));
 };
 
-/** Streak still counts if the last round was today or yesterday. */
-export const currentStreak = (progress: ProgressState, today = localDay()): number =>
-  progress.lastPlayedDay === today || progress.lastPlayedDay === dayBefore(today) ? progress.streakDays : 0;
-
 const DIMENSIONS: QuizDimension[] = ['outline', 'location', 'capital', 'population', 'area', 'chineseName'];
 const isDimension = (value: string): value is QuizDimension => (DIMENSIONS as string[]).includes(value);
 const SCOPES: GeoScope[] = ['world', 'china'];

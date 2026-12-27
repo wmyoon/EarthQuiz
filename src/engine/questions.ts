@@ -6,7 +6,6 @@ import {
   BRONZE_MARK,
   ESTIMATE_SCORING_TEXT,
   estimateRatio,
-  HINT_COST,
   knewItLocation,
   MARK_MAX,
   pinEdgesKm,
@@ -126,8 +125,6 @@ export const questionHint = (dimension: QuizDimension, unit: GeoUnitRecord, meas
 
   return magnitudeHint(...areaHint(unit.areaKm2.value, measure));
 };
-
-export const HINT_PENALTY_POINTS = HINT_COST;
 
 /**
  * How far out an estimate was, in the rule's own words: "1.52 times too big." Rounded up to a hundredth, so the
