@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  ANSWER_RULES, ANSWERS_MAX, APP_OUTDATED_MESSAGE, BETA_TERMS_VERSION, DAILY_DRAW, DAILY_ORDER_FROM, DAY_EDGES, DRAW_HEADER, EARLY_ERRORS_MAX, FEEDBACK_MAX, HELP_PAGES, isPublicDay, NEXT_STEPS, PICKS_MAX,
+  ANSWER_RULES, ANSWERS_MAX, APP_OUTDATED_MESSAGE, BETA_TERMS_VERSION, DAILY_DRAW, DAILY_ORDER_FROM, DAY_EDGES, DRAW_HEADER, EARLY_ERRORS_MAX, FEEDBACK_MAX, HELP_PAGES, isPublicDay, MOVE_HEADER, MOVED_MESSAGE,
+  NEXT_STEPS, PICKS_MAX,
   PRESSES, PUBLIC_BOARDS_FROM, QUESTION_NOTE_MAX, RETENTION_DAYS, SCREENS, TIME_EDGES, VISIT_COUNT_MAX, VISIT_PROBLEMS_MAX, VISIT_SCREENS_MAX,
   type AnswerCount, type DailyAnswer, type ErrorEvent, type League, type ProgressEvent, type RoundEvent, type Scope, type StartEvent, type VisitEvent,
 } from '../../src/api/contract.ts';
@@ -312,6 +313,98 @@ export const apiTests = [
       later.db.exec('UPDATE players SET terms_version = 0');
       equal((await send(later, q.key, '1')).body.error, 'app_outdated', 'behind on both: told to update');
       equal((await send(later, q.key, '2')).body.error, 'terms_outdated', 'updated: asked about the new text');
+    },
+  },
+  {
+    // WM, 27 Dec 2026: Safari and the app on the Home Screen had the same player after an import, and couldn't be told apart.
+    name: 'Beta API: one copy plays: the copy that imports an account takes it, and a copy left behind is told where it went and sends nothing more',
+    run: async () => {
+      const h = harness();
+      const p = await h.join('Amber Heron 27');
+      type Copy = { key: string; headers?: Record<string, string> };
+      /** A copy of EarthQuiz, by the count of the account's moves that it holds (none: it has never been told one). */
+      const copy = (held?: number | string): Copy => ({ key: p.key, ...(held === undefined ? {} : { headers: { [MOVE_HEADER]: String(held) } }) });
+      const [safari, app] = [copy(), copy(1)];
+      const send = (from: Copy) => h.call('POST', 'events', { ...from, body: { events: [] } });
+      const me = async (from: Copy) => (await h.call('GET', 'beta/me', from)).body;
+      const account = { playerId: p.id, name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION };
+
+      // Until an account moves, every copy of it holds it: nothing changes for anyone who never imports.
+      equal([await me(safari), (await send(safari)).status], [account, 200], 'never moved: as before');
+      for (const sent of ['0', 'x', '-1', '1.5']) equal((await send(copy(sent))).status, 200, `never moved, with ${sent} sent`);
+
+      // The app on the Home Screen imports the file: it takes the account, and is given the count it holds from now on.
+      const at = new Date(h.now).toISOString();
+      equal((await h.call('POST', 'beta/claim', { key: p.key, body: {} })).body.error, 'bad_request', 'it has to say whether it is on a Home Screen');
+      equal((await h.call('POST', 'beta/claim', { key: p.key, body: { home: true, copy: 'x' } })).body.error, 'bad_request', 'and nothing else');
+      equal((await h.call('POST', 'beta/claim', { key: h.newKey(), body: { home: true } })).body.error, 'not_joined', 'a key the server doesn’t know has no account to take');
+      equal((await h.call('POST', 'beta/claim', { key: p.key, body: { home: true } })).body, { ...account, moves: 1 }, 'taken: the account as the server has it, and the count');
+      equal([await me(app), (await send(app)).status], [account, 200], 'the copy that took it plays on');
+      equal(await me(copy(7)), account, 'a count ahead of the server’s is never behind');
+
+      // Safari, left behind, is told as it opens (an answer, not a refusal), and by anything it tries to send.
+      const moved = { at, home: true };
+      equal(await me(safari), { ...account, moved }, 'asked as it opens: where the account went');
+      const refused = await send(safari);
+      equal([refused.status, refused.body], [409, { moved, error: 'moved', message: MOVED_MESSAGE }], 'its records of play are refused, with where the account went');
+      const refusals = [
+        await h.call('POST', `daily/world/${DAY}/start`, safari),
+        await h.call('POST', `daily/world/${DAY}`, { ...safari, body: { startId: null, dataVersion: dataVersion('world'), answers: rightAnswers('world') } }),
+        await h.call('POST', 'league', { ...safari, body: { name: 'Map Club' } }),
+        await h.call('PATCH', 'player', { ...safari, body: { name: 'Zoë', nameKind: 'own' } }),
+        await h.call('POST', 'feedback', { ...safari, body: { text: 'Hello', device: 'phone', appVersion: '1' } }),
+      ];
+      equal(refusals.map((reply) => reply.body.error), ['moved', 'moved', 'moved', 'moved', 'moved'], 'no Daily begun or posted, no league started, no name changed, no feedback');
+      equal(h.count('SELECT COUNT(*) AS n FROM daily_starts') + h.count('SELECT COUNT(*) AS n FROM daily_scores') + h.count('SELECT COUNT(*) AS n FROM leagues') + h.count('SELECT COUNT(*) AS n FROM feedback'), 0, 'nothing stored');
+      equal((await me(safari)).name, 'Amber Heron 27', 'nor the name changed');
+
+      // What it can still do: accept a league's invitation (a link opens Safari, never the app), and what anyone always can.
+      const owner = await h.join('Bold Fox 11');
+      const code = (await h.call('POST', 'league', { key: owner.key, body: { name: 'Map Club' } })).body.code as string;
+      equal((await h.call('GET', `league/${code}/invite`, safari)).body, { code, name: 'Map Club', members: 1, joined: false }, 'the invitation is read');
+      equal((await h.call('POST', 'league/join', { ...safari, body: { code } })).status, 200, 'and accepted, from the copy left behind');
+      equal((await h.call('GET', 'leagues/me', app)).body.leagues, [{ code, name: 'Map Club', members: 2 }], 'the league is the account’s: the copy that holds it has it');
+      equal((await h.call('GET', `league/${code}`, safari)).body.error, 'moved', 'its table is for the copy that plays');
+      equal([(await h.call('GET', 'leagues/me', safari)).status, (await h.call('POST', 'beta/accept', { ...safari, body: { termsVersion: BETA_TERMS_VERSION } })).status], [200, 200], 'its leagues listed, a text accepted');
+
+      // "Play here instead": the copy left behind takes the account back, and now the app is the one left behind.
+      h.now += 86_400_000;
+      equal((await h.call('POST', 'beta/claim', { ...safari, body: { home: false } })).body, { ...account, moves: 2 }, 'taken back: one more move');
+      const back = copy(2);
+      equal([(await send(back)).status, (await send(app)).body.error], [200, 'moved'], 'the two have changed places');
+      equal((await me(app)).moved, { at: new Date(h.now).toISOString(), home: false }, 'and the app is told it went to a browser, and when');
+      const kept = h.db.sqlite.prepare('SELECT moves, moved_at, moved_home FROM players WHERE id = ?').get(p.id);
+      equal(kept, { moves: 2, moved_at: new Date(h.now).toISOString(), moved_home: 0 }, 'all that is kept: a count, a time, and whether a Home Screen');
+
+      // An account with no name yet may be given its first from the copy left behind: the invitation asks for one.
+      const { key } = await (async () => {
+        const fresh = h.newKey();
+        await h.call('POST', 'beta/join', { key: fresh, body: { termsVersion: BETA_TERMS_VERSION } });
+        return { key: fresh };
+      })();
+      await h.call('POST', 'beta/claim', { key, body: { home: true } });
+      equal((await h.call('POST', 'league/join', { key, body: { code } })).body.error, 'name_needed', 'no name yet: asked for one, not told it has moved');
+      equal((await h.call('PATCH', 'player', { key, body: { name: 'Mei', nameKind: 'own' } })).body.name, 'Mei', 'a first name, from the copy left behind');
+      equal((await h.call('POST', 'league/join', { key, body: { code } })).status, 200, 'then the league');
+      equal((await h.call('PATCH', 'player', { key, body: { name: 'Mei 2', nameKind: 'own' } })).body.error, 'moved', 'but a name is changed only where the account is played');
+
+      // Leaving needs only the key, as ever; and an account can't be taken more than 20 times a day.
+      const q = await h.join();
+      for (let i = 0; i < LIMITS.claim[0].max; i += 1) await h.call('POST', 'beta/claim', { key: q.key, body: { home: false } });
+      equal((await h.call('POST', 'beta/claim', { key: q.key, body: { home: false } })).status, 429, 'too many in a day');
+      equal((await h.call('DELETE', 'player', { key: q.key })).body, { deleted: true }, 'a copy left behind can still leave the beta');
+    },
+  },
+  {
+    name: 'Beta API: one copy plays: on a preview whose database hasn’t the new columns yet, an import still works and no copy is told anything',
+    run: async () => {
+      const h = harness();
+      for (const column of ['moves', 'moved_at', 'moved_home']) h.db.exec(`ALTER TABLE players DROP COLUMN ${column}`);
+      const p = await h.join('Amber Heron 27');
+      const taken = await h.call('POST', 'beta/claim', { key: p.key, body: { home: true } });
+      equal([taken.status, taken.body.moves], [200, 0], 'taken, with nothing counted');
+      equal(Object.keys((await h.call('GET', 'beta/me', { key: p.key })).body).sort(), ['name', 'nameKind', 'playerId', 'termsVersion'], 'nobody has moved');
+      equal((await h.call('POST', 'events', { key: p.key, body: { events: [] } })).status, 200, 'and every copy plays, as before the change');
     },
   },
   {
@@ -1421,6 +1514,11 @@ export const apiTests = [
         ],
         ['a code made from the secret key on your device', 'players.key_hash'],
         ['a mark on EarthQuiz’s own test players', 'players.is_mine'],
+        // One copy plays (migrations/0008): which copy of EarthQuiz holds the account is a count, never an ID of the copy.
+        [
+          'How many times your account has moved from one copy of EarthQuiz to another, when it last did, and whether that copy is an app on a Home Screen',
+          'players.moves players.moved_at players.moved_home',
+        ],
         ['a code made from your IP address, and how many requests of each kind come from it and from your device, and when', 'rate_counters.key rate_counters.count rate_counters.window_start'],
         // The totals for answers: about no player, and with no player, key or day in them (checked in a test of their own).
         [
@@ -1709,7 +1807,7 @@ export const apiTests = [
       const intervals = [...sql.matchAll(/'-(\d+) days'/g)].map((m) => Number(m[1]));
       check(intervals.filter((d) => d > 2).every((d) => d === RETENTION_DAYS), `every long interval is RETENTION_DAYS (${intervals})`);
       const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
-      const insertPlayer = db.prepare("INSERT INTO players VALUES (?, ?, 'N', 'own', 1, 'x', 'x', NULL, 0, ?, 0)");
+      const insertPlayer = db.prepare("INSERT INTO players VALUES (?, ?, 'N', 'own', 1, 'x', 'x', NULL, 0, ?, 0, 0, NULL, 0)");
       insertPlayer.run('idle', 'h1', daysAgo(400).slice(0, 10));
       insertPlayer.run('active', 'h2', daysAgo(1).slice(0, 10));
       const insertEvent = db.prepare("INSERT INTO events (player_id, at, received_at, kind, app_version, data) VALUES (?, ?, ?, 'round', '1', '{}')");

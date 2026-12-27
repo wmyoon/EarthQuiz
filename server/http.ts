@@ -10,6 +10,7 @@ const STATUS: Record<ApiErrorCode, number> = {
   not_joined: 401,
   terms_outdated: 403,
   app_outdated: 403,
+  moved: 409,
   wrong_day: 409,
   stale_data: 409,
   already_posted: 409,
