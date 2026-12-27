@@ -18,7 +18,7 @@ import { buildRoundQuestions, RoundQuestion } from './engine/picker';
 import { buildDailyQuestions, dailyNumber, utcDay } from './engine/daily';
 import { dailySeconds } from './engine/dailyResult';
 import { marksBestKey } from './engine/scoring';
-import { dailyLabel, shareText } from './engine/share';
+import { dailyLabel } from './engine/share';
 import { buildPinpointRound, pinpointBestKey, Tier, TIER_LABEL, tierIn, playableRegion } from './engine/pinpoint';
 import { buildReviewQuestions, cardKey, unitSrsWeight } from './engine/srs';
 import {
@@ -30,7 +30,6 @@ import {
   loadDailyProgress,
   saveDailyProgress,
   loadDayStreak,
-  loadResultsData,
   loadSettings,
   mapChoice,
   saveSettings,
@@ -81,13 +80,15 @@ import { pinpointSetup, scoreRound } from './app/scoreRound';
 import { afterScoring, planFinish, practiceMisses, summaryFromDailyRecord } from './app/roundEnd';
 import { useRegistries } from './app/useRegistries';
 import { useDailyClock } from './app/useDaily';
+import { useChoiceKeys, useQuestionFocus } from './app/useQuestionKeys';
+import { useDailyShare } from './app/useDailyShare';
 import { useOnSharedChange } from './app/useSharedRoundSync';
 import type { SurfaceProps } from './surfaces/types';
 import { isPublicDay } from './api/contract';
 import { answerCount, holdAnswer, reviewCount } from './beta/answers';
 import { NOTHING_GIVEN, rawAnswer, startDaily, type GivenAnswer } from './beta/daily';
 import { sendDailies } from './beta/send';
-import { dailyRoundId, recordNext, recordShare } from './beta/records';
+import { dailyRoundId, recordNext } from './beta/records';
 import { useRoundRecord } from './beta/roundRecord';
 import { noteProblem } from './beta/noticed';
 import { activeBeta } from './beta/state';
@@ -140,7 +141,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const dailyNo = dailyNumber(dailyDay);
   const [dailyRecord, setDailyRecord] = useState<DailyRecord | null>(() => (isDaily ? loadDaily(scope, dailyDay) : null));
   const [dayStreak, setDayStreak] = useState(() => loadDayStreak());
-  const [shareStatus, setShareStatus] = useState('');
   // The UTC day when this screen opened, and a tick at 00:00 UTC / focus so the Daily's screen stays current.
   const [mountedDay] = useState(() => utcDay());
   useDailyClock(isDaily);
@@ -432,38 +432,11 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     if (firstDaily && phase === 'quiz' && !isRetryRound && questionIndex > 0) saveSettings({ dailyHelp: 'seen' });
   }, [firstDaily, phase, isRetryRound, questionIndex]);
 
-  // Keyboard flow: focus the answer on each new question, then "Next" once feedback shows,
-  // so a desktop player can answer → Enter → Enter. On phones, bring the question card into view. A question
-  // replaced at the same number (another tab dealt a new one: Gate 2, R12-3) is a new question too: its
-  // field is a new element, and the old one took the focus with it.
-  useEffect(() => {
-    if (!inRound) {
-      return;
-    }
-
-    if (submittedResult) {
-      nextButtonRef.current?.focus({ preventScroll: true });
-      // Feedback sits above Next; make sure both are visible (they can land below the fold).
-      nextButtonRef.current?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() });
-      return;
-    }
-
-    const card = quizCardRef.current;
-    if (card && card.getBoundingClientRect().top < 0) {
-      card.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
-    }
-    // Skip the dial and the map on touch screens, where a focus ring only looks like an error state.
-    const coarse = window.matchMedia?.('(pointer: coarse)').matches;
-    const field = pickerButtonRef.current ?? (coarse ? null : answerInputRef.current);
-    if (field) {
-      field.focus({ preventScroll: true });
-    } else {
-      // Map / multiple-choice: move focus off the stale button onto the question itself
-      // (the option group, not an option, so Enter submits rather than re-picking option 1).
-      const target = card?.querySelector<HTMLElement>(coarse ? '.dimension-picker' : '.world-map, .dimension-picker');
-      target?.focus({ preventScroll: true });
-    }
-  }, [inRound, questionIndex, activeUnit?.id, currentDimension, submittedResult, intro]); // and once the window before the round is put away
+  // Again once the window before the round is put away.
+  useQuestionFocus(
+    { card: quizCardRef, picker: pickerButtonRef, answer: answerInputRef, next: nextButtonRef },
+    { inRound, index: questionIndex, unitId: activeUnit?.id, dimension: currentDimension, result: submittedResult, intro },
+  );
 
   // Stable between renders, so the globe plays its reveal once rather than restarting it on every render.
   const locationReveal = useMemo(
@@ -856,67 +829,15 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoStart, activeRegistry, phase]);
 
-  // Number keys pick multiple-choice options.
-  useEffect(() => {
-    if (currentDimension !== 'chineseName' || submittedResult) {
-      return undefined;
-    }
+  useChoiceKeys({
+    active: currentDimension === 'chineseName' && !submittedResult,
+    options: choiceOptions,
+    onChoose: (id) => dispatch({ type: 'choose', id }),
+    form: formRef,
+  });
 
-    const onKey = (event: KeyboardEvent): void => {
-      const index = Number(event.key) - 1;
-      if (Number.isInteger(index) && index >= 0 && index < choiceOptions.length) {
-        dispatch({ type: 'choose', id: choiceOptions[index].id });
-        return;
-      }
-      // Enter submits, unless a button has focus (then the button's own click wins).
-      if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)) {
-        event.preventDefault();
-        formRef.current?.requestSubmit();
-      }
-    };
-
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [currentDimension, submittedResult, choiceOptions]);
-
+  const share = useDailyShare(selectedScope, dailyDay, dailyRecord, dayStreak);
   const liveRoundResults = submittedResult ? [...results, submittedResult] : results;
-
-  const dailyShareText = (): string =>
-    dailyRecord
-      ? shareText({
-          scope: selectedScope,
-          day: dailyDay,
-          number: dailyNo,
-          scores: dailyRecord.scores,
-          // The streak is the one the Daily was finished into: its text has it on the day it was finished (that is the
-          // day after its own, for one begun before midnight and finished after), and none when an older result is
-          // opened again, or for a past Daily played today: neither is what the streak is for.
-          streak: utcDay(new Date(dailyRecord.completedAt)) === utcDay() && loadResultsData().streakDays.includes(dailyDay) ? dayStreak : 0,
-          seconds: dailySeconds(dailyRecord),
-          url: `${window.location.origin}${window.location.pathname}#/daily/${selectedScope}/${dailyDay}`,
-        })
-      : '';
-
-  const copyShare = async (): Promise<void> => {
-    recordShare();
-    try {
-      await navigator.clipboard.writeText(dailyShareText());
-      setShareStatus('Copied. Paste it anywhere: it gives nothing away.');
-    } catch {
-      setShareStatus('Couldn’t copy it for you: select the text above and copy it.');
-    }
-  };
-
-  const nativeShare = async (): Promise<void> => {
-    recordShare();
-    try {
-      await navigator.share({ text: dailyShareText() });
-      setShareStatus('');
-    } catch {
-      // Cancelled or unsupported: nothing to report.
-    }
-  };
-
 
   // What an outline's and a capital's answers are picked from (ui/NamePicker).
   const pickerOptions = useMemo<PickerOption[]>(
@@ -1086,10 +1007,10 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
               daily={
                 isDaily && dailyRecord
                   ? {
-                      shareText: dailyShareText(),
-                      status: shareStatus,
-                      onCopy: () => void copyShare(),
-                      onShare: () => void nativeShare(),
+                      shareText: share.text(),
+                      status: share.status,
+                      onCopy: () => void share.copy(),
+                      onShare: () => void share.share(),
                       seconds: dailySeconds(dailyRecord),
                       post: isPublicDay(dailyRecord.day) ? (
                         <PostScore key={`${dailyRecord.scope}:${dailyRecord.day}`} record={dailyRecord} onNavigate={onNavigate} />

@@ -3,6 +3,7 @@
 import { buildDailyQuestions, dailyNumber, formatCountdown, msUntilNextDaily, utcDay } from '../../src/engine/daily.ts';
 import { DAILY_MARKS, dailySeconds, isBestDaily, perfectLine, resultName, stopwatch } from '../../src/engine/dailyResult.ts';
 import { dailyLabel, shareText } from '../../src/engine/share.ts';
+import { dailyShareText } from '../../src/app/useDailyShare.ts';
 import { lightUnitsFromFacts } from '../../src/lib/registry.ts';
 import { TestCase, assertEqual, assert, realWorld, realChina, factsFile, GOLDEN_WORLD_DAILY_1 } from './harness.ts';
 
@@ -109,6 +110,20 @@ export const dailyTests: TestCase[] = [
           assert(!t.includes(q.unit.capitalPrimary), `share text leaks ${q.unit.capitalPrimary}`);
         }
       }
+    },
+  },
+  {
+    name: 'Share text of a finished Daily: the streak only on the day it was finished, and only for a Daily that counted for it',
+    run: () => {
+      const record = { scope: 'world' as const, day: '2026-12-12', scores: [5000, 5000, 4132, 3750, 1100], completedAt: '2026-12-12T09:00:00.000Z' } as Parameters<typeof dailyShareText>[0]['record'];
+      const text = (completedAt: string, today: string, streakDays: string[]): string =>
+        dailyShareText({ scope: 'world', day: '2026-12-12', record: { ...record, completedAt }, streak: 13 }, { streakDays, today, page: 'https://example.test/' });
+      const [plain, withStreak] = ['EarthQuiz World #12 • 37/50', 'EarthQuiz World #12 • 37/50 • 🔥13'];
+      const kept = ['2026-12-11', '2026-12-12'];
+      assertEqual(text('2026-12-12T09:00:00.000Z', '2026-12-12', kept), `${withStreak}\n🟡🟡🟡⚪⚫\nhttps://example.test/#/daily/world/2026-12-12`, 'the day it was finished');
+      assertEqual(text('2026-12-13T00:04:00.000Z', '2026-12-13', kept).split('\n')[0], withStreak, 'begun before midnight and finished after');
+      assertEqual(text('2026-12-12T09:00:00.000Z', '2026-12-13', kept).split('\n')[0], plain, 'opened again the day after');
+      assertEqual(text('2026-12-20T09:00:00.000Z', '2026-12-20', ['2026-12-20']).split('\n')[0], plain, 'a past Daily played today');
     },
   },
   {
