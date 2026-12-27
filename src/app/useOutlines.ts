@@ -34,7 +34,7 @@ export const useOutlines = (scope: GeoScope, ids: string[]): Array<PlaceOutline 
 export const hasShape = (unit: GeoUnitRecord): boolean => unit.geometry.coordinates.length > 0;
 
 /** What to draw for a place: its accurate outline, nothing until that comes, or the map's shape if it can't be had. */
-export const shapeOf = (unit: GeoUnitRecord, outline: PlaceOutline | null | undefined): Pick<PlaceOutline, 'geometry' | 'counted'> | undefined =>
+export const shapeOf = (unit: GeoUnitRecord, outline: PlaceOutline | null | undefined): Pick<PlaceOutline, 'geometry' | 'counted' | 'wholeFigures'> | undefined =>
   outline ?? (outline === null && hasShape(unit) ? { geometry: unit.outlineGeometry ?? unit.geometry } : undefined);
 
 /**

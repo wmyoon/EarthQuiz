@@ -1,4 +1,5 @@
-// The accurate outlines (public/data/outlines/, made by scripts/build-outlines.py): complete, small, and true to the maps.
+// The accurate outlines (public/data/outlines/, made by scripts/build-outlines.py and share-island-outlines.mjs): complete,
+// small, and true to the maps.
 // Run by scripts/run-tests.ts.
 import fs from 'node:fs';
 import zlib from 'node:zlib';
@@ -30,6 +31,9 @@ const drawnToday = (id: string): number[][][][] => {
   return outlinePolygons(unit.outlineGeometry ?? unit.geometry);
 };
 const has = (id: string, lat: number, lng: number): boolean => isPointInsideGeometry({ lat, lng }, outlines.get(id)!.geometry);
+/** A place's own land: where an island is drawn whole, the part of the outline that is the place. */
+const ownLand = (id: string): RegionGeometry => outlines.get(id)!.counted ?? outlines.get(id)!.geometry;
+const owns = (id: string, lat: number, lng: number): boolean => isPointInsideGeometry({ lat, lng }, ownLand(id));
 const linesOf = (shape: OutlineShape = []): string[] => shape.flat(2).map(([text]) => text);
 
 export const outlinesTests: TestCase[] = [
@@ -94,7 +98,7 @@ export const outlinesTests: TestCase[] = [
       }
       assert(has('IND', 12.5, 92.9), 'the Andamans');
       // Land close by that today's map lacks or puts elsewhere.
-      assert(has('SXM', 18.041, -63.109) && has('MAF', 18.065, -63.14), 'the west of Saint Martin, with Sint Maarten’s airport');
+      assert(owns('SXM', 18.041, -63.109) && owns('MAF', 18.065, -63.14), 'the west of Saint Martin, with Sint Maarten’s airport');
       assert(has('SGP', 1.266, 103.699) && has('SGP', 1.41, 104.05), 'Jurong Island and Tekong');
       assert(has('BRA', -0.9, -49.6) && has('BRA', 0.15, -50), 'Marajó and Caviana, in the Amazon’s mouth');
       assert(!has('FRA', 4, -53) && !has('ECU', -0.5, -91) && !has('ESP', 28.3, -16.6), 'not Guiana, the Galápagos or the Canaries');
@@ -134,7 +138,8 @@ export const outlinesTests: TestCase[] = [
   {
     name: 'Outlines: Cyprus is one whole island; the north and the UN buffer zone are the part that doesn’t count',
     run: () => {
-      for (const [id, outline] of outlines) assertEqual(Boolean(outline.counted), id === 'CYP', `${id}: grey land`);
+      for (const [id, outline] of outlines) assertEqual(Boolean(outline.counted), ['CYP', 'MAF', 'SXM'].includes(id), `${id}: grey land`);
+      for (const [id, outline] of outlines) assertEqual(Boolean(outline.wholeFigures), id === 'CYP', `${id}: its figures are for all of the island`);
       const { geometry, counted } = outlines.get('CYP')!;
       assertEqual(polygonsOf(geometry).length, 1, 'one island');
       assertEqual(polygonsOf(geometry)[0].length, 1, 'with no holes');
@@ -157,6 +162,47 @@ export const outlinesTests: TestCase[] = [
       // The counted part runs along the same coast, so no grey shows along the edge of the south.
       const coast = new Set(linesOf(all.CYP.polygons));
       assert(linesOf(all.CYP.counted).some((line) => coast.has(line)), 'they share the south coast');
+    },
+  },
+  {
+    name: 'Outlines: Sint Maarten and Saint Martin are each drawn with the whole of their island, the other’s part in grey (WM, 27 Dec 2026)',
+    run: () => {
+      const [dutch, french] = [all.SXM, all.MAF];
+      const text = (shape: OutlineShape): string[] => shape.map((piece) => JSON.stringify(piece));
+      // What each draws beyond its own land is the island, and it is the same island in both.
+      const island = (file: OutlineFile): string[] => text(file.polygons).filter((piece) => !text(file.counted!).includes(piece)).sort();
+      assertEqual(island(dutch).join(), island(french).join(), 'the same island in both');
+      assertEqual(island(dutch).length, 2, 'in two pieces: the island, and its west beyond the lagoon’s channels');
+      for (const file of [dutch, french]) {
+        assertEqual(file.polygons.length, file.counted!.length, `${file.id}: as many pieces as it has itself`);
+        // Its own islets are drawn as they were; the two pieces of the island have taken the place of its two parts of them.
+        assertEqual(file.polygons.filter((piece, i) => JSON.stringify(piece) === JSON.stringify(file.counted![i])).length, file.polygons.length - 2, `${file.id}: its islets`);
+      }
+      const whole = km2(island(dutch).map((piece) => polygonsOf(decodeOutline({ ...dutch, polygons: [JSON.parse(piece)] }).geometry)[0]));
+      const parts = [dutch, french].map((file) =>
+        km2(file.counted!.filter((piece) => !text(file.polygons).includes(JSON.stringify(piece))).map((piece) => polygonsOf(decodeOutline({ ...file, polygons: [piece] }).geometry)[0])),
+      );
+      assert(Math.abs(parts[0] - 34) < 1 && Math.abs(parts[1] - 47.5) < 1, `Sint Maarten has 34 km² of it and Saint Martin 47: ${parts.map((p) => p.toFixed(1))}`);
+      assert(Math.abs(whole - parts[0] - parts[1]) < 0.01, `and together they are all of it: ${whole.toFixed(2)} km²`);
+      const places: Array<[name: string, lat: number, lng: number, owner: string]> = [
+        ['Philipsburg', 18.027, -63.047, 'SXM'],
+        ['Princess Juliana airport', 18.041, -63.109, 'SXM'],
+        ['Marigot', 18.066, -63.083, 'MAF'],
+        ['Grand Case', 18.1, -63.052, 'MAF'],
+        ['Terres Basses', 18.065, -63.14, 'MAF'],
+      ];
+      for (const [name, lat, lng, owner] of places) {
+        for (const id of ['SXM', 'MAF']) {
+          assert(has(id, lat, lng), `${name} is in the picture of ${id}`);
+          assertEqual(owns(id, lat, lng), id === owner, `${name} is ${id}’s own`);
+        }
+      }
+      // Each part runs along the island's own coast, so no grey shows along its edge; what is left over is the border, twice.
+      const borders = [dutch, french].map((file) => linesOf(file.counted).filter((line) => !linesOf(file.polygons).includes(line)).sort());
+      assertEqual(JSON.stringify(borders[0]), JSON.stringify(borders[1]), 'the same stretches of border');
+      assertEqual(borders[0].length, 2, 'two of them, one each side of the lagoon');
+      // Beside the other as a clue, each is its own land and not the island again.
+      for (const id of ['SXM', 'MAF']) assertEqual(outlines.get(id)!.beside, outlines.get(id)!.counted, `${id} beside its neighbour`);
     },
   },
   {
@@ -203,8 +249,8 @@ export const outlinesTests: TestCase[] = [
       const boxOf = (ring: number[][]): number[] => [0, 1].flatMap((k) => [Math.min(...ring.map((p) => p[k])), Math.max(...ring.map((p) => p[k]))]);
       const boxes = new Map(units.map((unit) => [unit, polygonsOf(unit.geometry).map(([edge]) => boxOf(edge))]));
       const wrong: string[] = [];
-      for (const [id, { geometry }] of outlines) {
-        for (const piece of polygonsOf(geometry)) {
+      for (const id of outlines.keys()) {
+        for (const piece of polygonsOf(ownLand(id))) {
           if (km2([piece]) < 5) continue;
           const [west, east, south, north] = boxOf(piece[0]);
           const shape: RegionGeometry = { type: 'Polygon', coordinates: piece };
@@ -230,7 +276,8 @@ export const outlinesTests: TestCase[] = [
     name: 'Outlines: the neighbours in each file are the ones Silhouette shows, and their shared line is the same line',
     run: () => {
       const facts = factsFile('world');
-      const lines = new Map(Object.entries(all).map(([id, f]) => [id, new Set([...linesOf(f.polygons), ...linesOf(f.away)])]));
+      // Its own land's lines: where an island is drawn whole, the two have its coast in common as well.
+      const lines = new Map(Object.entries(all).map(([id, f]) => [id, new Set([...linesOf(f.counted ?? f.polygons), ...linesOf(f.away)])]));
       for (const unit of units) {
         const links = facts.units.find((u) => u.id === unit.id)!.neighbours;
         const { near } = outlines.get(unit.id)!;
@@ -241,7 +288,9 @@ export const outlinesTests: TestCase[] = [
           assert([...lines.get(unit.id)!].some((line) => lines.get(id)!.has(line)), `${unit.id} and ${id} share a line`);
         }
       }
-      assertEqual([...outlines].filter(([, o]) => o.beside !== o.geometry).map(([id]) => id).join(), 'ESP,FRA', 'only they have land far from home that borders someone');
+      const besideIs = (what: 'geometry' | 'counted'): string => [...outlines].filter(([, o]) => o.beside === o[what]).map(([id]) => id).join();
+      assertEqual(besideIs('counted'), 'CYP,MAF,SXM', 'a place on an island drawn whole is its own part beside another');
+      assertEqual([...outlines].filter(([, o]) => o.beside !== o.geometry && o.beside !== o.counted).map(([id]) => id).join(), 'ESP,FRA', 'only they have land far from home that borders someone');
       assert(isPointInsideGeometry({ lat: 4, lng: -53 }, outlines.get('FRA')!.beside) && !has('FRA', 4, -53), 'French Guiana, only for when France is drawn beside Brazil');
     },
   },

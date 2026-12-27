@@ -14,7 +14,7 @@ import { FIGURE, PeoplePattern } from '../ui/people';
 import { onPress } from '../ui/press';
 
 /** What is drawn for a place: undefined until it comes, null if it can't be had (its name still plays). */
-export type PairShape = { geometry: RegionGeometry; counted?: RegionGeometry } | null | undefined;
+export type PairShape = { geometry: RegionGeometry; counted?: RegionGeometry; wholeFigures?: true } | null | undefined;
 
 /** The reveal (WM, 9 Dec 2026): the shapes shrink to one scale, and the rows of people to their share. */
 const REVEAL_MS = 900;
@@ -99,9 +99,9 @@ const PairOutline = ({ shape, box: { w, h }, metric, scale, result, zoom = 1, ro
   const drawn = useMemo(() => {
     if (!shape) return null;
     const draw = (part?: RegionGeometry): string => geometryToFittedPath(shape.geometry, w, h, PAD, scale, part);
-    // Area: the part of an island that isn't grey on the maps, over the whole of it in grey (Cyprus, whose figures are
-    // for the whole island). People fill all of it.
-    return { whole: draw(), counted: !people && shape.counted ? draw(shape.counted) : undefined };
+    // An island drawn whole: the part that is the place, over all of it in grey (Cyprus; Sint Maarten and Saint Martin).
+    // People fill that part too, unless the place's figures are for the whole island (Cyprus): then they fill all of it.
+    return { whole: draw(), counted: shape.counted && !(people && shape.wholeFigures) ? draw(shape.counted) : undefined };
   }, [shape, w, h, scale, people]);
   const transform = Math.abs(zoom - 1) < 0.001 ? undefined : `translate(${w / 2} ${h / 2}) scale(${zoom.toFixed(4)}) translate(${-w / 2} ${-h / 2})`;
   const step = w / ROW_FIGURES;
@@ -122,7 +122,7 @@ const PairOutline = ({ shape, box: { w, h }, metric, scale, result, zoom = 1, ro
           <defs>
             <PeoplePattern id={id} />
           </defs>
-          <path d={drawn.whole} fill={`url(#${id})`} />
+          <path d={drawn.counted ?? drawn.whole} fill={`url(#${id})`} />
         </>
       ) : null}
       {/* After the answer, a row of people as long as the place's share of the larger population (WM, 9 Dec 2026). */}
