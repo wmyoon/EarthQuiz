@@ -53,6 +53,14 @@
   --color-band-good-ink: var(--ink-900);
   --color-band-close: var(--color-medal-bronze);
   --color-band-close-ink: #1a0e05;
+  /* The Daily's calendar (WM, 27 Dec 2026): a perfect day is a yellow circle holding its time, and a streak a band of
+     pale gold behind its days. Yellow and pale gold are too light to be seen on paper by themselves: each has a rim that
+     meets 3:1. In dark the circle needs none, so its rim is its own colour. */
+  --color-perfect: var(--amber);
+  --color-perfect-ink: var(--ink-900);
+  --color-perfect-rim: #8a6800;
+  --color-streak: #fbe3a6;
+  --color-streak-rim: #9a7400;
   /* A right answer (correct guess rows, right options): teal, not gold, so it reads on paper. */
   --color-correct: var(--teal);
   /* Quick Pick's clock, running down: time to spare, then half gone, then the last quarter (WM, 23 Dec 2026). The seconds
@@ -183,6 +191,9 @@
     --color-link: #9cc8ff;
     --color-focus: #9cc8ff;
     --color-correct: #5cc8cf;
+    --color-perfect-rim: var(--color-perfect);
+    --color-streak: #4a3f22;
+    --color-streak-rim: #94792c;
     --color-ocean: #0f1822;
     --color-land: #d9c8b8;
     --color-land-line: rgba(15, 24, 34, 0.9);
