@@ -77,16 +77,17 @@ const killSwitch = (mode: string): Plugin => {
 
 /**
  * The offline copy (docs/OFFLINE-PLAN.md, PR 2). Precaches everything a player can open: every screen's code,
- * the fonts and images, and both scopes' simplified data (about 2.3 MB gzipped). Not the full-resolution
+ * the fonts and images, and both scopes' simplified data (about 2.8 MB compressed). Not the full-resolution
  * registries (16 MB, never loaded in production) or the social preview image. /api/* is never touched.
- * A new version waits until every EarthQuiz tab is closed (no skipWaiting, no clientsClaim): never mid-round.
+ * A new version waits (no skipWaiting, no clientsClaim) until every EarthQuiz tab is closed or src/app/appUpdate.ts
+ * lets it take over: never mid-round.
  */
 const offlineCopy = (mode: string) =>
   VitePWA({
     disable: mode !== 'on',
     strategies: 'generateSW',
     filename: 'sw.js',
-    registerType: 'prompt', // nothing prompts: the new version simply waits for the next cold start
+    registerType: 'prompt', // the new version waits; src/app/appUpdate.ts offers Update and tells it when to take over
     injectRegister: false, // src/app/serviceWorker.ts registers it
     manifest: false, // public/manifest.webmanifest
     workbox: {

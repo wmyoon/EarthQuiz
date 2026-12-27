@@ -1,6 +1,7 @@
 {
   // The beta API: Pages Functions (functions/), the shared server code (server/), and its build
-  // script and tests. Checked by `npm run typecheck` next to the app's tsconfig.json.
+  // script and tests; and the reports site (reports/) with its test. Checked by `npm run typecheck`
+  // next to the app's tsconfig.json.
   "compilerOptions": {
     "target": "ES2022",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],

@@ -7,7 +7,7 @@
 const unavailable = (name: string) =>
   class {
     constructor() {
-      throw new Error(`${name} is not bundled in Geofusion (see src/surfaces/stubs/three-webgpu.ts)`);
+      throw new Error(`${name} is not bundled in EarthQuiz (see src/surfaces/stubs/three-webgpu.ts)`);
     }
   };
 

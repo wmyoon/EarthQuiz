@@ -1,17 +1,20 @@
 // Hash routes, so every screen (and later every daily and duel) has a shareable link and works on
 // static hosting without server rewrites.
 //
-//   #/            Home (World)          #/china             Home (China)
+//   #/            Games (World)         #/china             Games (China)
+//   #/home        Home, the globe       #/home/china
 //   #/classic/world                     #/classic/china
 //   #/classic/world/play  (start a round at once)   #/classic/world/resume  (resume the saved one)
 //   #/daily/world/2026-12-01[/play|/resume]           #/daily/world  (today, UTC)
-//   #/pinpoint/world/easy/all[/play|/resume]          #/pinpoint/world  (Easy, whole scope)
+//   #/pinpoint/world/easy/all[/play|/resume]          #/pinpoint/world  (level easy, the whole map)
+//   #/bigger/world[/play|/resume]                     Size Off
+//   #/silhouette/world[/play|/resume]                 #/flight/world[/play|/resume]  (Capital Flight)
 //   #/learn/world[/FRA]                               #/learn/china/CN-GD    #/learn/world/tables (Learn › Tables)
 //   #/tables[/world|/china]  (an old-style link)      → #/learn/{scope}/tables
 //   #/review/world[/play]                             #/review/china
 //   #/characters[/play|/resume]                        (China only)
 //   #/passport/world                                  #/passport/china
-//   #/choice/world/all[/play]                          Quick Pick (#/choice/world/europe: one region)
+//   #/choice/world/all[/play|/resume]                  Quick Pick (#/choice/world/europe: one region)
 //   #/results/world[/daily|/level|/streak]            Results (opened at the Daily, the level or the streak)
 //   #/daily-history/world  (an old link)              → #/results/world/daily
 //   #/settings/world                                  Settings (#/results/world/beta, an old link, opens it too)
@@ -89,7 +92,7 @@ export const parseHash = (hash: string): Route => {
     return start ? { name: 'pinpoint', scope: parts[1], tier, region, start } : { name: 'pinpoint', scope: parts[1], tier, region };
   }
   if (parts[0] === 'passport' && isScope(parts[1])) return { name: 'passport', scope: parts[1] };
-  // With the beta off (src/beta/switch.ts) its screens aren't routes: they fall through to Home.
+  // With the beta off (src/beta/switch.ts) its screens aren't routes: they fall through to Games.
   if (BETA_ON && parts[0] === 'beta') return { name: 'beta' };
   if (BETA_ON && parts[0] === 'boards') return { name: 'boards', scope: isScope(parts[1]) ? parts[1] : 'world' };
   if (BETA_ON && parts[0] === 'league' && isScope(parts[1]) && /^[A-Z0-9]{6}$/.test(parts[2] ?? '')) {
@@ -122,7 +125,7 @@ export const parseHash = (hash: string): Route => {
     return start ? { name: 'characters', scope: 'china', start } : { name: 'characters', scope: 'china' };
   }
   // Retired modes (WM, 5 Dec 2026): Hot & Cold was removed, Sprint is parked (tag sprint-parked).
-  // Their old links land on Home in the same scope, with a one-time note.
+  // Their old links land on Games in the same scope, with a one-time note.
   if (parts[0] === 'sprint' || parts[0] === 'hotcold') {
     return { name: 'home', scope: isScope(parts[1]) ? parts[1] : 'world', retired: parts[0] === 'sprint' ? 'Find them all, fast' : 'Hot & Cold' };
   }
@@ -186,7 +189,7 @@ export const navigate = (route: Route): void => {
   }
 };
 
-/** The address of the screen the data policy was opened from, in this page load; Home's if it was opened directly. */
+/** The address of the screen the data policy was opened from, in this page load; Games' if it was opened directly. */
 let beforePolicy = '#/';
 export const hashBeforePolicy = (): string => beforePolicy;
 /** Likewise the screen Settings was opened from, whatever was read from there since (the data policy, About). */
