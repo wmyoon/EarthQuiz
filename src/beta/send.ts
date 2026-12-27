@@ -63,8 +63,8 @@ export const noteInLeague = (): void => {
 
 const isLate = (record: DailyRecord): boolean =>
   !postableDay(record.day) &&
-  // It was waiting to go when its day closed; or it was begun in time and finished after. (Not one from Daily History,
-  // played long after its day, nor one from before the player was in a league.)
+  // It was waiting to go when its day closed; or it was begun in time and finished after. (Not a past Daily picked on
+  // Results' calendar, played long after its day, nor one from before the player was in a league.)
   (Boolean(record.unsent) || (Boolean(record.startId) && Date.parse(record.completedAt) >= dayClosed(record.day)));
 
 /** What the result says about a Daily and the player's leagues. The record as it is saved, not as the page first read it. */

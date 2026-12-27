@@ -731,7 +731,8 @@ export const betaTests = [
       const named = (hash: string): string => screenName(parseHash(hash));
       same(
         ['#/home/world', '#/', '#/daily/world/2026-12-23', '#/daily-history', '#/choice/world/europe', '#/learn/world/FRA', '#/beta', '#/boards', '#/league/world/K7QX2M', '#/join/K7QX2M', '#/results/china'].map(named),
-        ['home', 'games', 'daily', 'history', 'nameit', 'learn', 'policy', 'boards', 'league', 'invitation', 'results'],
+        // Daily History's old address opens Results: no visit is named 'history' any more (WM, 27 Dec 2026).
+        ['home', 'games', 'daily', 'results', 'nameit', 'learn', 'policy', 'boards', 'league', 'invitation', 'results'],
         'names only',
       );
       check(['#/classic', '#/pinpoint', '#/review', '#/silhouette', '#/bigger', '#/flight', '#/characters', '#/passport', '#/settings'].every((hash) => (SCREENS as readonly string[]).includes(named(hash))), 'every one the server knows');

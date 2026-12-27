@@ -79,8 +79,6 @@ export const roundsToNextLevel = (info: LevelInfo, history: HistoryEntry[]): num
   return Math.max(1, Math.ceil((info.needed - info.into) / average));
 };
 
-export type StreakDay = 'played' | 'frozen' | 'missed' | 'future';
-
 export type StreakFacts = {
   /** The longest run so far, including the one carried over from before Dailies. */
   longest: number;
@@ -144,23 +142,6 @@ export const coveringNote = (covered: string[], freezes: number, today: string):
 /** Days until the next freeze is earned, or null when the freezes are full or there's no streak. */
 export const nextFreezeIn = (streak: number, freezes: number): number | null =>
   streak > 0 && freezes < MAX_FREEZES ? FREEZE_EVERY - (streak % FREEZE_EVERY) : null;
-
-/**
- * The streak calendar: whole weeks (Monday first) of UTC days, ending with the week that holds today.
- * Each day is played, covered by a freeze, missed, or still to come.
- */
-export const streakCalendar = (days: string[], frozen: Set<string>, today: string, weeks = 5): Array<Array<{ day: string; state: StreakDay }>> => {
-  const played = new Set(days);
-  const weekday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7; // Monday = 0
-  const start = shiftDay(today, -weekday - (weeks - 1) * 7);
-  return Array.from({ length: weeks }, (_, w) =>
-    Array.from({ length: 7 }, (_, d) => {
-      const day = shiftDay(start, w * 7 + d);
-      const state: StreakDay = day > today ? 'future' : played.has(day) ? 'played' : frozen.has(day) ? 'frozen' : 'missed';
-      return { day, state };
-    }),
-  );
-};
 
 /** Rounds per mode for one scope, most played first. */
 export const roundsByMode = (history: HistoryEntry[], scope: GeoScope): Array<{ mode: PlayMode; rounds: number }> => {

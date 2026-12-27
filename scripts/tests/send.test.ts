@@ -114,7 +114,7 @@ export const sendTests = [
         keep({ ...record(old), startId: 's1' });
         same(sendStatus(record(old)).state, 'none', 'finished in time, before the player was in a league');
         keep({ ...record(old), completedAt: '2026-12-20T09:00:00.000Z' });
-        same(sendStatus(record(old)).state, 'none', 'one from Daily History, played long after');
+        same(sendStatus(record(old)).state, 'none', 'a past Daily from the calendar, played long after');
         calls = [];
         await sendDailies();
         same(calls, [], 'an old one is never sent');

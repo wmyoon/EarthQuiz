@@ -54,7 +54,6 @@ const Bigger = lazy(() => import('./screens/Bigger').then(untilReloaded).then((m
 const Silhouette = lazy(() => import('./screens/Silhouette').then(untilReloaded).then((m) => ({ default: m.Silhouette })));
 const Flight = lazy(() => import('./screens/Flight').then(untilReloaded).then((m) => ({ default: m.Flight })));
 const Results = lazy(() => import('./screens/Results').then(untilReloaded).then((m) => ({ default: m.Results })));
-const DailyHistory = lazy(() => import('./screens/DailyHistory').then(untilReloaded).then((m) => ({ default: m.DailyHistory })));
 const Settings = lazy(() => import('./screens/Settings').then(untilReloaded).then((m) => ({ default: m.Settings })));
 const Choice = lazy(() => import('./screens/Choice').then(untilReloaded).then((m) => ({ default: m.Choice })));
 // The beta's join prompt: only on a first launch (or a changed text), so it isn't in the first-paint bundle.
@@ -99,6 +98,8 @@ const shownAddress = (asked: Route, route: Route, current: string): string | nul
   }
   // An old link to the beta test's part of Results, now in Settings.
   if (route.name === 'settings') return current.startsWith('#/results') ? routeHash(route) : null;
+  // An old link to Daily History, now the Daily's part of Results.
+  if (route.name === 'results') return current.startsWith('#/daily-history') ? routeHash(route) : null;
   // An old-style #/tables link shows Learn's own address.
   if (route.name === 'learn') return current.startsWith('#/tables') ? routeHash(route) : null;
   // Games' own address after a retired link, so a reload doesn't repeat the note.
@@ -161,13 +162,6 @@ const Screen = ({ route, first }: { route: Route; first: boolean }) => {
     return (
       <Suspense fallback={<ScreenLoading />}>
         <Results key={`results:${route.scope}:${route.focus ?? ''}`} scope={route.scope} focus={route.focus} onNavigate={navigate} />
-      </Suspense>
-    );
-  }
-  if (route.name === 'dailyHistory') {
-    return (
-      <Suspense fallback={<ScreenLoading />}>
-        <DailyHistory key={`daily-history:${route.scope}`} scope={route.scope} onNavigate={navigate} />
       </Suspense>
     );
   }

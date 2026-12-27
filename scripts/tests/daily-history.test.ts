@@ -1,10 +1,10 @@
-// Daily History (src/engine/dailyHistory.ts) and what a past Daily does and doesn't count for (WM, 22 and 23 Dec 2026).
-// Run by scripts/run-tests.ts.
+// The Daily's figures and calendar on Results (src/engine/dailyHistory.ts) and what a past Daily does and doesn't count
+// for (WM, 22, 23 and 27 Dec 2026). Run by scripts/run-tests.ts.
 import { agreeToDaily, mayStartDaily } from '../../src/app/dailyLink.ts';
 import { parseHash, routeHash } from '../../src/app/router.ts';
 import { scoreRound } from '../../src/app/scoreRound.ts';
 import { utcDay } from '../../src/engine/daily.ts';
-import { dailyFacts, shownAverage } from '../../src/engine/dailyHistory.ts';
+import { calendarWeeks, dailyFacts, monthOf, shiftMonth } from '../../src/engine/dailyHistory.ts';
 import { ANSWER_XP, DAILY_BASE_XP } from '../../src/engine/levels.ts';
 import type { RoundQuestion } from '../../src/engine/picker.ts';
 import { historyNote } from '../../src/engine/results.ts';
@@ -27,7 +27,7 @@ const finish = (day: string, scores: number[], startedDay = day): ReturnType<typ
 
 export const dailyHistoryTests: TestCase[] = [
   {
-    name: 'Daily History: the average, best, medals, kinds and tens come from the kept scores, one map at a time',
+    name: 'The Daily on Results: the average, best and medals come from the kept scores, one map at a time',
     run: () => {
       const facts = dailyFacts(
         keyed([
@@ -42,20 +42,27 @@ export const dailyHistoryTests: TestCase[] = [
       assertEqual(facts.average, 28, '85 marks over 3 Dailies, to the nearest');
       assertEqual(facts.best?.day, '2026-12-03', 'best');
       assertEqual(JSON.stringify(facts.medals), JSON.stringify({ great: 7, good: 1, close: 2, miss: 5 }), 'every answer by its medal');
-      assertEqual(facts.kinds.map((k) => `${k.kind} ${k.average.toFixed(2)}`).join(', '), 'outline 9.67, capital 6.33, population 5.00, area 4.00, location 3.33', 'the average mark of each kind');
-      assertEqual(facts.tens.join(' '), '0 2 0 0 0 1', 'in tens, a 50 on its own');
       const none = dailyFacts({}, 'world');
-      assertEqual(`${none.days.length} ${none.average} ${none.best} ${none.kinds.length}`, '0 0 null 0', 'nothing played');
+      assertEqual(`${none.days.length} ${none.average} ${none.best}`, '0 0 null', 'nothing played');
+      assertEqual(dailyFacts(keyed([daily('2026-12-05', [5000]), daily('2026-12-02', [5000])]), 'world').best?.day, '2026-12-02', 'of two bests alike, the first to reach it');
     },
   },
   {
-    name: 'Daily History: two bests alike keep the earlier; an average has the medal of the figure shown',
+    name: 'The calendar: a month in whole weeks from Monday, with no week that has nothing to press',
     run: () => {
-      assertEqual(dailyFacts(keyed([daily('2026-12-05', [5000]), daily('2026-12-02', [5000])]), 'world').best?.day, '2026-12-02', 'the first to reach it');
-      for (const [average, text, band] of [[7.95, '8.0', 'great'], [7.94, '7.9', 'good'], [4.96, '5.0', 'good'], [2.96, '3.0', 'close'], [2.94, '2.9', 'miss'], [10, '10.0', 'great'], [0, '0.0', 'miss']] as const) {
-        const shown = shownAverage(average);
-        assertEqual(`${shown.text} ${shown.band}`, `${text} ${band}`, String(average));
-      }
+      const first = '2026-11-01'; // a Sunday
+      const shown = (month: string, today: string): string => calendarWeeks(month, first, today).map((week) => `${week[0].slice(5)}..${week[6].slice(5)}`).join(' ');
+      // December 2026 begins on a Tuesday: its first week opens with 30 November.
+      assertEqual(shown('2026-12', '2026-12-27'), '11-30..12-06 12-07..12-13 12-14..12-20 12-21..12-27', 'up to the week today is in; the week of the 28th is not drawn');
+      assertEqual(shown('2026-12', '2026-12-28'), '11-30..12-06 12-07..12-13 12-14..12-20 12-21..12-27 12-28..01-03', 'a Monday opens its week');
+      assertEqual(shown('2026-12', '2027-02-10'), '11-30..12-06 12-07..12-13 12-14..12-20 12-21..12-27 12-28..01-03', 'a past month whole, its last week ending in the next');
+      assertEqual(shown('2027-01', '2027-01-02'), '12-28..01-03', 'early in a month: one week, begun in the month before');
+      assertEqual(shown('2026-11', '2026-12-27'), '10-26..11-01 11-02..11-08 11-09..11-15 11-16..11-22 11-23..11-29 11-30..12-06', 'the first month: the week of the first Daily, a Sunday, is its first');
+      assertEqual(shown('2026-10', '2026-12-27'), '10-26..11-01', 'and the month before it has only that week');
+      assertEqual(shown('2027-03', '2027-02-10'), '', 'a month still to come: nothing');
+      const weeks = calendarWeeks('2028-02', first, '2028-03-31');
+      assertEqual(`${weeks.length} ${weeks.every((week) => week.length === 7)} ${weeks[4][1]}`, '5 true 2028-02-29', 'a leap year’s February');
+      assertEqual([monthOf('2026-12-27'), shiftMonth('2026-12', 1), shiftMonth('2027-01', -1), shiftMonth('2026-11', -11)].join(' '), '2026-12 2027-01 2026-12 2025-12', 'months, over a year’s end');
     },
   },
   {
@@ -98,10 +105,12 @@ export const dailyHistoryTests: TestCase[] = [
     },
   },
   {
-    name: 'Daily History’s address round-trips, and the list of rounds names a Daily from before #1 by its date',
+    name: 'Daily History’s old address opens Results at the Daily, and the list of rounds names a Daily from before #1 by its date',
     run: () => {
-      for (const hash of ['#/daily-history/world', '#/daily-history/china']) assertEqual(routeHash(parseHash(hash)), hash, hash);
-      assertEqual(routeHash(parseHash('#/daily-history')), '#/daily-history/world', 'bare');
+      for (const scope of ['world', 'china']) assertEqual(routeHash(parseHash(`#/daily-history/${scope}`)), `#/results/${scope}/daily`, scope);
+      assertEqual(routeHash(parseHash('#/daily-history')), '#/results/world/daily', 'bare');
+      for (const part of ['daily', 'level', 'streak']) assertEqual(routeHash(parseHash(`#/results/china/${part}`)), `#/results/china/${part}`, `Results at its ${part}`);
+      assertEqual(routeHash(parseHash('#/results/world/history')), '#/results/world', 'no such part: the top of the page');
       const row = (note: string, mode: 'daily' | 'pinpoint' = 'daily'): string => historyNote({ at: '', scope: 'world', mode, score: 0, xp: 0, note });
       assertEqual(row('Daily #7'), 'Daily #7', 'as it was');
       assertEqual(row('Daily #0'), 'Daily preview 30 Nov', 'the day before #1');

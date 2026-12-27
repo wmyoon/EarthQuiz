@@ -11,7 +11,7 @@ import type { GeoScope } from '../types';
 import { BetaSheet } from '../ui/BetaSheet';
 import '../ui/beta.css';
 
-/** `stays`: opened over the page it was picked on (Daily History), so saying no goes nowhere. */
+/** `stays`: opened over the page it was picked on (Results' calendar), so saying no goes nowhere. */
 type Props = { scope: GeoScope; day: string; stays?: boolean; onClose: () => void; onNavigate: (route: Route) => void };
 
 const shortDate = (day: string): string =>
