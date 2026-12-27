@@ -39,6 +39,17 @@ export const boot = (device: Device): boolean => {
   return booted;
 };
 
+/** Closes Safari in the simulator and opens it again: after its session died, the old Safari may answer nothing. */
+export const reopenSafari = (device: Device): void => {
+  try {
+    simctl('terminate', device.udid, 'com.apple.mobilesafari');
+  } catch {
+    // It wasn't running.
+  }
+  simctl('launch', device.udid, 'com.apple.mobilesafari');
+  execFileSync('sleep', ['3']);
+};
+
 /** Shuts a simulator down. The run shuts down each one it booted when done with it: with the last device still
  *  running, safaridriver 27 dropped the connection to the next one ("fetch failed"). */
 export const shutdown = (device: Device): void => {

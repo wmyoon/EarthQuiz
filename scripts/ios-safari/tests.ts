@@ -50,19 +50,23 @@ const layout = (session: Session) =>
 
 const openHome = async ({ session, base }: Context): Promise<void> => {
   await session.go(`${base}/#/home/world`);
-  await session.waitFor('the Home screen', `return document.querySelector('main h1, main h2')?.textContent?.includes('Play')`);
+  // Home is the screen with the globe; its heading ("Home: World") is for screen readers only.
+  await session.waitFor('the Home screen', `return document.querySelector('main.front h1')?.textContent?.includes('Home')`);
 };
 
-/** Question 1 is showing: the round bar counts "1/5" (World) or "1/6" (China, with its Chinese-name question). */
-const QUESTION_1 = `return /\\b1\\s*\\/\\s*[56]\\b/.test(document.querySelector('.round-bar')?.innerText ?? '')`;
+/** Question 1 is showing: the round bar's row of marks is named "Question 1 of 5" (World) or "of 6" (China, with
+ *  its Chinese-name question). */
+const QUESTION_1 = `return /^Question 1 of [56]$/.test(document.querySelector('.round-bar .progress-pill')?.getAttribute('aria-label') ?? '')`;
 
 /** Waits until the service worker has stored the app (docs/OFFLINE-PLAN.md) and this page is served by it. */
 const waitForOfflineCopy = async ({ session, base }: Context): Promise<void> => {
   check(await session.run('return "serviceWorker" in navigator'), 'this Safari has no service workers');
   await session.run('navigator.serviceWorker.ready.then(() => { window.__offlineReady = true; })');
   await session.waitFor('the offline copy to be stored', 'return window.__offlineReady === true', 60_000);
-  // The first page isn't served by the worker (it waits for the next load): load it again.
+  // The first page isn't served by the worker (it waits for the next load, and never takes over a page that is
+  // open): load it again. Going to "#/" alone wouldn't: the page is already at this address but for its "#".
   await session.go(`${base}/#/`);
+  await session.reload();
   await session.waitFor('the worker to serve the page', 'return Boolean(navigator.serviceWorker.controller)', 15_000);
 };
 
@@ -74,7 +78,7 @@ export const TESTS: Test[] = [
       const l = await layout(context.session);
       check(l.scrollWidth <= l.innerWidth + 1, `the page scrolls sideways (${l.scrollWidth} > ${l.innerWidth})`);
       check(l.tabBar, 'no tab bar');
-      check(l.tabBar!.labels.join('|') === 'Play|Learn|Results|Passport', `tab labels: ${l.tabBar!.labels.join('|')}`);
+      check(l.tabBar!.labels.join('|') === 'Games|Learn|Results|Passport', `tab labels: ${l.tabBar!.labels.join('|')}`);
       check(l.tabBar!.bottom <= l.innerHeight + 1, `tab bar runs off the screen (${l.tabBar!.bottom} > ${l.innerHeight})`);
       return `${l.innerWidth}×${l.innerHeight} CSS px, home-indicator inset ${l.inset}`;
     },
@@ -100,22 +104,32 @@ export const TESTS: Test[] = [
     },
   },
   {
-    name: 'The tabs open Learn, Results and Passport',
+    name: 'The tabs open Learn, Results, Passport and Games',
     run: async (context) => {
       await openHome(context);
       for (const [label, hash] of [
         ['Learn', '#/learn'],
         ['Results', '#/results'],
         ['Passport', '#/passport'],
-        ['Play', '#/'],
+        ['Games', '#/'],
       ] as const) {
         await context.session.press(await context.session.findText("*[contains(@class, 'tab-bar')]//a", label));
-        await context.session.waitFor(`${label} to open`, `return location.hash.startsWith(${JSON.stringify(hash)})`);
+        // The Games page is "#/" and nothing more (every address starts with it); the others may go on to a place or a view.
+        const there = hash === '#/' ? `location.hash === '#/'` : `location.hash.startsWith(${JSON.stringify(hash)})`;
+        await context.session.waitFor(
+          `${label} to open`,
+          `return ${there} && document.querySelector('.tab-bar a[aria-current="page"] span')?.textContent === ${JSON.stringify(label)}`,
+        );
+        // Learn opens behind a window that says how to use it (WM, 26 Dec 2026): Start puts it away, and Learn stays.
+        if (label === 'Learn') {
+          await context.session.press(await context.session.findText('button', 'Start', 20_000));
+          await context.session.waitFor('Learn’s window to go', `return !document.querySelector('dialog[open]') && location.hash.startsWith('#/learn')`);
+        }
       }
     },
   },
   {
-    name: 'Classic: a round starts and its first question fits the screen',
+    name: 'Free Practice: a round starts and its first question fits the screen',
     run: async (context) => {
       const { session, base } = context;
       await session.go(`${base}/#/classic/world`);
