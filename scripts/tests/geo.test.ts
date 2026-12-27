@@ -2,7 +2,9 @@
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import { evaluateLocationQuestion } from '../../src/engine/questions.ts';
 import { orthographic, orthographicInvert, chinaAlbers, equalEarth, lambertAzimuthal } from '../../src/lib/projection.ts';
-import { closeEnoughToSmallPlace, isSmallPlace, markerRing, markersFor, MIN_MARKER_KM, NEAR_KM, ON_A_MAINLAND, scopeMarkers, smallPlaceAt } from '../../src/lib/smallPlaces.ts';
+import { closeEnoughToSmallPlace, FINGER_PX, isSmallPlace, mainlandPlaceAt, markerRing, markersFor, MIN_MARKER_KM, NEAR_KM, ON_A_MAINLAND, scopeMarkers, smallPlaceAt } from '../../src/lib/smallPlaces.ts';
+import { groundKmPerPixel, MIN_ALTITUDE } from '../../src/surfaces/globeCamera.ts';
+import { unitAtPoint } from '../../src/engine/questions.ts';
 import { describePosition } from '../../src/surfaces/describe.ts';
 import { distanceToGeometryKm, haversineDistanceKm, geometryToFittedPath, mainPartBounds, outlinePolygons } from '../../src/lib/geo.ts';
 import { shortEnglishName } from '../../src/lib/strings.ts';
@@ -193,6 +195,50 @@ export const geoTests: TestCase[] = [
         }
       }
       assert(checked > 50, `the overlap was sampled (${checked} points)`);
+    },
+  },
+  {
+    name: 'Learn: a tap on the land round Andorra, Liechtenstein, Monaco or San Marino picks it inside its circle, and a fingertip’s reach beyond, never the whole neighbour (WM, 27 Dec 2026)',
+    run: () => {
+      const units = realWorld.units;
+      const unit = (id: string) => units.find((u) => u.id === id)!;
+      const around = (id: string, share: number) => markerRing({ ...markersFor(unit(id))[0], radiusKm: markersFor(unit(id))[0].radiusKm * share }, 8);
+      for (const id of ON_A_MAINLAND) {
+        const [marker] = markersFor(unit(id));
+        // In the circle, whatever the tap landed on: nearly all of it is the neighbour's land, and none of it the place's own.
+        const inside = [marker.center, ...around(id, 0.9)];
+        assert(inside.some((point) => unitAtPoint(point, units)?.id !== id), `${id}: taps in its circle land on a neighbour`);
+        for (const point of inside) assertEqual(mainlandPlaceAt(point, units)?.id, id, `${id}: in its circle`);
+        // Half a circle further out: only a fingertip that reaches so far, and a mouse or a key never.
+        for (const point of around(id, 1.5)) {
+          assertEqual(mainlandPlaceAt(point, units), null, `${id}: outside its circle, with no fingertip`);
+          assertEqual(mainlandPlaceAt(point, units, marker.radiusKm), null, `${id}: a fingertip no wider than the circle`);
+          assertEqual(mainlandPlaceAt(point, units, marker.radiusKm * 1.6)?.id, id, `${id}: a fingertip that reaches`);
+        }
+        // Zoomed far out a fingertip covers a thousand km. The place still ends within two circles.
+        for (const point of around(id, 2)) assertEqual(mainlandPlaceAt(point, units, 1000), null, `${id}: two circles out`);
+      }
+      // Zurich and Innsbruck stay Swiss and Austrian at every zoom.
+      assertEqual(mainlandPlaceAt({ lat: 47.37, lng: 8.54 }, units, 5000), null, 'Zurich');
+      assertEqual(mainlandPlaceAt({ lat: 47.27, lng: 11.39 }, units, 5000), null, 'Innsbruck');
+      // An island's circle keeps to the sea: Johor, inside Singapore's, is Malaysia.
+      const [singapore] = markersFor(unit('SGP'));
+      const johor = { lat: singapore.center.lat + 0.25, lng: singapore.center.lng };
+      assert(haversineDistanceKm(singapore.center, johor) < singapore.radiusKm && unitAtPoint(johor, units)?.id === 'MYS', 'Johor is in Singapore’s circle');
+      assertEqual(mainlandPlaceAt(johor, units, 1000), null, 'and stays Malaysia');
+      // China has no such place: Hong Kong and Macau have the sea beside them.
+      for (const place of realChina.units.filter(isSmallPlace)) assertEqual(mainlandPlaceAt(markersFor(place)[0].center, realChina.units, 1000), null, place.id);
+    },
+  },
+  {
+    name: 'Learn: what a fingertip covers on the globe follows its zoom; at the closest, about a small place’s circle',
+    run: () => {
+      // Learn's globe on a phone: some 350 px high, seeing 50° from top to foot.
+      const closest = groundKmPerPixel(MIN_ALTITUDE, 50, 350) * FINGER_PX;
+      assert(closest > MIN_MARKER_KM && closest < MIN_MARKER_KM * 1.25, `at the closest zoom half a fingertip is ${closest.toFixed(1)} km`);
+      assert(Math.abs(groundKmPerPixel(MIN_ALTITUDE * 2, 50, 350) / groundKmPerPixel(MIN_ALTITUDE, 50, 350) - 2) < 1e-9, 'twice as high, twice the ground');
+      assert(Math.abs(groundKmPerPixel(1, 50, 700) / groundKmPerPixel(1, 50, 350) - 0.5) < 1e-9, 'a window twice as high, half the ground to a pixel');
+      assertEqual(groundKmPerPixel(1, 50, 0), 0, 'no window yet');
     },
   },
 ];

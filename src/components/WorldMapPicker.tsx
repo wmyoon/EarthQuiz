@@ -1,4 +1,6 @@
-import { markerRing, ON_A_MAINLAND, scopeMarkers } from '../lib/smallPlaces';
+import { FINGER_PX, markerRing, ON_A_MAINLAND, scopeMarkers } from '../lib/smallPlaces';
+import { haversineDistanceKm } from '../lib/geo';
+import { unitAtPoint } from '../engine/questions';
 import { KeyboardEvent, PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GeoUnitRecord, Point, RegionGeometry } from '../types';
 import { chinaAlbers, equalEarth, Projection } from '../lib/projection';
@@ -25,8 +27,9 @@ export type MapProjectionKind = 'world' | 'china';
 type WorldMapPickerProps = {
   units: GeoUnitRecord[];
   selectedPoint: Point | null;
-  /** `via` says whether a click/tap or the arrow keys placed the pin (Characters answers clicks at once). */
-  onSelect: (point: Point, via?: 'pointer' | 'keyboard') => void;
+  /** `via` says whether a click/tap or the arrow keys placed the pin (Characters answers clicks at once). `fingerKm`,
+   *  for a click or tap: how much ground half a fingertip covers there at this zoom (surfaces/types.ts). */
+  onSelect: (point: Point, via?: 'pointer' | 'keyboard', fingerKm?: number) => void;
   targetPoint?: Point;
   revealTarget?: boolean;
   highlightUnitId?: string;
@@ -63,6 +66,9 @@ type WorldMapPickerProps = {
   contextGeometries?: RegionGeometry[];
   /** Only land and sea: no borders, grey, or circle on a mainland (Pinpoint's Borders hidden, until answered). */
   borderless?: boolean;
+  /** Learn: the small places' circles show on land as well as on the sea: each stretch in a colour that shows on what
+   *  is under it. The light line is lost on land, and Andorra's and Liechtenstein's circles are on land all the way round. */
+  ringsOnLand?: boolean;
   /** Learn: capitals as dots; one with a name is the chosen place's, drawn larger and named (WM, 21 Dec 2026). */
   capitals?: Array<{ id: string; point: Point; name?: string }>;
   /** Equal Earth for the world, Albers conic for China. */
@@ -405,6 +411,7 @@ export const WorldMapPicker = ({
   maxHeight,
   coveredBy,
   footRoom = 0,
+  ringsOnLand = false,
   capitals,
 }: WorldMapPickerProps) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -440,22 +447,34 @@ export const WorldMapPicker = ({
   );
   // Circles around the small places (Maldives, Monaco…): every one, every question (lib/smallPlaces.ts).
   const markerPaths = useMemo(() => {
-    const byUnit = new Map<string, string[]>();
+    // `runs`, for Learn: the same circle in stretches, each with the place it runs over (null: the sea).
+    const byUnit = new Map<string, { parts: string[]; runs: Array<{ over: string | null; d: string }> }>();
     for (const marker of scopeMarkers(units)) {
       if (borderless && ON_A_MAINLAND.has(marker.id)) continue;
-      const parts = byUnit.get(marker.id) ?? [];
-      byUnit.set(marker.id, parts);
-      let previous: { x: number; y: number } | null = null;
+      const { parts, runs } = byUnit.get(marker.id) ?? { parts: [], runs: [] };
+      byUnit.set(marker.id, { parts, runs });
+      let previous: { x: number; y: number; at: string; over: string | null } | null = null;
+      let open = false; // whether the last stretch can still be drawn on
       for (const point of markerRing(marker, 48)) {
         const xy = bounds.project(point);
+        // To a hundredth: the smallest circle is under one unit across, and to a tenth it was drawn with corners.
+        const at = `${xy.x.toFixed(2)} ${xy.y.toFixed(2)}`;
         // A ring across the 180° meridian is split, not drawn as a line across the map.
         const jump = previous && Math.abs(xy.x - previous.x) > MAP_WIDTH / 2;
-        parts.push(`${!previous || jump ? 'M' : 'L'}${xy.x.toFixed(1)} ${xy.y.toFixed(1)}`);
-        previous = xy;
+        parts.push(`${!previous || jump ? 'M' : 'L'}${at}`);
+        const over = ringsOnLand ? unitAtPoint(point, units)?.id ?? null : null;
+        if (ringsOnLand && previous && !jump) {
+          // Each step is drawn as what it starts over.
+          let run = open ? runs[runs.length - 1] : undefined;
+          if (run?.over !== previous.over) runs.push((run = { over: previous.over, d: `M${previous.at}` }));
+          run.d += ` L${at}`;
+          open = true;
+        } else open = false;
+        previous = { ...xy, at, over };
       }
     }
-    return [...byUnit].map(([unitId, parts]) => ({ unitId, d: parts.join(' ') }));
-  }, [units, bounds, borderless]);
+    return [...byUnit].map(([unitId, { parts, runs }]) => ({ unitId, d: parts.join(' '), runs }));
+  }, [units, bounds, borderless, ringsOnLand]);
   const contextPaths = useMemo(
     () => (contextGeometries ?? []).map((geometry) => geometryToPath(geometry, bounds)),
     [contextGeometries, bounds],
@@ -636,7 +655,10 @@ export const WorldMapPicker = ({
     const p = toSvgPoint(event.clientX, event.clientY);
     const point = p ? inverseProject(p.x, p.y, bounds) : null;
     if (point) {
-      onSelect(point, 'pointer'); // null = tapped outside the projected globe
+      // What half a fingertip covers here: the ground between this point and one that far to its side.
+      const side = toSvgPoint(event.clientX + FINGER_PX, event.clientY);
+      const beside = side ? inverseProject(side.x, side.y, bounds) : null;
+      onSelect(point, 'pointer', beside ? haversineDistanceKm(point, beside) : undefined); // null = tapped outside the projected globe
     }
   };
 
@@ -727,10 +749,21 @@ export const WorldMapPicker = ({
 
         {markerPaths.length ? (
           <g aria-hidden="true">
-            {markerPaths.map((m) => (
-              // The answer's circle takes the answer colour on reveal: a tiny place can't show as a filled shape.
-              <path key={m.unitId} d={m.d} className={m.unitId === highlightUnitId ? 'small-place-ring highlight' : 'small-place-ring'} fill="none" />
-            ))}
+            {markerPaths.map((m) =>
+              m.unitId === highlightUnitId || !ringsOnLand ? (
+                // The answer's circle takes the answer colour on reveal: a tiny place can't show as a filled shape.
+                <path key={m.unitId} d={m.d} className={m.unitId === highlightUnitId ? 'small-place-ring highlight' : 'small-place-ring'} fill="none" />
+              ) : (
+                m.runs.map((run, index) => (
+                  <path
+                    key={`${m.unitId}-${index}`}
+                    d={run.d}
+                    className={!run.over ? 'small-place-ring' : run.over === highlightUnitId ? 'small-place-ring on-target' : 'small-place-ring on-land'}
+                    fill="none"
+                  />
+                ))
+              ),
+            )}
           </g>
         ) : null}
 

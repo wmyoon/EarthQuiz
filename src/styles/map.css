@@ -63,6 +63,16 @@
   stroke-width: 2.5;
   stroke-opacity: 1;
 }
+/* Learn: where a circle runs over land it is dark, as the light line is lost there, and Andorra's and Liechtenstein's
+   circles are on land all the way round (WM, 27 Dec 2026). Over the chosen place, the colour that place's edge has. */
+.small-place-ring.on-land {
+  stroke: var(--color-land-line);
+  stroke-opacity: 1;
+}
+.small-place-ring.on-target {
+  stroke: var(--color-target-edge);
+  stroke-opacity: 1;
+}
 .context-shape {
   fill: var(--color-context-land);
   stroke: var(--color-land-line);
