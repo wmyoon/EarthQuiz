@@ -3,6 +3,17 @@
 Every release of EarthQuiz to earthquiz.org, newest first. How releases are numbered and recorded:
 [docs/VERSIONING.md](docs/VERSIONING.md).
 
+## 0.8.5 (27 December 2026)
+
+Home's globe now says that it can be turned: left untouched for two seconds, it has "turn the globe" written under it
+by hand. Saved progress, the beta terms, the database and the data are as in 0.8.4: nothing to migrate.
+
+### Added
+
+- Home: when the globe has been left untouched for two seconds, "turn the globe" is written under it by hand, with an
+  arrow the way the globe turns. Turning the globe begins the warm-up, and the words go at the first touch. They are
+  on the World's Home only, until today's Daily is begun ([#123](https://github.com/wmyoon/EarthQuiz/pull/123)).
+
 ## 0.8.4 (27 December 2026)
 
 On the calendar in Results, a perfect Daily shows your time in a yellow circle, and your streak is a gold band behind
