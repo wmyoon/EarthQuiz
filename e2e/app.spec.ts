@@ -131,10 +131,18 @@ const pinch = async (page: Page, from: Fingers, to: Fingers): Promise<void> => {
   await cdp.detach();
 };
 
-/** A Pinpoint round on the globe whose first question asks for this place. */
+/**
+ * A Pinpoint round on the globe whose first question asks for this place: a round is begun and left, the place is
+ * written into the round as it was saved, and the round is opened again.
+ */
 const pinpointOn = async (page: Page, unitId: string, name: string, level = 'easy'): Promise<void> => {
   await page.goto(`/#/pinpoint/world/${level}/all/play`);
   await expect(page.locator('.globe-canvas canvas')).toBeVisible({ timeout: 60_000 });
+  // The saved round is changed on a page of this site that has no app in it. The app saves the round a second time
+  // when the globe says it is ready, a moment after its canvas shows: changed under the running app, the round was now
+  // and then saved over between the two, and came back with another place (seen on staging, 27 Dec 2026).
+  await page.route('**/no-app-here', (route) => route.fulfill({ contentType: 'text/html', body: '<title>No app here</title>' }), { times: 1 });
+  await page.goto('/no-app-here');
   await page.evaluate((id) => {
     const key = Object.keys(localStorage).find((k) => k.startsWith('geofusion-run:'))!;
     const run = JSON.parse(localStorage.getItem(key)!) as { questions: { unitId: string }[] };
@@ -145,7 +153,6 @@ const pinpointOn = async (page: Page, unitId: string, name: string, level = 'eas
     delete mine.shown;
     sessionStorage.setItem('geo-fusion-round-in-progress', JSON.stringify(mine));
   }, unitId);
-  await page.goto('about:blank');
   await page.goto(`/#/pinpoint/world/${level}/all/resume`);
   await expect(page.locator('.prompt')).toContainText(name);
   await expect(page.locator('.globe-canvas canvas')).toBeVisible({ timeout: 60_000 });
@@ -2432,9 +2439,12 @@ test.describe('phase 3c: play', () => {
       expect(again.lines, 'no line on the land').toBe(0);
       expect(again.grey, 'nor any grey').toBeLessThan(30);
     }).toPass({ timeout: 60_000 });
-    // So does the first, however close in the last round was left.
+    // So does the round on coming back to it, however close in it was left. Home is waited for, as a player has to: two
+    // changes of address one straight after the other can reach the app as one, and the round's page, never left,
+    // keeps its globe as close in as it was (seen now and then, 26 Dec 2026).
     await closeIn();
     await page.goto('/#/');
+    await expect(page.locator('.globe-canvas')).toHaveCount(0);
     await page.goto('/#/pinpoint/world/borderless/all/play');
     await expect(page.locator('.globe-canvas canvas')).toBeVisible();
     await expect.poll(async () => (await seen(0, 0, 0, 0)).land, { timeout: 60_000 }).toBeLessThan(0.3);
