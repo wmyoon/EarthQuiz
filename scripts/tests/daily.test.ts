@@ -1,7 +1,7 @@
 // The Daily (src/engine/daily.ts, src/engine/share.ts): numbering, determinism, share text, countdown.
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import { buildDailyQuestions, dailyNumber, formatCountdown, msUntilNextDaily, utcDay } from '../../src/engine/daily.ts';
-import { DAILY_MARKS, dailySeconds, isBestDaily, perfectLine, resultName, stopwatch } from '../../src/engine/dailyResult.ts';
+import { DAILY_MARKS, dailySeconds, isBestDaily, perfectLine, resultName, shortStopwatch, stopwatch } from '../../src/engine/dailyResult.ts';
 import { dailyLabel, shareText } from '../../src/engine/share.ts';
 import { dailyShareText } from '../../src/app/useDailyShare.ts';
 import { lightUnitsFromFacts } from '../../src/lib/registry.ts';
@@ -17,6 +17,7 @@ export const dailyTests: TestCase[] = [
       assertEqual([0, 9, 10, 19, 20, 29, 30, 39, 40, 49].map(resultName).join(' '), 'Traveller Traveller Explorer Explorer Pathfinder Pathfinder Navigator Navigator Cartographer Cartographer', 'the edges of each ten');
       assertEqual(resultName(50), null, 'a perfect 50 has no name: its own line stands alone');
       assertEqual([0, 41, 59.6, 102, 600, 3599, 3600, 3725].map(stopwatch).join(' '), '0:00 0:41 1:00 1:42 10:00 59:59 1:00:00 1:02:05', 'minutes and seconds, hours from an hour');
+      assertEqual([0, 59.6, 102, 725, 3599, 3723, 5999.4, 5999.5, 6300].map((s) => shortStopwatch(s) ?? 'none').join(' '), '0:00 1:00 1:42 12:05 59:59 62:03 99:59 none none', 'on the calendar: five characters at most, none from 100 minutes');
       assertEqual(perfectLine(102), 'Perfect in 1:42', 'WM’s words (23 Dec 2026)');
       assertEqual(perfectLine(null), 'Perfect', 'a time that wasn’t kept is left out');
       const scores = [5000, 5000, 5000, 5000, 5000];

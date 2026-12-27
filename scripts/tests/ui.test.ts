@@ -136,9 +136,15 @@ export const uiTests: TestCase[] = [
         ['--color-band-great-ink', '--color-band-great'], ['--color-band-good-ink', '--color-band-good'],
         ['--color-band-close-ink', '--color-band-close'], ['--color-band-miss-ink', '--color-band-miss'],
         ['--color-on-ocean', '--color-ocean'],
+        // The Daily's calendar: a perfect day's time in its circle, and a score or the sign to play on the streak's band.
+        ['--color-perfect-ink', '--color-perfect'], ['--color-ink', '--color-streak'], ['--color-accent', '--color-streak'],
       ];
-      // Shapes, not text (WCAG 1.4.11, 3:1): Passport stamps painted on land.
-      const shapes: Array<[string, string]> = [['--color-stamp', '--color-land'], ['--color-pin-map', '--color-land']];
+      // Shapes, not text (WCAG 1.4.11, 3:1): Passport stamps painted on land; on the calendar, the rims of the band and
+      // of a perfect day's circle.
+      const shapes: Array<[string, string]> = [
+        ['--color-stamp', '--color-land'], ['--color-pin-map', '--color-land'],
+        ['--color-streak-rim', '--color-bg'], ['--color-perfect-rim', '--color-bg'], ['--color-perfect-rim', '--color-streak'],
+      ];
       const failures: string[] = [];
       for (const [theme, vars] of [['light', light], ['dark', dark]] as const) {
         for (const [fg, bg] of pairs) {

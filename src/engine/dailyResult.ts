@@ -15,13 +15,23 @@ export const RESULT_NAMES = ['Traveller', 'Explorer', 'Pathfinder', 'Navigator',
 export const resultName = (marks: number): string | null =>
   marks >= DAILY_MARKS ? null : RESULT_NAMES[Math.floor(Math.max(0, marks) / MARK_MAX)];
 
+const pad = (n: number): string => String(n).padStart(2, '0');
+
 /** "1:42", or "1:02:03" from an hour. */
 export const stopwatch = (seconds: number): string => {
   const whole = Math.max(0, Math.round(seconds));
-  const pad = (n: number): string => String(n).padStart(2, '0');
   const h = Math.floor(whole / 3600);
   const m = Math.floor((whole % 3600) / 60);
   return h ? `${h}:${pad(m)}:${pad(whole % 60)}` : `${m}:${pad(whole % 60)}`;
+};
+
+/**
+ * The same in at most five characters, for a day's circle on the calendar: minutes and seconds, past an hour too
+ * ("62:03"). Null from 100 minutes, which wouldn't fit.
+ */
+export const shortStopwatch = (seconds: number): string | null => {
+  const whole = Math.max(0, Math.round(seconds));
+  return whole < 6000 ? `${Math.floor(whole / 60)}:${pad(whole % 60)}` : null;
 };
 
 /**

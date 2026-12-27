@@ -1179,7 +1179,7 @@ test.describe('results', () => {
     await expect(card.locator('.streak-figures dd').first()).toContainText('7 days');
     await expect(card.locator('.streak-figures')).toContainText('1 of 2');
     await expect(card.locator('.streak-figures')).toContainText('1 in use');
-    // Yesterday in the calendar: a snowflake, and "Covered by a freeze" in its name. The seven days before it have the line.
+    // Yesterday in the calendar: a snowflake, and "Covered by a freeze" in its name. The seven days before it have the band.
     await expect(snowed).toHaveCount(1);
     await expect(snowed).toHaveAccessibleName('15 December: play. Covered by a freeze');
     await expect(card.locator('.past-day.counted')).toHaveCount(7);
@@ -1205,7 +1205,7 @@ test.describe('results', () => {
     await expect(card.locator('.streak-figures')).toContainText('0 of 2');
     await expect(card.locator('.streak-figures')).not.toContainText('in use');
     await expect(snowed).toHaveCount(1);
-    // Today's Daily, just played: its score, and the line for the streak.
+    // Today's Daily, just played: its score, and the band for the streak.
     await expect(card.locator('.past-day.counted')).toHaveCount(8);
     await expect(card.locator('.past-day.today')).toHaveAccessibleName(/^16 December, today: \d+ out of 50\. Counted for your streak\. See answers$/);
   });
@@ -1218,7 +1218,7 @@ test.describe('results', () => {
     await expect(card.locator('.streak-figures dd').first()).toContainText('0 days');
     await expect(card.locator('.streak-figures')).toContainText('1 of 2');
     await expect(card.locator('.streak-figures')).not.toContainText('in use');
-    // The seven days it ran still have their line; the two missed since have no snowflake.
+    // The seven days it ran still have their band; the two missed since have no snowflake.
     await expect(card.locator('.past-day.counted')).toHaveCount(7);
     await expect(card.locator('.past-freeze')).toHaveCount(0);
   });
@@ -1279,7 +1279,7 @@ test.describe('results', () => {
     await expect(page.getByRole('heading', { name: 'Streak', level: 3 })).toBeFocused();
     await expect(page.locator('.jump-bar button[aria-current]')).toHaveText('Daily');
     await expect(page.locator('.streak-figures dd').first()).toContainText('2 days');
-    // Today counted through another game: the line under it, and the sign to play this map's Daily.
+    // Today counted through another game: the band behind it, and the sign to play this map's Daily.
     await expect(page.locator('.past-day.today')).toHaveClass(/counted/);
     await expect(page.locator('.past-day.today')).toHaveAccessibleName(/, today: play\. Counted for your streak$/);
 

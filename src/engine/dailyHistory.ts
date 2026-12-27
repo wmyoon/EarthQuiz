@@ -1,9 +1,10 @@
 // What a player's finished Dailies come to, and the weeks of the calendar they stand in: for the Daily's part of
-// Results. Everything is worked out from what the device already keeps of each Daily (its marks), so nothing new is
-// stored and nothing is sent.
+// Results. Everything is worked out from what the device already keeps of each Daily (its marks and its answers' times),
+// so nothing new is stored and nothing is sent.
 import { mondayOf, shiftDay, utcDayOf } from '../lib/days';
 import type { DailyRecord } from '../store/progress';
 import type { GeoScope } from '../types';
+import { dailySeconds } from './dailyResult';
 import { marksOf, scoreBand, ScoreBand } from './scoring';
 
 export type DailyDay = {
@@ -12,6 +13,8 @@ export type DailyDay = {
   marks: number;
   /** Its answers are still kept, so its page can be opened (they go after DAILY_DETAIL_DAYS; the marks stay). */
   answers: boolean;
+  /** How long its answers took; null where that wasn't kept. */
+  seconds: number | null;
 };
 
 export type DailyFacts = {
@@ -30,7 +33,13 @@ export const dailyFacts = (dailies: Record<string, DailyRecord>, scope: GeoScope
   const records = Object.values(dailies)
     .filter((r) => r.scope === scope)
     .sort((a, b) => a.day.localeCompare(b.day));
-  const days = records.map((r) => ({ day: r.day, number: r.number, marks: marksOf(r.scores), answers: Boolean(r.results?.length) }));
+  const days = records.map((r) => ({
+    day: r.day,
+    number: r.number,
+    marks: marksOf(r.scores),
+    answers: Boolean(r.results?.length),
+    seconds: dailySeconds(r),
+  }));
   const medals: Record<ScoreBand, number> = { great: 0, good: 0, close: 0, miss: 0 };
   for (const score of records.flatMap((r) => r.scores)) medals[scoreBand(score)] += 1;
   return {

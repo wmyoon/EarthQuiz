@@ -1,5 +1,5 @@
 // The Daily on Results (WM, 23 and 27 Dec 2026): its figures, the streak, and the calendar of every Daily. A day shows
-// its score and whether it counted for the streak; a past Daily played from it pays practice XP, leaves the streak
+// its score (a perfect one its time) and whether it counted for the streak; a past Daily played from it pays practice XP, leaves the streak
 // alone, and leads back to its day. (Until 27 Dec 2026 the calendar was a page of its own, Daily History.)
 import { beginAnswer } from './begin';
 import { expect, Page, test } from './fixtures';
@@ -47,6 +47,9 @@ test.beforeEach(async ({ page }) => {
 });
 
 const day = (page: Page, name: RegExp | string) => page.locator('.past-days').getByRole('button', { name });
+/** The days with the streak's band behind them. */
+const banded = (page: Page) =>
+  page.locator('.past-days .past-day').evaluateAll((all) => all.filter((el) => parseFloat(getComputedStyle(el, '::after').height) > 20).map((el) => (el as HTMLElement).dataset.day));
 const back = (page: Page) => page.locator('.site-home-arrow');
 
 test('Results has the Daily’s part under the leagues, with its button in the row; 中国 has it too, with nothing finished', async ({ page }) => {
@@ -100,11 +103,10 @@ test('the streak and the calendar: a day shows its score and whether it counted;
   await expect(day(page, '21 December: 28 out of 50. Counted for your streak. See answers')).toBeVisible();
   await expect(day(page, '10 December: resume')).toBeVisible();
   await expect(day(page, '23 December, today: play')).toHaveClass(/today/);
-  // The line under the days that counted, and under no other.
-  const lined = await page.locator('.past-days .past-day').evaluateAll((all) => all.filter((el) => getComputedStyle(el, '::after').borderTopWidth === '4px').map((el) => (el as HTMLElement).dataset.day));
-  expect(lined).toEqual(['2026-12-21', '2026-12-22']);
+  // The band behind the days that counted, and behind no other.
+  expect(await banded(page)).toEqual(['2026-12-21', '2026-12-22']);
   // What the marks mean, the "?" about freezes, and how the days are used.
-  await expect(calendar.locator('.calendar-key')).toHaveText(/counted for your streak\s*freeze/);
+  await expect(calendar.locator('.calendar-key')).toHaveText(/counted for your streak\s*freeze\s*50 out of 50, with your time/);
   await expect(calendar.locator('.calendar-note')).toHaveText('Press a day you played to see its answers. Play any day you missed, for practice XP. It doesn’t count for your streak.');
   await calendar.getByRole('button', { name: 'How freezes work' }).click();
   await expect(page.getByRole('dialog', { name: 'Freezes' })).toContainText('Days end at 00:00 UTC.');
@@ -125,6 +127,77 @@ test('the streak and the calendar: a day shows its score and whether it counted;
   // Nothing scrolls sideways, and a day is big enough for a finger.
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0);
   expect((await day(page, /^1 November/).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+});
+
+test('a perfect day is a circle with its time in place of 50; the streak’s band is closed where it starts and ends, and a freeze joins two', async ({ page }) => {
+  const PERFECT = [5000, 5000, 5000, 5000, 5000];
+  /** A perfect Daily whose answers took this long in all; null for one from before times were kept. */
+  const perfect = (date: string, seconds: number | null) => ({
+    ...done(date, PERFECT),
+    ...(seconds === null ? {} : { answers: KINDS.map((dimension) => ({ dimension, input: {}, hintUsed: false, seconds: seconds / 5 })) }),
+  });
+  await page.addInitScript(
+    (dailies) => {
+      const kept = JSON.parse(localStorage.getItem('geofusion-v3')!);
+      if (kept.dailies['world:2026-12-14']) return;
+      Object.assign(kept.dailies, dailies);
+      // A freeze in hand on the 10th, spent on the 11th.
+      const streakBase = { days: 3, lastDay: '2026-12-09', freezes: 1 };
+      const streakDays = ['10', '12', '13', '14', '15', '21', '22'].map((d) => `2026-12-${d}`);
+      localStorage.setItem('geofusion-v3', JSON.stringify({ ...kept, streakBase, streakDays }));
+    },
+    {
+      'world:2026-12-12': perfect('2026-12-12', 102),
+      'world:2026-12-13': perfect('2026-12-13', 725),
+      'world:2026-12-14': perfect('2026-12-14', null),
+      'world:2026-12-15': perfect('2026-12-15', 3723),
+      'world:2026-12-17': perfect('2026-12-17', 6300),
+    },
+  );
+  await page.goto('/#/results/world');
+  const circle = (name: RegExp) => day(page, name).locator('.past-perfect');
+  await expect(circle(/^12 December: 50 out of 50, time 1:42\. Counted for your streak\. See answers$/)).toHaveText('1:42');
+  await expect(circle(/^13 December: 50 out of 50, time 12:05\./)).toHaveText('12:05');
+  // No time kept: the circle alone. Past an hour: minutes still; from 100 minutes the circle alone, and the time said.
+  await expect(circle(/^14 December: 50 out of 50\. Counted/)).toHaveText('');
+  await expect(circle(/^15 December: 50 out of 50, time 1:02:03\./)).toHaveText('62:03');
+  await expect(circle(/^17 December: 50 out of 50, time 1:45:00\. See answers$/)).toHaveText('');
+  await expect(page.locator('.past-perfect')).toHaveCount(5);
+  await expect(page.locator('.past-days')).not.toContainText('50');
+  // Each time fits its circle, and each circle its day, on the narrowest phone too.
+  const fits = () =>
+    page.locator('.past-perfect').evaluateAll((all) =>
+      all.filter((el) => {
+        const [disc, cell] = [el.getBoundingClientRect(), el.closest('li')!.getBoundingClientRect()];
+        return el.scrollWidth > el.clientWidth || Math.abs(disc.width - disc.height) > 0.5 || disc.left < cell.left - 0.5 || disc.right > cell.right + 0.5;
+      }).length,
+    );
+  expect(await fits()).toBe(0);
+  // The band: round where it starts and where it ends, open at a week's edge where the streak runs on (the 13th, a
+  // Sunday, into the 14th).
+  expect(await banded(page)).toEqual(['10', '12', '13', '14', '15', '21', '22'].map((d) => `2026-12-${d}`));
+  const ends = await page.locator('.past-day.counted').evaluateAll((all) =>
+    all.map((el) => {
+      const band = getComputedStyle(el, '::after');
+      return `${(el as HTMLElement).dataset.day!.slice(8)}${band.borderTopLeftRadius === '0px' ? '' : ' starts'}${band.borderTopRightRadius === '0px' ? '' : ' ends'}`;
+    }),
+  );
+  expect(ends).toEqual(['10 starts ends', '12 starts', '13', '14', '15 ends', '21 starts', '22 ends']);
+  // The freeze: its snowflake, and a thin line between the two bands.
+  const froze = day(page, '11 December: play. Covered by a freeze');
+  await expect(froze.locator('.past-freeze')).toBeVisible();
+  expect(await froze.evaluate((el) => getComputedStyle(el, '::after').height)).toBe('2px');
+  await page.setViewportSize({ width: 320, height: 568 });
+  expect(await fits()).toBe(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0);
+  // Its answers open from it, as from any other day.
+  await day(page, /^12 December/).press('Enter');
+  await expect(page.locator('main.round-summary')).toBeVisible();
+  // Come back to by keyboard, the ring round it is whole: it stands over the next day's band.
+  await back(page).press('Enter');
+  await expect(day(page, /^12 December/)).toBeFocused();
+  const over = await day(page, /^12 December/).evaluate((el) => Number(getComputedStyle(el).zIndex) > (Number(getComputedStyle(document.querySelector('[data-day="2026-12-13"]')!).zIndex) || 0));
+  expect(over).toBe(true);
 });
 
 test('a day missed asks first, over the calendar; played, it pays practice XP and no streak, and ← leads back to its day on Results', async ({ page }) => {
@@ -161,7 +234,7 @@ test('a day missed asks first, over the calendar; played, it pays practice XP an
   const clear = await day(page, /^10 December/).evaluate((el) => document.querySelector('.tab-bar')!.getBoundingClientRect().top - el.getBoundingClientRect().bottom);
   expect(clear).toBeGreaterThanOrEqual(0);
   await expect(page.locator('.jump-bar button[aria-current]')).toHaveText('Daily');
-  // Played late, it doesn't count: no line under it, and the streak is as it was.
+  // Played late, it doesn't count: no band behind it, and the streak is as it was.
   await expect(day(page, /^10 December/)).not.toHaveClass(/counted/);
   await expect(page.locator('.streak-figures dd').first()).toHaveText(/2 days/);
   await expect(page.locator('.daily-figures dl')).toHaveText(/Played\s*4/);
