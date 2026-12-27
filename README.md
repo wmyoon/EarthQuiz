@@ -1,12 +1,13 @@
 # EarthQuiz
 
-Live at **https://earthquiz.org** (formerly Geofusion, on `geofusion.pages.dev`; the Cloudflare project and
-database names, storage keys and Daily seeds keep the old name on purpose: docs/RENAME-EARTHQUIZ.md).
-
+Live at **https://earthquiz.org**. It was called Geofusion, on `geofusion.pages.dev`, until December 2026. The
+Cloudflare project and database names, the storage keys and the Daily's seeds keep the old name on purpose: a new one
+would lose players' progress or change the Daily's questions.
 
 A geography quiz for the browser: World countries and China's provinces (PRC ADM1), on a 3D globe
-(with a flat-map fallback) or equal-area maps. Static site, no accounts: progress stays in the browser
-(`localStorage`, key `geofusion-v3`), and the app makes no third-party requests.
+(with a flat-map fallback) or equal-area maps. The site is static and needs no sign-up: progress stays in the browser
+(`localStorage`, key `geofusion-v3`), and the app makes no third-party requests. The closed beta adds a small server of
+its own, for leagues and records of play ("Beta API", below).
 
 ## Scopes
 
@@ -17,18 +18,20 @@ The scope switch in the top bar changes every screen at once.
 
 ## Modes
 
-- **Classic**: one question of each kind: outline, location, capital, population and area (five),
-  plus Chinese name for China (six). Resumes after a refresh.
+- **Free Practice** (`classic` in the code and in its address): one question of each kind: outline, location, capital,
+  population and area (five), plus Chinese name for China (six). Resumes after a refresh.
 - **Daily**: one shared puzzle per scope per UTC day, one attempt, with a spoiler-free share card.
-- **Pinpoint**: drop a pin on the named place; choose Well-known, All but the smallest or All countries, or Borders hidden (the 159 joined to another, on a map that shows no borders until you answer); 中国 asks in English, in Chinese, or by short names too.
+- **Pinpoint**: drop a pin on the named place; choose Well-known, All but the smallest or All countries, or Borders
+  hidden (the 159 joined to another, on a map that shows no borders until you answer); 中国 asks in English, in Chinese,
+  or by short names too.
 - **Quick Pick**: a place is highlighted; pick its name from four.
 - **Silhouette**: name the outline in six guesses, with distance and direction clues; outlines are upright, or each is
   rotated by a random amount.
 - **Capital Flight**: given a capital, pick which of four capitals is furthest from it; five questions at the level
   chosen (Easy, Normal or Hard; 中国 has no Easy).
-- **Bigger or Smaller**: pick the bigger of two places; the chain runs until the first miss.
+- **Size Off** (`bigger` in the code): pick the bigger of two places; the chain runs until the first miss.
 - **Characters** (China only): read the full Chinese name or its one-character 简称 and find the place on the map.
-- **Review**: spaced repetition (FSRS), one card per place and question type; on Home when cards are due.
+- **Review**: spaced repetition (FSRS), one card per place and question type; on the Games page when cards are due.
 
 Around the games: **Learn** (a page per place, and sortable **Tables**), **Passport** (stamps and
 regional medals), **Results** (play history, level, XP and streak), and **Settings**, behind the gear
@@ -54,11 +57,13 @@ npm run preview      # serve dist/
 ## Tests
 
 ```bash
-npm test             # unit tests (scripts/run-tests.ts): scoring, engines, store, router
-npm run test:e2e     # Playwright: builds, serves on port 4173, runs e2e/ on phone, desktop and no-WebGL
+npm test             # unit tests (scripts/run-tests.ts): scoring, engines, data, store, router, server
+npm run test:e2e     # Playwright: builds, serves on ports 4173 and 4174, runs e2e/ in every project
 ```
 
-The first e2e run needs browsers: `npx playwright install chromium`.
+The first e2e run needs browsers: `npx playwright install chromium webkit`. The projects (`playwright.config.ts`) are
+`phone`, `desktop`, `no-webgl` and `stage-build`, which GitHub runs on each pull request, and `phone-webkit`, the phone's
+tests in Safari's engine, which only runs here. `--project=phone` runs one of them.
 
 A browser test runs on the phone only, unless its title carries a tag. The layout is the same at every width
 above 420px, so a second run on a computer rarely finds anything new.
@@ -121,9 +126,9 @@ npm run build:data:prc
 
 Output files:
 
-- `public/data/country-registry.json` (full resolution, ~44 MB)
-- `public/data/prc-province-registry.json` (full resolution, ~11 MB)
-- `public/data/*.min.json` (simplified for the browser, ~1.9 MB total; regenerate with `npm run build:data:min`)
+- `public/data/country-registry.json` (full resolution, ~12 MB)
+- `public/data/prc-province-registry.json` (full resolution, ~4.5 MB)
+- `public/data/*.min.json` (simplified for the browser, ~1.8 MB total; regenerate with `npm run build:data:min`)
 
 Simplification is topology-preserving: shared borders are split into arcs and each arc is simplified once,
 so neighbours keep identical borders (no gaps or overlaps). Tolerance is ~2.5 km (World) / 0.8 km (China),
@@ -153,7 +158,7 @@ ODbL 1.0) because Natural Earth's polygon is 19 km² and covers parts of France;
 question shows the mainland only (`outlineFrame` in `world-aliases.ts`); the map keeps Svalbard.
 
 Screens that draw a World place on its own have more accurate shapes: `public/data/outlines/{ID}.json`, about
-1 kB each, and all of them in `public/data/outlines.json`. They follow OpenStreetMap's coasts and the U.S.
+2 kB each, and all of them in `public/data/outlines.json`. They follow OpenStreetMap's coasts and the U.S.
 Department of State's borders, joined by FieldMaps, so they have a licence of their own, the ODbL 1.0
 (`public/data/outlines/LICENSE.txt`). `scripts/build-outlines.py` makes them from a 1.1 GB download; its header says how.
 `scripts/data/outline-fixes.json` lists where they keep the maps' line instead, such as disputed borders. The maps, the
@@ -282,7 +287,8 @@ Two Cloudflare API tokens, so code from an unmerged pull request never gets one 
 | **Previews** | Cloudflare Pages Edit | `CLOUDFLARE_API_TOKEN`, repository secret | PR previews and their removal (`ci.yml`) |
 
 Cloudflare's Pages and D1 permissions cover the whole account, not one project or database, so a token for staging
-alone could still change the live database. What can be limited is the token a pull request's code can reach: the preview job installs
+alone could still change the live database. What can be limited is the token a pull request's code can reach: the
+preview job installs
 and builds that code before it deploys. The previews token can still publish to any branch of the Pages project, the
 live one included; a rollback in Cloudflare undoes that.
 
@@ -358,10 +364,12 @@ them into every preview, unfinished work included. Nothing here is needed until 
 
 ## Beta API (Pages Functions + D1)
 
-The closed beta's server (plan: `docs/LEADERBOARD-PLAN.md`; contract: `src/api/contract.ts`). Same origin,
-JSON only, under `/api/*` (`public/_routes.json` keeps every other path static and free).
+The closed beta's server. Its contract, shared with the app, is `src/api/contract.ts`; what it records and why is
+listed for testers in the data policy (`src/beta/text.ts`, `src/beta/kept.ts`). Same origin, JSON only, under `/api/*`
+(`public/_routes.json` keeps every other path static and free).
 
-- `functions/api/[[path]].ts` mounts `server/routes.ts`, which routes every request to `server/api/` (one file per topic). Errors are always
+- `functions/api/[[path]].ts` mounts `server/routes.ts`, which routes every request to `server/api/` (one file per
+  topic). Errors are always
   `{ error, message }`. Requests with a key send `Authorization: Device <key>`; the server stores only
   SHA-256 of the key. Bodies are capped at 4 KB and validated strictly (unknown fields are rejected).
 - **Database:** D1, binding `DB`; schema in `migrations/` (numbered, applied by the deploy workflows).
@@ -373,7 +381,7 @@ JSON only, under `/api/*` (`public/_routes.json` keeps every other path static a
   scores with the app's own `src/engine/questions.ts`; the parity tests prove identical scores for a
   year of Dailies. Parsing the full registry per request would take ~37 ms of CPU, over Workers Free's
   10 ms; with the keys a post takes ~1–5 ms. A Daily past the last key day can't be posted until the
-  next deploy: the daily clean-up workflow warns two weeks ahead.
+  next deploy: the daily clean-up workflow warns two months ahead, and fails in the last two weeks.
 - **Start token:** a Daily finished in under `DAILY_MIN_SECONDS` (a server constant in the contract) is
   refused. There is no longest time, and a post needs no start (since 22 Dec 2026; before, a Daily over five
   minutes, with a question over 60 seconds, or with no start was stored as untimed).
@@ -397,7 +405,8 @@ answers 503 "The beta isn't open yet."
 deploy builds the app with `VITE_BETA=off` (no join prompt, no beta section, the beta's screens open
 Home, nothing sent), writes no `wrangler.toml` and runs no production migration, so the live `/api`
 answers 503. Staging and PR previews always have the beta. Set `BETA_LIVE` to `true` and redeploy
-(Actions → Deploy to Cloudflare Pages → Run workflow) to open it on the live site. Migrations run in `deploy.yml` (production) and
+(Actions → Deploy to Cloudflare Pages → Run workflow) to open it on the live site. Migrations run in `deploy.yml`
+(production) and
 `deploy-staging.yml` (staging) only; PR previews never run them.
 
 The deploy token needs **Account → D1 → Edit** as well as Pages edit, for the migrations and the daily clean-up;

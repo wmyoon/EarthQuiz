@@ -118,7 +118,7 @@ The release branch is the only place the version number changes. Feature PRs nev
 ## 5. Changelog and What's new
 
 - `CHANGELOG.md` at the repository root, newest first: one section per version with its date, under **Added**,
-  **Changed**, **Fixed** and **Data**. The first release after `0.1.0` creates it, with a short entry for `0.1.0` below
+  **Changed**, **Fixed** and **Data**. The first release after `0.1.0` created it, with a short entry for `0.1.0` below
   its own.
 - It's written only in the release commit, from the titles of PRs merged since the last tag:
 

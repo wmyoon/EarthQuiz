@@ -64,7 +64,7 @@ If you must change one, keep the edit minimal, commit it separately and say so i
   otherwise changing.
 - Large refactors, renames and moves go in their own PR, landed before the feature work that depends on them.
 - Commit in small logical steps with clear messages. Commit often, push in batches: each push to an open PR
-  starts a new round of checks (6 to 10 minutes) and cancels the one running.
+  starts a new round of checks (10 to 16 minutes) and cancels the one running.
 - Never push to another session's branch.
 
 ### Testing
@@ -135,6 +135,6 @@ Lint, typecheck and test commands are under "Testing".
 
 | Task | Command |
 |---|---|
-| Install | `npm install` (first browser run: `npx playwright install chromium`) |
+| Install | `npm install` (first browser run: `npx playwright install chromium webkit`) |
 | Dev server | `npm run dev` |
 | Build | `npm run build` |
