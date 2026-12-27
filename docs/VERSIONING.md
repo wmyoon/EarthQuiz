@@ -200,6 +200,8 @@ here, and every commit got a new ID in the process; messages and dates are as th
 - [ ] Number chosen from the PRs merged since the last tag
 - [ ] What's new line picked from the PRs' suggestions (if there's a headline)
 - [ ] `release/vX.Y.Z`: version, changelog, What's new
+- [ ] Only if a change to the places' data has waited on `staging` for more than a week: the Daily's list of days asked
+  is added to again on the release branch ("The Daily's questions" in the [README](../README.md#the-dailys-questions))
 - [ ] Merged into `staging` and tested by hand there
 - [ ] `Release vX.Y.Z` PR from `staging` to `master`, merged with a merge commit
 - [ ] Production deploy passed
