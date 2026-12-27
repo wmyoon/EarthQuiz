@@ -1,12 +1,13 @@
 // The calendar in the Daily's part of Results (WM, 27 Dec 2026). It is Daily History's calendar of past Dailies and
 // Results' streak calendar as one: a month to a page, and each day says two things. This map's Daily: its marks, or
-// the sign to play it. The streak: a line under a day that counted, a snowflake where a freeze covered one. The two
-// are apart because a past Daily played late never counts, and a Review can count on a day with no Daily played.
+// the sign to play it; a perfect one is a yellow circle with its time. The streak: a pale gold band behind the days that
+// counted, and a snowflake where a freeze covered one. The two are apart because a past Daily played late never
+// counts, and a Review can count on a day with no Daily played.
 import { ReactNode, useRef, useState } from 'react';
 import { FIRST_DAY, pickDaily, Route } from '../app/router';
-import { DAILY_ROUNDS } from '../engine/daily';
 import { calendarWeeks, DailyDay, monthOf, shiftMonth } from '../engine/dailyHistory';
-import { MARK_MAX } from '../engine/scoring';
+import { DAILY_MARKS, shortStopwatch, stopwatch } from '../engine/dailyResult';
+import { shiftDay } from '../lib/days';
 import { loadDailyProgress } from '../store/progress';
 import type { GeoScope } from '../types';
 import { Icon } from '../ui/Icon';
@@ -29,7 +30,6 @@ type Props = {
   onNavigate: (route: Route) => void;
 };
 
-const MOST = DAILY_ROUNDS * MARK_MAX;
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const dateText = (day: string, options: Intl.DateTimeFormatOptions): string =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { ...options, timeZone: 'UTC' });
@@ -60,21 +60,46 @@ export const DailyCalendar = ({ scope, days, today, counted, frozen, openAt, hel
     // Before the first Daily or after today: its place in the week is kept, and nothing is drawn.
     if (day < FIRST_DAY || day > today) return <li key={day} aria-hidden="true" />;
     const played = done.get(day);
+    const perfect = played?.marks === DAILY_MARKS;
+    const seconds = perfect ? played.seconds : null;
+    const time = seconds === null ? null : shortStopwatch(seconds);
     const froze = frozen.has(day) && !counted.has(day);
+    const [before, after] = [shiftDay(day, -1), shiftDay(day, 1)];
     const name = `${dateText(day, { day: 'numeric', month: 'long' })}${day === today ? ', today' : ''}`;
+    const score = `${played?.marks} out of ${DAILY_MARKS}${seconds === null ? '' : `, time ${stopwatch(seconds)}`}`;
     const streak = counted.has(day) ? '. Counted for your streak' : froze ? '. Covered by a freeze' : '';
-    const look = `past-day${day === today ? ' today' : ''}${counted.has(day) ? ' counted' : ''}`;
+    const look = [
+      'past-day',
+      day === today && 'today',
+      counted.has(day) && 'counted',
+      froze && 'froze',
+      // Where the band is closed: it runs on into the next day that counted, over a week's end too.
+      counted.has(day) && !counted.has(before) && 'starts',
+      counted.has(day) && !counted.has(after) && 'ends',
+      // The line through a freeze reaches the day after only once that day has kept the streak.
+      froze && !counted.has(after) && !frozen.has(after) && 'ends',
+    ]
+      .filter(Boolean)
+      .join(' ');
     const inside = (
       <>
         <span className="past-date" aria-hidden="true">
           {Number(day.slice(8))}
+          {froze ? (
+            <span className="past-freeze">
+              <Icon name="snowflake" />
+            </span>
+          ) : null}
         </span>
-        {played ? <strong aria-hidden="true">{played.marks}</strong> : <Icon name="play" />}
-        {froze ? (
-          <span className="past-freeze">
-            <Icon name="snowflake" />
+        {perfect ? (
+          <span className={time && time.length > 4 ? 'past-perfect long' : 'past-perfect'} aria-hidden="true">
+            {time}
           </span>
-        ) : null}
+        ) : played ? (
+          <strong aria-hidden="true">{played.marks}</strong>
+        ) : (
+          <Icon name="play" />
+        )}
       </>
     );
     // Played so long ago that only its score is kept: nothing to open.
@@ -83,7 +108,7 @@ export const DailyCalendar = ({ scope, days, today, counted, frozen, openAt, hel
         <li key={day} className={look}>
           {inside}
           <span className="sr-only">
-            {name}: {played.marks} out of {MOST}
+            {name}: {score}
             {streak}
           </span>
         </li>
@@ -95,7 +120,7 @@ export const DailyCalendar = ({ scope, days, today, counted, frozen, openAt, hel
           type="button"
           className={look}
           data-day={day}
-          aria-label={played ? `${name}: ${played.marks} out of ${MOST}${streak}. See answers` : `${name}: ${loadDailyProgress(scope, day) ? 'resume' : 'play'}${streak}`}
+          aria-label={played ? `${name}: ${score}${streak}. See answers` : `${name}: ${loadDailyProgress(scope, day) ? 'resume' : 'play'}${streak}`}
           onClick={() => press(day)}
         >
           {inside}
@@ -122,13 +147,20 @@ export const DailyCalendar = ({ scope, days, today, counted, frozen, openAt, hel
       </div>
       <ol className="past-days">{calendarWeeks(month, FIRST_DAY, today).flat().map(cell)}</ol>
       <div className="calendar-foot">
-        {/* What the line and the snowflake mean. Each day's own name says it to a screen reader. */}
+        {/* What the band, the snowflake and the circle mean. Each day's own name says it to a screen reader. */}
         <p className="meta calendar-key" aria-hidden="true">
-          <span className="key-counted" /> counted for your streak
-          <span className="key-frozen">
+          <span>
+            <i className="key-counted" />
+            counted for your streak
+          </span>
+          <span>
             <Icon name="snowflake" />
-          </span>{' '}
-          freeze
+            freeze
+          </span>
+          <span>
+            <i className="key-perfect" />
+            50 out of 50, with your time
+          </span>
         </p>
         {help}
       </div>

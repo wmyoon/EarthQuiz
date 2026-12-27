@@ -277,10 +277,15 @@
   font-weight: var(--weight-strong);
 }
 
-/* The calendar of every Daily (screens/DailyCalendar.tsx; WM, 27 Dec 2026: design F), a month to a page. No boxes: a
-   day is its date, small, over its marks or the sign to play it. The streak is a line under each day that counted, so
-   a run of days reads as one line and a gap in it as a break. Never colour alone: each day's name says it too. */
+/* The calendar of every Daily (screens/DailyCalendar.tsx; WM, 27 Dec 2026: design F, then D for the streak and perfect
+   days), a month to a page. A day is its date, small, over its marks or the sign to play it; a perfect one is a yellow
+   circle with its time. The streak is a band behind the days that counted, so a run of days reads as one band and a
+   gap in it as a break. Never colour alone: each day's name says it too. */
 .daily-calendar {
+  /* The circle, and with it the height of a day; the band is a little less, so a circle stands out of it. Both grow
+     with the text, up to what a day's column holds. */
+  --disc: min(2.125rem, 38px);
+  --band: calc(var(--disc) - 6px);
   display: grid;
   gap: var(--space-2);
   padding-top: var(--space-3);
@@ -327,23 +332,25 @@
   color: var(--color-ink-soft);
 }
 .past-days {
+  row-gap: 9px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 /* A day: as wide as its column, and tall enough for a finger. Its border is unseen, but for a screen set to forced
-   colours, where it shows what can be pressed. */
+   colours, where it shows what can be pressed. The band is drawn behind it (z-index -1), so it is a stack of its own. */
 .past-day {
   position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 3px;
   box-sizing: border-box;
   width: 100%;
-  height: 52px;
+  height: calc(9px + 0.6875rem + var(--disc));
   margin: 0;
-  padding: 4px 0 0;
+  padding: 3px 0 0;
   border: var(--line-w) solid transparent;
   border-radius: var(--radius-md);
   background: none;
@@ -354,64 +361,169 @@ button.past-day {
   cursor: pointer;
 }
 .past-date {
+  position: relative;
   font-size: 0.6875rem;
   line-height: 1;
   color: var(--color-ink-soft);
   font-variant-numeric: tabular-nums;
 }
 .past-day strong {
+  display: grid;
+  place-items: center;
+  height: var(--disc);
   font-family: var(--font-display);
   font-weight: var(--weight-display);
   font-size: 1.125rem;
-  line-height: 1.2;
+  line-height: 1;
   font-variant-numeric: lining-nums;
 }
 .past-day > .icon {
   width: 17px;
   height: 17px;
-  margin: 2px 0;
+  margin: calc((var(--disc) - 17px) / 2) 0;
   color: var(--color-accent);
 }
-/* It counted for the streak: the line, reaching halfway to the days beside it, where theirs meets it. */
+/* A perfect day: its time, in the circle. No time kept, or 100 minutes and more: the circle alone. */
+.past-perfect {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: var(--disc);
+  height: var(--disc);
+  border: var(--line-w) solid var(--color-perfect-rim);
+  border-radius: var(--radius-full);
+  background: var(--color-perfect);
+  color: var(--color-perfect-ink);
+  font-size: min(0.8125rem, 16px);
+  font-weight: var(--weight-strong);
+  line-height: 1;
+  letter-spacing: -0.01em;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+/* Ten minutes and more: five characters, so a size smaller. */
+.past-perfect.long {
+  font-size: min(0.75rem, 14px);
+  letter-spacing: -0.03em;
+}
+/* It counted for the streak: the band, reaching halfway to the days beside it, where theirs meets it. It is open at a
+   week's edge when the streak runs on into the week above or below, and closed with round corners where it starts and
+   ends. (All of it is measured inside the day's 1px border.) */
 .past-day.counted::after {
   content: '';
   position: absolute;
-  right: -3px;
-  bottom: 0;
-  left: -3px;
-  border-top: 4px solid var(--color-fill);
+  z-index: -1;
+  top: calc(6px + 0.6875rem + (var(--disc) - var(--band)) / 2);
+  right: -3.5px;
+  left: -3.5px;
+  box-sizing: border-box;
+  height: var(--band);
+  border: solid var(--color-streak-rim);
+  border-width: var(--line-w) 0;
+  background: var(--color-streak);
 }
-/* A freeze covered it: the snowflake stands where the line would run. */
+.past-day.counted.starts::after {
+  left: 0;
+  border-left-width: var(--line-w);
+  border-top-left-radius: var(--radius-md);
+  border-bottom-left-radius: var(--radius-md);
+}
+.past-day.counted.ends::after {
+  right: 0;
+  border-right-width: var(--line-w);
+  border-top-right-radius: var(--radius-md);
+  border-bottom-right-radius: var(--radius-md);
+}
+/* A freeze covered it: a snowflake beside its date, and a thin line that joins the bands on either side. The line is
+   cut round the sign to play, which stands in the middle of it. */
 .past-freeze {
   position: absolute;
-  right: 0;
-  bottom: -5px;
-  left: 0;
-  display: grid;
-  place-items: center;
-  line-height: 1;
+  top: 50%;
+  left: calc(100% + 2.5px);
+  color: var(--color-ink);
+  transform: translateY(-50%);
 }
 .past-freeze .icon {
-  width: 13px;
-  height: 13px;
-  color: var(--color-ink);
+  display: block;
+  width: 12px;
+  height: 12px;
 }
-/* Today: a ring round its date and its marks, standing on the line. */
+.past-day.froze::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: calc(5px + 0.6875rem + var(--disc) / 2);
+  right: -6.5px;
+  left: -6.5px;
+  height: 2px;
+  background: var(--color-streak-rim);
+}
+.past-day.froze.ends::after {
+  right: 50%;
+}
+.past-day.froze > .icon {
+  border-radius: var(--radius-full);
+  background: var(--color-bg);
+  box-shadow: 0 0 0 5px var(--color-bg);
+}
+/* Today: a ring round its date and its marks, which closes the band. */
 .past-day.today::before {
   content: '';
   position: absolute;
-  inset: -2px -1px 7px;
+  inset: -3px -2px -4px;
   border: 2px solid var(--color-line-strong);
   border-radius: var(--radius-md);
   pointer-events: none;
+}
+.past-day.today.counted::after {
+  right: -1px;
+  border-right-width: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+/* The narrowest phones: a day's column is hardly wider than the circle. The band's ends and today's ring stand a little
+   further out, and today's circle is a size down, clear of its ring. */
+@media (max-width: 360px) {
+  .daily-calendar {
+    --disc: 34px;
+  }
+  .past-perfect {
+    font-size: min(0.8125rem, 14px);
+  }
+  .past-perfect.long {
+    font-size: min(0.75rem, 12px);
+  }
+  .past-day.counted.starts::after {
+    left: -1.5px;
+  }
+  .past-day.counted.ends:not(.today)::after {
+    right: -1.5px;
+  }
+  .past-day.froze:not(.ends)::after {
+    right: -5px;
+  }
+  .past-day.froze::after {
+    left: -5px;
+  }
+  .past-day.today::before {
+    inset: -3px -3px -4px;
+  }
+  .past-day.today .past-perfect {
+    width: 32px;
+    height: 32px;
+    margin: 1px 0;
+  }
 }
 .past-day:focus-visible,
 .past-turn:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 1px;
 }
-/* Under the days: what the line and the snowflake mean, and the "?" about freezes at the row's end. Its margins take
-   back the difference between its 44px and the circle's, as in a part's heading. */
+/* Over the next day's band, which would hide the ring's right side. */
+.past-day:focus-visible {
+  z-index: 1;
+}
+/* Under the days: what the band, the snowflake and the circle mean, and the "?" about freezes at the row's end. Its
+   margins take back the difference between its 44px and the circle's, as in a part's heading. */
 .calendar-foot {
   display: flex;
   align-items: center;
@@ -424,28 +536,54 @@ button.past-day {
 }
 .calendar-key {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
+  gap: 2px var(--space-3);
   font-size: var(--text-xs);
 }
 .calendar-key > span {
-  display: inline-grid;
-  place-items: center;
-  width: 14px;
-  height: 14px;
-  margin: 0 var(--space-1) 0 var(--space-3);
-}
-.calendar-key > .key-counted {
-  height: 0;
-  margin-left: 0;
-  border-top: 4px solid var(--color-fill);
-}
-.calendar-key > .key-frozen {
-  color: var(--color-ink);
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
 }
 .calendar-key .icon {
   width: 14px;
   height: 14px;
+  margin-right: var(--space-1);
+  color: var(--color-ink);
+}
+/* The band and the circle, small, in one width: their words begin at the same place, one row over the other. */
+.key-counted,
+.key-perfect {
+  box-sizing: border-box;
+  width: 22px;
+  height: 14px;
+  margin-right: 5px;
+  border: var(--line-w) solid var(--color-streak-rim);
+  border-radius: var(--radius-md);
+  background: var(--color-streak);
+}
+.key-perfect {
+  width: 14px;
+  margin-right: 9px;
+  margin-left: 4px;
+  border-color: var(--color-perfect-rim);
+  border-radius: var(--radius-full);
+  background: var(--color-perfect);
+}
+@media (max-width: 360px) {
+  .calendar-key {
+    column-gap: var(--space-2);
+  }
+  .calendar-key .icon {
+    margin-right: 3px;
+  }
+  .key-counted {
+    width: 18px;
+  }
+  .key-perfect {
+    margin-right: 7px;
+    margin-left: 2px;
+  }
 }
 .calendar-note {
   font-size: var(--text-sm);
