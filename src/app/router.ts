@@ -12,7 +12,8 @@
 //   #/characters[/play|/resume]                        (China only)
 //   #/passport/world                                  #/passport/china
 //   #/choice/world/all[/play]                          Quick Pick (#/choice/world/europe: one region)
-//   #/results/world[/level|/streak]                   Results (opened at the level or streak part)
+//   #/results/world[/daily|/level|/streak]            Results (opened at the Daily, the level or the streak)
+//   #/daily-history/world  (an old link)              → #/results/world/daily
 //   #/settings/world                                  Settings (#/results/world/beta, an old link, opens it too)
 //   #/beta                                             The data policy
 //   #/about/world                                      About EarthQuiz, read from Settings (the site's own page is /about)
@@ -25,7 +26,7 @@ import { BETA_ON } from '../beta/switch';
 import { GeoScope } from '../types';
 
 export type Start = 'new' | 'resume';
-export type ResultsFocus = 'level' | 'streak';
+export type ResultsFocus = 'daily' | 'level' | 'streak';
 export type Route =
   | { name: 'home'; scope: GeoScope; retired?: string }
   // Home, the screen with the globe (WM, 22 Dec 2026): #/home and #/home/china. 'home' above is the Games page.
@@ -42,7 +43,6 @@ export type Route =
   | { name: 'passport'; scope: GeoScope }
   | { name: 'results'; scope: GeoScope; focus?: ResultsFocus }
   | { name: 'settings'; scope: GeoScope }
-  | { name: 'dailyHistory'; scope: GeoScope }
   | { name: 'choice'; scope: GeoScope; region: string; start?: Start }
   | { name: 'beta' }
   | { name: 'about'; scope: GeoScope }
@@ -103,11 +103,12 @@ export const parseHash = (hash: string): Route => {
   }
   if (parts[0] === 'settings') return { name: 'settings', scope: isScope(parts[1]) ? parts[1] : 'world' };
   if (parts[0] === 'about') return { name: 'about', scope: isScope(parts[1]) ? parts[1] : 'world' };
-  if (parts[0] === 'daily-history') return { name: 'dailyHistory', scope: isScope(parts[1]) ? parts[1] : 'world' };
+  // Daily History's calendar is on Results, in the Daily's part (WM, 27 Dec 2026): an old link to the page opens there.
+  if (parts[0] === 'daily-history') return { name: 'results', scope: isScope(parts[1]) ? parts[1] : 'world', focus: 'daily' };
   if (parts[0] === 'results' && isScope(parts[1])) {
     // The beta test's part of Results moved to Settings (16 Dec 2026): an old link to it opens there.
     if (parts[2] === 'beta') return { name: 'settings', scope: parts[1] };
-    return parts[2] === 'level' || parts[2] === 'streak'
+    return parts[2] === 'daily' || parts[2] === 'level' || parts[2] === 'streak'
       ? { name: 'results', scope: parts[1], focus: parts[2] }
       : { name: 'results', scope: parts[1] };
   }
@@ -164,7 +165,6 @@ export const routeHash = (route: Route): string => {
   if (route.name === 'league') return `#/league/${route.scope}/${route.code}${route.welcome ? '/welcome' : ''}`;
   if (route.name === 'join') return `#/join/${route.scope === 'world' ? '' : `${route.scope}/`}${route.code}`;
   if (route.name === 'results') return `#/results/${route.scope}${route.focus ? `/${route.focus}` : ''}`;
-  if (route.name === 'dailyHistory') return `#/daily-history/${route.scope}`;
   if (route.name === 'settings') return `#/settings/${route.scope}`;
   if (route.name === 'about') return `#/about/${route.scope}`;
   if (route.name === 'choice') return `#/choice/${route.scope}/${route.region}${startSuffix(route.start)}`;
@@ -192,12 +192,19 @@ export const hashBeforePolicy = (): string => beforePolicy;
 /** Likewise the screen Settings was opened from, whatever was read from there since (the data policy, About). */
 let beforeSettings: Route | null = null;
 export const routeBeforeSettings = (scope: GeoScope): Route => beforeSettings ?? { name: 'home', scope };
-/** And the screen a Daily was opened from: a day picked on Daily History leads back to it, any other to Games. */
-let beforeDaily: Route | null = null;
-export const routeBeforeDaily = (scope: GeoScope): Route => ({ name: beforeDaily?.name === 'dailyHistory' ? 'dailyHistory' : 'home', scope });
-/** Whether the screen just left was a Daily's: Daily History then opens where it was. */
+/**
+ * And where a Daily was opened from: a day picked on Results' calendar leads back to Results, any other to Games.
+ * The calendar says which day as it opens it.
+ */
+let picking: string | null = null;
+let pickedDay: string | null = null;
+export const pickDaily = (day: string): void => {
+  picking = day;
+};
+export const routeBeforeDaily = (scope: GeoScope): Route => ({ name: pickedDay ? 'results' : 'home', scope });
+/** The day picked on the calendar, when the screen just left was its Daily's: Results then opens where it was. */
 let leftDaily = false;
-export const cameFromDaily = (): boolean => leftDaily;
+export const dayLeft = (): string | null => (leftDaily ? pickedDay : null);
 
 export const useRoute = (): Route => {
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
@@ -207,7 +214,8 @@ export const useRoute = (): Route => {
       const left = parseHash(from);
       if (left.name !== 'beta') beforePolicy = from;
       if (left.name !== 'beta' && left.name !== 'settings' && left.name !== 'about') beforeSettings = left;
-      if (left.name !== 'daily') beforeDaily = left;
+      if (left.name !== 'daily') pickedDay = picking;
+      picking = null;
       leftDaily = left.name === 'daily';
       setRoute(parseHash(window.location.hash));
       // A new screen starts at the top, and focus moves to its heading (set by the screen).
