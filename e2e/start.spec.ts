@@ -218,9 +218,11 @@ test.describe('how a game starts', () => {
       await help(page).click();
       await expect(leaving(page), `the ? at ${width} × ${height}`).toBeInViewport({ ratio: 1 });
       expect(await scrolls(page), `the ? at ${width} × ${height}: scrolls`).toBeLessThanOrEqual(1);
-      await page.keyboard.press('Escape');
-      await page.evaluate(() => sessionStorage.clear());
+      // Out of the game before its round is cleared: a globe that arrives after that would save the round again, and the
+      // next window wouldn't open (it did once on GitHub, 27 Dec 2026).
       await page.goto('/#/');
+      await expect(tile(page, 'Pinpoint')).toBeVisible();
+      await page.evaluate(() => sessionStorage.clear());
     }
   });
 
