@@ -10,6 +10,10 @@ changed fix, then run `npm test` and look at the outlines that changed.
 
 Needs duckdb, numpy and shapely 2.1 or newer. Takes a few minutes and about 10 GB of memory.
 
+Then, each time, for the two places that share an island (Sint Maarten and Saint Martin: each is drawn with all of it):
+
+  node scripts/share-island-outlines.mjs
+
 In:
   adm0_polygons.parquet                    coasts from OpenStreetMap, borders from the U.S. Department of State, joined
                                            by FieldMaps, with disputed land as pieces of its own (ODbL 1.0)
