@@ -506,7 +506,7 @@ test.describe('Learn’s window', () => {
     await expect(row).toHaveText('Instructions before a gameOff for Learn');
     await row.click();
     const sheet = page.getByRole('dialog', { name: 'Instructions before a game' });
-    expect(await sheet.getByRole('switch').evaluateAll((all) => all.map((el) => el.getAttribute('aria-label')))).toEqual(['Free Practice', 'Pinpoint', 'Size Off', 'Quick Pick', 'Capital Flight', 'Silhouette', 'Characters', 'Review', 'Learn']);
+    expect(await sheet.getByRole('switch').evaluateAll((all) => all.map((el) => el.getAttribute('aria-label')))).toEqual(['Free Practice', 'Pinpoint', 'Size Off', 'Quick Pick', 'Capital Flight', 'Characters', 'Silhouette', 'Review', 'Learn']);
     const learn = sheet.getByRole('switch', { name: 'Learn', exact: true });
     await expect(learn).toHaveAttribute('aria-checked', 'false');
     await learn.click();
