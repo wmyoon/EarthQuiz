@@ -183,7 +183,10 @@ test('silhouette', async ({ page }) => {
   }
   await shot(page, '6-silhouette', '2b-guesses');
   for (let i = 0; i < 5; i += 1) {
-    if (await page.locator('.guess-form').count()) await page.getByRole('button', { name: 'Give up', exact: true }).click();
+    if (await page.locator('.guess-form').count()) {
+      await page.getByRole('button', { name: 'Give up', exact: true }).click();
+      await page.getByRole('button', { name: 'Give up?', exact: true }).click(); // it asks once more
+    }
     await expect(page.locator('.feedback')).toBeVisible();
     if (i === 0) await shot(page, '6-silhouette', '3-answer');
     if (i === 4) {
