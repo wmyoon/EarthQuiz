@@ -681,7 +681,7 @@ test.describe('review', () => {
     await expectNoAxeViolations(page, 'review summary');
     await shot(page, { path: `${REVIEW_SHOTS}/${info.project.name}-review-summary.png`, fullPage: true });
     await page.goto('/#/results/world/streak');
-    await expect(page.locator('.streak-now')).toContainText('1 day');
+    await expect(page.locator('.streak-figures dd').first()).toContainText('1 day');
   });
 });
 
@@ -1168,15 +1168,22 @@ test.describe('results', () => {
   };
 
   test('a freeze covering yesterday shows at once, the "?" explains it, and the Daily says it saved the streak', async ({ page }) => {
+    // A Wednesday in the middle of a month: the nine days this is about are all on the calendar's page.
+    await page.clock.setFixedTime(new Date('2026-12-16T12:00:00Z'));
     await weekUntil(page, 2);
     await page.goto('/#/results/world/streak');
-    const card = page.locator('section[aria-labelledby="results-streak"]');
+    // The streak is in the Daily's part, over the calendar (WM, 27 Dec 2026).
+    const card = page.locator('section.results-daily');
+    const snowed = card.locator('.past-day:has(.past-freeze)');
     await expect(card.locator('.streak-today')).toHaveText('A freeze is covering yesterday. Play today’s Daily or a Review to keep your streak.');
-    await expect(card.locator('.streak-now')).toContainText('7');
-    await expect(card).toContainText('1 of 2');
-    await expect(card).toContainText('1 in use');
-    await expect(card.locator('td.cal-frozen')).toHaveCount(1);
-    await expect(card.locator('td.cal-frozen')).toContainText('covered by a freeze');
+    await expect(card.locator('.streak-figures dd').first()).toContainText('7 days');
+    await expect(card.locator('.streak-figures')).toContainText('1 of 2');
+    await expect(card.locator('.streak-figures')).toContainText('1 in use');
+    // Yesterday in the calendar: a snowflake, and "Covered by a freeze" in its name. The seven days before it have the line.
+    await expect(snowed).toHaveCount(1);
+    await expect(snowed).toHaveAccessibleName('15 December: play. Covered by a freeze');
+    await expect(card.locator('.past-day.counted')).toHaveCount(7);
+    await expect(card.locator('.past-day.counted').first()).toHaveAccessibleName('8 December: play. Counted for your streak');
     await card.getByRole('button', { name: 'How freezes work' }).click();
     const sheet = page.getByRole('dialog', { name: 'Freezes' });
     await expect(sheet).toContainText('Every 7 days you play in a streak earns a freeze. You can hold 2.');
@@ -1195,22 +1202,28 @@ test.describe('results', () => {
 
     await page.goto('/#/results/world/streak');
     await expect(card.locator('.streak-today')).toHaveText('Today counts: done.');
-    await expect(card).toContainText('0 of 2');
-    await expect(card).not.toContainText('in use');
-    await expect(card.locator('td.cal-frozen')).toHaveCount(1);
+    await expect(card.locator('.streak-figures')).toContainText('0 of 2');
+    await expect(card.locator('.streak-figures')).not.toContainText('in use');
+    await expect(snowed).toHaveCount(1);
+    // Today's Daily, just played: its score, and the line for the streak.
+    await expect(card.locator('.past-day.counted')).toHaveCount(8);
+    await expect(card.locator('.past-day.today')).toHaveAccessibleName(/^16 December, today: \d+ out of 50\. Counted for your streak\. See answers$/);
   });
 
   test('a streak that has ended still shows the freeze it kept', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-16T12:00:00Z'));
     await weekUntil(page, 3);
     await page.goto('/#/results/world/streak');
-    const card = page.locator('section[aria-labelledby="results-streak"]');
-    await expect(card.locator('.streak-now')).toContainText('0');
-    await expect(card).toContainText('1 of 2');
-    await expect(card).not.toContainText('in use');
-    await expect(card.locator('td.cal-frozen')).toHaveCount(0);
+    const card = page.locator('section.results-daily');
+    await expect(card.locator('.streak-figures dd').first()).toContainText('0 days');
+    await expect(card.locator('.streak-figures')).toContainText('1 of 2');
+    await expect(card.locator('.streak-figures')).not.toContainText('in use');
+    // The seven days it ran still have their line; the two missed since have no snowflake.
+    await expect(card.locator('.past-day.counted')).toHaveCount(7);
+    await expect(card.locator('.past-freeze')).toHaveCount(0);
   });
 
-  test('Results opens at Level or at Streak from its address; history and skills in text', async ({ page }) => {
+  test('Results opens at Level or at the streak from its address; history and skills in text', async ({ page }) => {
     await page.addInitScript(() => {
       if (sessionStorage.getItem('seeded')) return;
       sessionStorage.setItem('seeded', '1');
@@ -1236,13 +1249,14 @@ test.describe('results', () => {
     });
     await page.goto('/#/results/world/level');
     await expect(page.getByRole('heading', { name: 'Level', level: 2 })).toBeFocused();
-    await expect(page.locator('.results-stats').first()).toContainText('450');
     // Total XP, the last 7 and 30 days; no "to level" box and no XP rules (WM, 9 Dec 2026).
-    const stats = page.locator('.results-stats').first();
+    const stats = page.locator('section[aria-labelledby="results-level"] .results-stats');
+    await expect(stats).toContainText('450');
     await expect(stats.locator('dt')).toHaveText(['Total XP', 'Last 7 days', 'Last 30 days']);
     await expect(stats.locator('dd').nth(2)).toHaveText('+250');
     await expect(page.locator('main')).not.toContainText('The Daily earns the most XP');
-    await expect(page.locator('main')).toContainText('A 7-day streak earns a Freeze that covers a missing day');
+    // How a freeze is earned is behind the "?" under the calendar, not in a line of its own (WM, 27 Dec 2026).
+    await expect(page.locator('main')).not.toContainText('A 7-day streak earns a Freeze');
     await expect(page.locator('main')).not.toContainText('Best round');
     await expect(page.locator('.history-list').first()).toContainText('18,000 / 25,000');
     await expect(page.locator('.skill-list')).toContainText('80%');
@@ -1260,11 +1274,14 @@ test.describe('results', () => {
     await sheet.getByRole('button', { name: 'Close' }).click();
     await expect(sheet).toBeHidden();
 
+    // The streak is in the Daily's part: that part comes to the top, with the streak's own heading focused.
     await page.goto('/#/results/world/streak');
-    await expect(page.getByRole('heading', { name: 'Streak', level: 2 })).toBeFocused();
-    await expect(page.locator('.streak-now')).toContainText('2');
-    await expect(page.locator('.cal-today')).toHaveClass(/cal-played/);
-    await expect(page.locator('.streak-calendar')).toContainText('(today)');
+    await expect(page.getByRole('heading', { name: 'Streak', level: 3 })).toBeFocused();
+    await expect(page.locator('.jump-bar button[aria-current]')).toHaveText('Daily');
+    await expect(page.locator('.streak-figures dd').first()).toContainText('2 days');
+    // Today counted through another game: the line under it, and the sign to play this map's Daily.
+    await expect(page.locator('.past-day.today')).toHaveClass(/counted/);
+    await expect(page.locator('.past-day.today')).toHaveAccessibleName(/, today: play\. Counted for your streak$/);
 
     // China has its own skills and rounds; level and streak are shared.
     await page.getByRole('button', { name: /China/ }).click();
@@ -1858,7 +1875,7 @@ test.describe('gate 1 fixes', () => {
     await page.goto('/#/');
     await expect(page.getByRole('button', { name: 'Finish yesterday’s Daily' })).toHaveCount(0);
     await page.goto('/#/results/world/streak');
-    await expect(page.locator('.streak-now')).toContainText('1 day');
+    await expect(page.locator('.streak-figures dd').first()).toContainText('1 day');
   });
 
   // N14's rollover of an unstarted Daily screen went with that screen (WM, 10 Dec 2026): the Daily's banner moves

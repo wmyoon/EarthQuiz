@@ -1,9 +1,10 @@
-// Results (WM, 7 Dec 2026): leagues, play history and progress. Its tab opens it at the top; #/results/world/level and
-// /streak open it at that part (the Games page's level bar and streak chip did, until 24 Dec 2026). Level and streak
-// are one for the player; skills and the history follow the World / China switch. Everything here is read from this
-// device's own store.
+// Results (WM, 7 Dec 2026): leagues, the Daily, play history and progress. Its tab opens it at the top;
+// #/results/world/daily, /level and /streak open it at that part (the Games page's level bar and streak chip did,
+// until 24 Dec 2026). The Daily's part holds the streak and the calendar of every Daily (WM, 27 Dec 2026: they were a
+// part and a page of their own, Daily History). Level and streak are one for the player; the Daily's figures, skills
+// and the history follow the World / China switch. Everything here is read from this device's own store.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ResultsFocus, Route } from '../app/router';
+import { dayLeft, ResultsFocus, Route } from '../app/router';
 import { activeBeta, useBeta } from '../beta/state';
 import { utcDay } from '../engine/daily';
 import { dailyFacts } from '../engine/dailyHistory';
@@ -17,10 +18,8 @@ import {
   nextFreezeIn,
   recentByDay,
   roundsByMode,
-  streakCalendar,
   historyNote,
   historyScore,
-  StreakDay,
   streakFacts,
   xpByDay,
 } from '../engine/results';
@@ -34,6 +33,8 @@ import { LevelProgress } from '../ui/LevelProgress';
 import { NameGate } from '../ui/NameGate';
 import { SheetButton } from '../ui/Sheet';
 import { LeaguesSection } from './Boards';
+import { useFresh } from './DailyBanner';
+import { DailyCalendar } from './DailyCalendar';
 import { DailyPart } from './DailyPart';
 import { BETA_ON } from '../beta/switch';
 import './results.css';
@@ -42,15 +43,12 @@ type Props = { scope: GeoScope; focus?: ResultsFocus; onNavigate: (route: Route)
 
 const DIMENSIONS: QuizDimension[] = ['outline', 'location', 'capital', 'population', 'area', 'chineseName'];
 const CHART_DAYS = 14;
-const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-const DAY_STATE_LABEL: Record<StreakDay, string> = { played: 'played', frozen: 'covered by a freeze', missed: 'not played', future: '' };
 
-const shortDate = (day: string, utc = false): string =>
-  new Date(utc ? `${day}T00:00:00Z` : `${day}T12:00:00`).toLocaleDateString('en-GB', {
+const shortDate = (day: string): string =>
+  new Date(`${day}T12:00:00`).toLocaleDateString('en-GB', {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
-    ...(utc ? { timeZone: 'UTC' } : {}),
   });
 
 const dayHeading = (day: string, today: string): string => {
@@ -109,17 +107,16 @@ const XpChart = ({ days }: { days: Array<{ day: string; xp: number }> }) => {
 };
 
 /**
- * The page's parts, in order, for the row of buttons at its top. The leagues' card is a joined tester's only, and the
- * Daily's part is there once one is finished.
+ * The page's parts, in order, for the row of buttons at its top. The leagues' card is a joined tester's only. The
+ * streak has no button: it is in the Daily's part, over the calendar.
  */
 const OWN_PARTS: Part[] = [
+  { id: 'results-daily', label: 'Daily' },
   { id: 'results-level', label: 'Level' },
-  { id: 'results-streak', label: 'Streak' },
   { id: 'results-skills', label: 'Skills' },
   { id: 'results-history', label: 'History' },
 ];
 const LEAGUES_PART: Part = { id: 'league-welcome', label: 'Leagues' };
-const DAILY_PART: Part = { id: 'results-daily', label: 'Daily' };
 
 /**
  * The map and part being read as this page goes. The top bar stays in view (WM, 17 Dec 2026), so World / 中国 can be
@@ -128,17 +125,9 @@ const DAILY_PART: Part = { id: 'results-daily', label: 'Daily' };
 let wasReading: { scope: GeoScope; part: string } | null = null;
 
 export const Results = ({ scope, focus, onNavigate }: Props) => {
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    // Another tab may finish a round while this one is open.
-    const refresh = (): void => setTick((n) => n + 1);
-    window.addEventListener('storage', refresh);
-    document.addEventListener('visibilitychange', refresh);
-    return () => {
-      window.removeEventListener('storage', refresh);
-      document.removeEventListener('visibilitychange', refresh);
-    };
-  }, []);
+  // Read again when another tab plays, this one comes back into view, or the day ends (00:00 UTC): the calendar gains
+  // its new day.
+  const [tick] = useFresh();
 
   const data = useMemo(() => loadResultsData(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const today = localDayOf(new Date());
@@ -149,11 +138,13 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
   const history = useMemo(() => combinedHistory(data.history, data.dailies), [data]);
   const level = levelFromXp(data.xp);
   const daily = useMemo(() => dailyFacts(data.dailies, scope), [data, scope]);
-  const playedDaily = daily.days.length > 0;
   const week = xpByDay(history, 7, today).reduce((sum, d) => sum + d.xp, 0);
   const month = xpByDay(history, 30, today).reduce((sum, d) => sum + d.xp, 0);
   const facts = useMemo(() => streakFacts(data.streakBase, data.streakDays), [data]);
-  const calendar = useMemo(() => streakCalendar(data.streakDays, new Set([...facts.frozen, ...covered]), utcToday), [data, facts, covered, utcToday]);
+  const longest = Math.max(facts.longest, streak);
+  // The calendar's two marks: the days that counted for the streak, and those a freeze covered or is covering.
+  const counted = useMemo(() => new Set(data.streakDays), [data]);
+  const frozen = useMemo(() => new Set([...facts.frozen, ...covered]), [facts, covered]);
   const playedToday = data.streakDays.includes(utcToday);
   const freezeIn = nextFreezeIn(streak, freezes);
   const progress = data.scopes[scope];
@@ -163,7 +154,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
   const scopeName = scope === 'world' ? 'World' : 'China';
 
   const tester = activeBeta(useBeta()) !== null;
-  const parts = useMemo(() => [...(BETA_ON && tester ? [LEAGUES_PART] : []), ...(playedDaily ? [DAILY_PART] : []), ...OWN_PARTS], [tester, playedDaily]);
+  const parts = useMemo(() => [...(BETA_ON && tester ? [LEAGUES_PART] : []), ...OWN_PARTS], [tester]);
   const jumps = useJumps(parts);
   const { current, go } = jumps;
   const part = useRef<string | null>(null);
@@ -171,9 +162,15 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
     part.current = current === parts[0].id ? null : current; // the first is the top of the page, where it opens anyway
   }, [current, parts]);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
+  // A Daily picked on the calendar was just left: the page opens where it was, at that day.
+  const [backTo] = useState(() => dayLeft());
   // Before the page is drawn, or the first button is filled in for a moment.
   useLayoutEffect(() => {
-    if (focus) go(`results-${focus}`);
+    const day = backTo ? document.querySelector<HTMLElement>(`.daily-calendar [data-day="${backTo}"]`) : null;
+    // The streak is in the Daily's part: that part, with the streak's own heading the one a screen reader is on.
+    if (focus === 'streak') go('results-daily', false, document.getElementById('results-streak') ?? undefined);
+    else if (focus) go(`results-${focus}`);
+    else if (day) go('results-daily', false, day);
     else if (wasReading && wasReading.scope !== scope && document.getElementById(wasReading.part)) go(wasReading.part);
     else headingRef.current?.focus({ preventScroll: true });
     return () => {
@@ -182,7 +179,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
         wasReading = null; // only for a page that opens at once
       });
     };
-  }, [focus, go, scope]);
+  }, [focus, go, scope, backTo]);
 
   return (
     <main className="app-shell results">
@@ -193,7 +190,56 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
 
       {BETA_ON ? <NameGate /> : null}
       {BETA_ON ? <LeaguesSection scope={scope} onNavigate={onNavigate} /> : null}
-      {playedDaily ? <DailyPart title={`${scopeName} · Daily`} facts={daily} onOpen={() => onNavigate({ name: 'dailyHistory', scope })} /> : null}
+      {/* Opened at this part (an old link to Daily History or to the streak), it has no mark of its own: its thick rule is one already. */}
+      <DailyPart title={`${scopeName} · Daily`} facts={daily}>
+        {/* The streak: one for both maps. Its heading is for a screen reader, and for #/results/world/streak. */}
+        <div className="streak-figures">
+          <h3 id="results-streak" className="sr-only" tabIndex={-1}>
+            Streak
+          </h3>
+          <dl className="results-stats">
+            <div>
+              <dt>Streak</dt>
+              <dd>
+                <Icon name="flame" /> {streak} {streak === 1 ? 'day' : 'days'}
+              </dd>
+              {longest > 0 ? <dd className="meta">longest {longest}</dd> : null}
+            </div>
+            <div>
+              <dt>Freezes</dt>
+              <dd>
+                <Icon name="snowflake" /> {freezes} of {MAX_FREEZES}
+              </dd>
+              {covered.length ? <dd className="meta">{covered.length} in use</dd> : null}
+            </div>
+            <div>
+              <dt>Next freeze</dt>
+              <dd>{freezeIn === null ? (freezes >= MAX_FREEZES ? 'Full' : '—') : `In ${freezeIn} ${freezeIn === 1 ? 'day' : 'days'}`}</dd>
+            </div>
+          </dl>
+          <p className={playedToday ? 'meta streak-today done' : 'meta streak-today'}>
+            {playedToday ? 'Today counts: done.' : covered.length ? coveringNote(covered, freezes, utcToday) : streak > 0 ? 'Play today’s Daily or a Review to keep it going.' : 'Play today’s Daily to start a streak.'}
+          </p>
+        </div>
+        <DailyCalendar
+          scope={scope}
+          days={daily.days}
+          today={utcToday}
+          counted={counted}
+          frozen={frozen}
+          openAt={backTo}
+          help={
+            // Wording approved by WM, 22 Dec 2026.
+            <SheetButton label="?" title="Freezes" className="help-toggle" buttonProps={{ 'aria-label': 'How freezes work' }}>
+              <p>Every {FREEZE_EVERY} days you play in a streak earns a freeze. You can hold {MAX_FREEZES}.</p>
+              <p>Miss a day and a freeze is used automatically: your streak is kept, but doesn’t grow.</p>
+              <p>Days end at 00:00 UTC.</p>
+              <p>League streaks don’t use freezes.</p>
+            </SheetButton>
+          }
+          onNavigate={onNavigate}
+        />
+      </DailyPart>
 
       <section className="results-card results-part" aria-labelledby="results-level" data-focus={focus === 'level' || undefined}>
         <h2 id="results-level">Level</h2>
@@ -213,85 +259,6 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
           </div>
         </dl>
         <XpChart days={xpByDay(history, CHART_DAYS, today)} />
-      </section>
-
-      <section className="results-card results-part" aria-labelledby="results-streak" data-focus={focus === 'streak' || undefined}>
-        <div className="results-card-head">
-          <h2 id="results-streak">Streak</h2>
-          {/* Wording approved by WM, 22 Dec 2026. */}
-          <SheetButton label="?" title="Freezes" className="help-toggle" buttonProps={{ 'aria-label': 'How freezes work' }}>
-            <p>Every {FREEZE_EVERY} days you play in a streak earns a freeze. You can hold {MAX_FREEZES}.</p>
-            <p>Miss a day and a freeze is used automatically: your streak is kept, but doesn’t grow.</p>
-            <p>Days end at 00:00 UTC.</p>
-            <p>League streaks don’t use freezes.</p>
-          </SheetButton>
-        </div>
-        <p className="streak-now">
-          <Icon name="flame" /> <strong>{streak}</strong> {streak === 1 ? 'day' : 'days'}
-        </p>
-        <p className={playedToday ? 'meta streak-today done' : 'meta streak-today'}>
-          {playedToday ? 'Today counts: done.' : covered.length ? coveringNote(covered, freezes, utcToday) : streak > 0 ? 'Play today’s Daily or a Review to keep it going.' : 'Play today’s Daily to start a streak.'}
-        </p>
-        <dl className="results-stats">
-          <div>
-            <dt>Longest</dt>
-            <dd>
-              {Math.max(facts.longest, streak)} {Math.max(facts.longest, streak) === 1 ? 'day' : 'days'}
-            </dd>
-          </div>
-          <div>
-            <dt>Freezes</dt>
-            <dd>
-              <Icon name="snowflake" /> {freezes} of {MAX_FREEZES}
-              {covered.length ? <span className="meta freezes-in-use">{covered.length} in use</span> : null}
-            </dd>
-          </div>
-          <div>
-            <dt>Next freeze</dt>
-            <dd>{freezeIn === null ? (freezes >= MAX_FREEZES ? 'Full' : '—') : `In ${freezeIn} ${freezeIn === 1 ? 'day' : 'days'}`}</dd>
-          </div>
-        </dl>
-        <table className="streak-calendar">
-          <caption className="sr-only">Last five weeks</caption>
-          <thead>
-            <tr>
-              {WEEKDAYS.map((d, i) => (
-                <th key={i} scope="col" aria-hidden="true">
-                  {d}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {calendar.map((week) => (
-              <tr key={week[0].day}>
-                {week.map(({ day, state }) => (
-                  <td key={day} className={`cal-${state}${day === utcToday ? ' cal-today' : ''}`}>
-                    {state === 'future' ? null : (
-                      <>
-                        <span aria-hidden="true">{state === 'frozen' ? <Icon name="snowflake" /> : Number(day.slice(8))}</span>
-                        <span className="sr-only">
-                          {shortDate(day, true)}: {DAY_STATE_LABEL[state]}
-                          {day === utcToday ? ' (today)' : ''}
-                        </span>
-                      </>
-                    )}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <p className="legend meta" aria-hidden="true">
-          <span className="cal-key cal-played" /> played{' '}
-          <span className="cal-key cal-frozen">
-            <Icon name="snowflake" />
-          </span>{' '}
-          freeze <span className="cal-key cal-key-today" /> today <span className="cal-key-none">no mark: missed</span>
-        </p>
-        <p className="meta results-note">
-          A 7-day streak earns a Freeze that covers a missing day
-        </p>
       </section>
 
       <section className="results-card results-part" aria-labelledby="results-skills">

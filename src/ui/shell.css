@@ -658,7 +658,7 @@ html[data-keyboard] .sheet {
 .site-bar-row {
   flex-wrap: nowrap;
 }
-/* The title as the way back: from a league or Daily History to Results, say; from Settings to where it was opened. */
+/* The title as the way back: from a league to Results, say; from Settings to where it was opened. */
 .site-back {
   display: inline-flex;
   align-items: center;
@@ -684,7 +684,8 @@ html[data-keyboard] .sheet {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }
-/* "Daily History" is the longest with this arrow and the switch. It is never cut: smaller on a narrow phone, and on the
+/* A title of more than 12 letters with this arrow ("About EarthQuiz"; the sizes were set for "Daily History", a page
+   until 27 Dec 2026, which also had the switch). It is never cut: smaller on a narrow phone, and on the
    narrowest the gear, which is on every other screen, gives it its room. At least 10 px is spare at every width, since
    letters are drawn a little wider on some phones. */
 @media (max-width: 389px) {

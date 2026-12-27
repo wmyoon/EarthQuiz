@@ -38,11 +38,19 @@ const placeOf = (section: Element): number => {
 /** How long the page takes to scroll this far: what Chrome takes, about 0.3 s for half a screen and never over 0.7. */
 const glideMs = (px: number): number => Math.min(700, Math.sqrt(Math.abs(px)) * 16.7);
 
+/** How far the page must still scroll for this to show whole over the bar at the screen's foot, with a gap. */
+const hiddenBy = (at: Element): number => {
+  const foot = document.querySelector('.tab-bar')?.getBoundingClientRect().top ?? 0;
+  return Math.max(0, at.getBoundingClientRect().bottom + NEAR - (foot > window.innerHeight / 2 ? foot : window.innerHeight));
+};
+
 /**
  * `go` takes the player to a part: its heading has the focus, and its button is the current one until they scroll. With
- * `glide` they see the page scroll there (WM, 17 Dec 2026: at once, it looked like another page).
+ * `glide` they see the page scroll there (WM, 17 Dec 2026: at once, it looked like another page). With `at`, something
+ * in the part has the focus in the heading's place, and the page goes on as far as it takes to show it (a day in the
+ * Daily's calendar, come back to from its answers).
  */
-export const useJumps = (parts: Part[]): { bar: RefObject<HTMLElement | null>; current: string; go: (id: string, glide?: boolean) => void } => {
+export const useJumps = (parts: Part[]): { bar: RefObject<HTMLElement | null>; current: string; go: (id: string, glide?: boolean, at?: HTMLElement) => void } => {
   const bar = useRef<HTMLElement | null>(null);
   const [current, setCurrent] = useState(parts[0].id);
   /** The part gone to, and where that put the page: it's the current one there, even if the page's end kept it from the top. */
@@ -78,13 +86,13 @@ export const useJumps = (parts: Part[]): { bar: RefObject<HTMLElement | null>; c
     };
   }, [parts]);
 
-  const go = useCallback((id: string, glide = false): void => {
+  const go = useCallback((id: string, glide = false, at?: HTMLElement): void => {
     const heading = document.getElementById(id);
     const section = heading?.closest('section');
     const page = section?.closest('main');
     if (!heading || !section || !page) return;
     if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
-    heading.focus({ preventScroll: true });
+    (at ?? heading).focus({ preventScroll: true });
     if (glide && onWay.current === id) return; // tapped twice
     stop.current?.();
     const first = page.querySelector('section') === section;
@@ -93,6 +101,7 @@ export const useJumps = (parts: Part[]): { bar: RefObject<HTMLElement | null>; c
       movedAt = performance.now();
       if (first) window.scrollTo(0, 0); // the top of the page, not only of its card
       else section.scrollIntoView({ block: 'start' });
+      if (at) window.scrollBy(0, hiddenBy(at));
       placed.current = { id, y: window.scrollY };
       setCurrent(id);
     };
