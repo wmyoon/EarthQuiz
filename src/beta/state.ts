@@ -1,4 +1,4 @@
-// The closed beta on this device (docs/LEADERBOARD-PLAN.md): whether the tester has joined or
+// The beta on this device: whether the tester has joined or
 // not been asked, and the one-tap reset that follows Leave the beta. Nothing here talks to the server.
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { BETA_TERMS_VERSION } from '../api/contract';

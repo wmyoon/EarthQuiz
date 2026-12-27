@@ -1,0 +1,247 @@
+/* --- Phase 3e: Silhouette in the round frame ------------------------------------------------------ */
+.clue-grid {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* Wider than a phone (the app never is now: #root, shell.css) the guesses are a table, and the boxes only the field. */
+@container app (min-width: 520.01px) {
+  .clue-slot:not(.next),
+  .clue-key,
+  .clue-slot.next > .clue-number {
+    display: none;
+  }
+}
+@container app (max-width: 520px) {
+  /* Silhouette's guesses on a phone: six slots, two across, there from the start, so the outline above them and the
+     buttons below never move, and the guesses left can be counted. */
+  .clue-grid {
+    flex: none;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 26px;
+    gap: 4px;
+    position: relative;
+  }
+  /* While guessing the boxes are the height of a finger: the next one is the field, and those after it open the list
+     too (WM, 24 Dec 2026). They have the room the field under them had, and give it back to the answer's card, so
+     the outline above is one size throughout. 3 x 44 + 2 x 5 + 64 under them = 3 x 26 + 2 x 4 + 120. */
+  .quiz-card.silhouette:has(.guess-form) .clue-grid {
+    grid-auto-rows: 44px;
+    gap: 5px;
+  }
+  .quiz-card.silhouette:has(.guess-form) .clue-key {
+    inset-block-start: 49px;
+  }
+  .in-round .quiz-card.silhouette > .answer-dock:has(.guess-form) {
+    min-height: calc(64px + 0.5rem + max(0.5rem, env(safe-area-inset-bottom)));
+  }
+  .quiz-card.silhouette:has(.guess-form) .clue-slot:not(.filled):not(.lost):not(.next) {
+    cursor: pointer;
+  }
+  .clue-slot.next {
+    padding: 0;
+    border: 1.5px solid var(--color-ink);
+    background: var(--color-surface);
+  }
+  .clue-slot.next > .clue-number {
+    position: absolute;
+    left: 0.4rem;
+    pointer-events: none;
+  }
+  .clue-slot.next .name-picker {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+  }
+  .clue-slot.next .name-picker > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .clue-slot.next .name-picker-field {
+    min-height: 0;
+    height: 100%;
+    padding: 0 0.5rem 0 1.25rem;
+    border: 0;
+    background: transparent;
+    color: var(--color-link);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+  }
+  .clue-slot.next.chosen .name-picker-field {
+    color: var(--color-ink);
+  }
+  .clue-slot.next .name-picker .name-picker-field span {
+    font-size: inherit;
+    font-weight: inherit;
+  }
+  .clue-slot.next .name-picker-field > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .clue-slot {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 0 0.4rem;
+    border: var(--line-w) dashed var(--color-line);
+    font-size: var(--text-sm);
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .clue-number {
+    font-size: var(--text-xs);
+    color: var(--color-ink-soft);
+  }
+  .clue-slot.lost::after {
+    content: 'used';
+    font-size: var(--text-xs);
+    color: var(--color-ink-soft);
+  }
+  .clue-slot.filled {
+    border-style: solid;
+    background: var(--color-surface);
+  }
+  .clue-slot.correct {
+    border-color: var(--color-correct);
+    box-shadow: inset 0 0 0 1px var(--color-correct);
+  }
+  .clue-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .clue-distance,
+  .clue-mark,
+  .clue-slot .arrow {
+    flex: none;
+  }
+  .clue-distance {
+    font-variant-numeric: tabular-nums;
+  }
+  .clue-distance.borders {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    font-weight: var(--weight-strong);
+  }
+  .clue-mark {
+    font-weight: var(--weight-strong);
+    color: var(--color-correct);
+  }
+  .clue-slot .arrow {
+    width: 1em;
+    text-align: center;
+  }
+  /* Over the second and third rows, which the one guess made hasn't reached. */
+  .clue-key {
+    position: absolute;
+    inset: 28px 0 0;
+    display: flex;
+    align-items: center;
+    background: var(--color-bg);
+    font-size: var(--text-xs);
+    line-height: 1.35;
+    color: var(--color-ink-soft);
+  }
+  .in-round .silhouette .guess-key {
+    display: none;
+  }
+}
+/* The narrowest phones: the figures a size down, so more of a name fits beside them, and the question on one line. */
+@container app (max-width: 340px) {
+  .in-round .quiz-card.silhouette > .silhouette-head h2:not([data-long]) {
+    font-size: 1.125rem;
+  }
+  .clue-slot {
+    gap: 0.2rem;
+    padding-inline: 0.3rem;
+  }
+  .clue-distance {
+    font-size: var(--text-xs);
+  }
+}
+@container app (max-width: 520px) {
+  /* The table stays for screen readers. Its box is what's hidden: a table can't be narrower than its words, and a long
+     name in it made the page wider than the phone. */
+  .in-round .guess-table-box {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .in-round .silhouette .outline-preview {
+    padding: 0.5rem;
+  }
+  .in-round .silhouette .outline-preview svg {
+    width: min(80%, 260px);
+    max-height: 34vh;
+  }
+  .in-round .guess-form .field {
+    margin: 0;
+  }
+  .in-round .guess-form .error-text:empty {
+    display: none;
+  }
+  .in-round .guess-form .actions-row {
+    flex-direction: row;
+    align-items: center;
+  }
+  .in-round .guess-form .actions-row .button {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+  }
+  /* Give up is the lesser of the two, a third of the row; Guess, on the right, has the rest. */
+  .in-round .guess-form .actions-row .guess-button {
+    flex-grow: 2;
+  }
+}
+@container app (max-width: 520px) {
+  /* One line: a long title shrinks (and wraps inside itself) before the stats move down. */
+  .round-bar {
+    flex-wrap: nowrap;
+  }
+  .round-title {
+    flex: 1 1 0;
+    font-size: var(--text-md);
+    /* Never wraps as the score grows mid-round: its end gives way (…) instead. */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .round-stats {
+    flex: none;
+    gap: 0.5rem;
+  }
+}
+
+/* Learn on phones (Phase 3e) */
+@container app (max-width: 760px) {
+  .learn .page-head .meta {
+    display: none;
+  }
+}
+
+/* Silhouette neighbour clues (Phase 3e′): outlines only, quieter than the mystery shape. */
+.outline-around {
+  /* A full-strength soft ink (not opacity), so the outlines keep 3:1 against the panel (WCAG 1.4.11). */
+  stroke: var(--color-ink-soft);
+  stroke-width: 1.5;
+}
+/* Rings the mystery shape when it is too small to see among its neighbours (a Pacific atoll). */
+.outline-marker {
+  stroke: var(--color-accent);
+}

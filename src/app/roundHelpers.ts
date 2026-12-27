@@ -36,7 +36,6 @@ export const MIN_ATTEMPTS_FOR_STRONGEST = 3;
 
 // CSS classes are the band names (great / good / close / miss); see the band tokens in tokens.css.
 export const bandClass = (score: number): ScoreBand => scoreBand(score);
-export const scoreChipClass = (score: number): string => `score-chip ${bandClass(score)}`;
 
 export const averageScore = (results: QuestionResult[]): number =>
   results.reduce((sum, item) => sum + item.finalScore, 0) / Math.max(1, results.length);
@@ -44,16 +43,10 @@ export const averageScore = (results: QuestionResult[]): number =>
 export const missCount = (results: QuestionResult[]): number => results.filter((item) => item.finalScore < STRONG_SCORE).length;
 /** An average of exact scores, as a mark out of 10 to one place: 3,200 is "6.4". */
 export const formatScore = (value: number): string => (value / MARK_POINTS).toFixed(1);
-export const sumScores = (results: QuestionResult[]): number => results.reduce((sum, item) => sum + item.finalScore, 0);
 
 export const scopeLabel = (scope: GeoScope): string => (scope === 'world' ? 'World Countries' : 'China Provinces');
 
 export const otherScope = (scope: GeoScope): GeoScope => (scope === 'world' ? 'china' : 'world');
-
-export const scopeDescription = (scope: GeoScope): string =>
-  scope === 'world'
-    ? 'Five quick questions per round: spot the outline, place it on the map, name the capital, and estimate population and area.'
-    : 'Six questions per round on China’s province-level divisions: outline, map, capital, population, area and Chinese name.';
 
 export const unitProgressKey = (scope: GeoScope, unitId: string): string => `${scope}:${unitId}`;
 

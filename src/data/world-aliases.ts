@@ -1,5 +1,5 @@
 // Curated answer aliases and display names for the World scope.
-// The generated registry carries official names and only one capital alias across 210 countries,
+// The generated registry carries official names, and capital aliases for only two of its 212 countries,
 // so everyday answers ("USA", "UK", "Kyiv", "Washington") scored zero without this table.
 //
 // display: short everyday name shown in prompts and feedback (the official name stays an accepted answer)

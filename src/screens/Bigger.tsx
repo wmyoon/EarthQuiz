@@ -23,14 +23,15 @@ import { recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
 import { GeoScope, GeoUnitRecord } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
+import { readSavedRun, writeSavedRun } from '../store/savedRuns';
 import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
 import { useInRound } from '../ui/AppShell';
 import { RoundBar } from '../ui/RoundBar';
 import { play } from '../ui/sound';
 import { howSizeOff } from '../app/howToPlay';
 import { GameIntro, HelpButton, skipsStart } from '../ui/StartScreen';
+import { useIntroWindow } from '../ui/useIntroWindow';
 
-const SAVE_KEY = 'geofusion-bigger-chain';
 /** A pair seen and not answered is dealt again once the page has been hidden this long (WM, 20 Dec 2026). */
 const AWAY_MS = 3000;
 /** A second tap this soon is part of the first, a double tap: it doesn't count for what has just appeared under it. */
@@ -59,7 +60,7 @@ const Confetti = () => (
   </div>
 );
 
-/** How long level 2's band takes to cross the screen; answers wait for it (its animation in styles.css). */
+/** How long level 2's band takes to cross the screen; answers wait for it (its animation is in styles/size-off-chain.css). */
 const BAND_MS = 2200;
 
 const LEAVE_NOTE = 'Save and leave keeps your chain: Size Off will say Resume on the Games page, and a new pair will be waiting. Quit round throws this chain away.';
@@ -85,24 +86,14 @@ type Saved = Versioned & {
   shown?: boolean;
 };
 
-const readSaved = (scope: GeoScope): Saved | null => {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(SAVE_KEY) ?? 'null') as Saved | null;
-    if (!saved || saved.scope !== scope || typeof saved.runId !== 'string') return null;
-    const newest = latestRun(saved);
-    return newest.gone ? null : newest;
-  } catch {
-    return null;
-  }
-};
-const writeSaved = (saved: Saved | null): void => {
-  try {
-    if (saved) sessionStorage.setItem(SAVE_KEY, JSON.stringify(saved));
-    else sessionStorage.removeItem(SAVE_KEY);
-  } catch {
-    // resume just isn't offered
-  }
-};
+/** A chain that another tab has ended still opens, on the answer that ended it (applySaved). */
+const readSaved = (scope: GeoScope): Saved | null =>
+  readSavedRun<Saved>(
+    'bigger',
+    (saved) => saved.scope === scope,
+    () => false,
+  );
+const writeSaved = (saved: Saved | null): void => writeSavedRun('bigger', saved);
 
 // Phase 3f: a separate best-chain record, since the rules changed (the old one stays in storage).
 const BEST_KEY = (scope: GeoScope): string => `bigger2:${scope}`;
@@ -136,16 +127,7 @@ const gap = (pair: Pair): string => {
 type Props = { scope: GeoScope; autoStart?: 'new' | 'resume'; onNavigate: (route: Route) => void };
 
 export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
-  // The window that says how to play, over a round drawn behind it: until Play, nothing has begun.
-  const [intro, setIntro] = useState(false);
-  /** The first start has been tried: no round after that is one ended elsewhere, and Play starts another. */
-  const [opened, setOpened] = useState(false);
-  const introUp = useRef(false);
-  introUp.current = intro;
-  // Left by some other way with the window still up (the browser's Back): nothing is kept.
-  useEffect(() => () => {
-    if (introUp.current) writeSaved(null);
-  }, []);
+  const { intro, setIntro, opened, setOpened } = useIntroWindow('bigger');
   const [pair, setPair] = useState<Pair | null>(null);
   // A country's outline is a file of its own; a province's is in China's map (so: null). Level 2 has one of each.
   const countryIds = (pair ? [pair.a, pair.b] : []).filter((unit) => !isProvince(unit)).map((unit) => unit.id);
@@ -321,7 +303,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   };
 
   const saved = useMemo(() => (registry ? readSaved(scope) : null), [registry, scope]);
-  // Opened from Play: a chain left under way carries on; otherwise a new one starts at once, behind the window
+  // Opened from Games: a chain left under way carries on; otherwise a new one starts at once, behind the window
   // that says how to play (unless that's skipped, or a link asked to start straight away).
   const autoStarted = useRef(false);
   useEffect(() => {

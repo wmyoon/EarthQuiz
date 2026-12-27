@@ -20,7 +20,8 @@ short:
 - One version per release to `master`: `0.MINOR.PATCH` during the beta, starting at `0.1.0` (17 Dec 2026). `1.0.0` is
   the first release after the beta.
 - The version in `package.json`, `CHANGELOG.md` and `public/whats-new.json` change only on a `release/vX.Y.Z`
-  branch, and only on WM's word. Feature and fix PRs never touch them.
+  branch, or in an urgent fix's PR straight into `master`, and only on WM's word. Feature and fix PRs into `staging`
+  never touch them.
 - Release tags (`vX.Y.Z`) go on `master` once the deploy has succeeded, and are never moved or deleted.
 - Saved-progress format, beta terms and migrations keep their own counters; a change to any of them is listed in
   the release's changelog entry.
@@ -53,8 +54,8 @@ Don't edit these unless the task is about them; they cause the most merge confli
   files, `wrangler.template.toml`
 - `src/app/router.ts`, `migrations/`
 - Generated files, never edited by hand: `public/data` (rebuild it once, at the end, with
-  `npm run build:data`), `dist`, and `docs/screenshots` (don't commit new ones for a PR; see "Screenshots"
-  in the README).
+  `npm run build:data` and then the scripts under "After a rebuild" in the README), `dist`, and
+  `docs/screenshots` (don't commit new ones for a PR; see "Screenshots" in the README).
 
 If you must change one, keep the edit minimal, commit it separately and say so in the PR description.
 
@@ -64,7 +65,7 @@ If you must change one, keep the edit minimal, commit it separately and say so i
   otherwise changing.
 - Large refactors, renames and moves go in their own PR, landed before the feature work that depends on them.
 - Commit in small logical steps with clear messages. Commit often, push in batches: each push to an open PR
-  starts a new round of checks (6 to 10 minutes) and cancels the one running.
+  starts a new round of checks (10 to 16 minutes) and cancels the one running.
 - Never push to another session's branch.
 
 ### Testing
@@ -135,6 +136,6 @@ Lint, typecheck and test commands are under "Testing".
 
 | Task | Command |
 |---|---|
-| Install | `npm install` (first browser run: `npx playwright install chromium`) |
+| Install | `npm install` (first browser run: `npx playwright install chromium webkit`) |
 | Dev server | `npm run dev` |
 | Build | `npm run build` |

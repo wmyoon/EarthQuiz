@@ -1,5 +1,5 @@
 // Quick Pick (Phase 3g, WM #10): a map highlights one place; pick its name from four. 10 questions (World)
-// or 8 (China), 5,000 for the right name, 0 otherwise.
+// or 8 (China), up to 5,000 for the right name, less as time passes (timedPoints), 0 otherwise.
 //
 // Fairness by construction (PHASE3-PLAN decision 11, simulated in the unit tests): nothing visible
 // before the pick may point to the answer more often than 1 in 4.

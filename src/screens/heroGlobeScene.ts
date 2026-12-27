@@ -1,12 +1,12 @@
-// The Play screen's 3D globe, drawn with three.js directly (no react-globe.gl / globe.gl / three-globe),
+// Home's 3D globe, drawn with three.js directly (no react-globe.gl / globe.gl / three-globe),
 // so Home loads only the parts of three.js it uses. It draws what the library drew for this globe, with
 // the same numbers: a Phong ocean sphere under the library's two lights, the shared land mesh, the
 // library's atmosphere shader, and the marked place as a short cylinder with rings spreading from it.
 // The camera works as the library's did: a point of view of lat/lng/altitude and eased moves. It turns slowly by
 // itself, and by hand (WM, 23 Dec 2026): held, turned, let go with a push that runs on, and turned to a place. The
 // rules of the hand are in engine/globeTurn.ts; everything here that moves goes by the clock, not by the frame.
-// In the warm-up (engine/warmUp.ts) it also tips north and south, and comes nearer to show an answer. Only what Home
-// uses is here: no pinching and no hover.
+// In the warm-up (engine/warmUp.ts) it also tips north and south, and comes nearer to show an answer. There is
+// no pinching and no hover.
 import {
   AmbientLight,
   BackSide,
@@ -180,7 +180,7 @@ type Marker = { lat: number; lng: number; alt: number; r: number };
 export type GlobeView = { lng: number; lat: number; near: number };
 /**
  * What the globe is doing: turning by itself, held by a finger, running on after a push, turning to a place, at rest
- * after any of those, or still (a region is chosen, so it doesn't turn by itself).
+ * after any of those, or still (a region is chosen or an answer is showing, so it doesn't turn by itself).
  */
 export type GlobeMotion = 'own' | 'held' | 'run' | 'turn' | 'rest' | 'still';
 
@@ -482,7 +482,7 @@ export class HeroGlobeScene {
 
   /**
    * The day's places (Home, after the Daily): a mark on each in its answer's band's colour, in the order given, a
-   * later one over an earlier. A Miss is empty and has its square's cross, north up.
+   * later one over an earlier. A Miss is empty and has a cross, north up.
    */
   setPlaces(points: ReadonlyArray<Point & { band: ScoreBand }>): void {
     this.placeGroup.clear();

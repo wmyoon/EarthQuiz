@@ -18,42 +18,6 @@ const forEachRing = (geometry: RegionGeometry, onRing: (ring: Ring) => void): vo
   });
 };
 
-export const projectEquirectangular = (
-  point: LonLat,
-  width: number,
-  height: number,
-): { x: number; y: number } => {
-  const [lng, lat] = point;
-  return {
-    x: ((lng + 180) / 360) * width,
-    y: ((90 - lat) / 180) * height,
-  };
-};
-
-export const inverseProjectEquirectangular = (
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-): Point => ({
-  lng: (x / width) * 360 - 180,
-  lat: 90 - (y / height) * 180,
-});
-
-export const geometryToWorldPath = (geometry: RegionGeometry, width: number, height: number): string => {
-  let path = '';
-
-  forEachRing(geometry, (ring) => {
-    ring.forEach(([lng, lat], index) => {
-      const { x, y } = projectEquirectangular([lng, lat], width, height);
-      path += `${index === 0 ? 'M' : 'L'}${x.toFixed(2)} ${y.toFixed(2)} `;
-    });
-    path += 'Z ';
-  });
-
-  return path.trim();
-};
-
 export const geometryBounds = (geometry: RegionGeometry): { minLng: number; maxLng: number; minLat: number; maxLat: number } => {
   let minLng = Number.POSITIVE_INFINITY;
   let maxLng = Number.NEGATIVE_INFINITY;
@@ -78,23 +42,6 @@ export const mainPartBounds = (geometry: RegionGeometry): ReturnType<typeof geom
   const boxes = parts.map((coordinates) => geometryBounds({ type: 'Polygon', coordinates }));
   const size = (box: (typeof boxes)[number]): number => (box.maxLng - box.minLng) * (box.maxLat - box.minLat);
   return boxes.reduce((a, b) => (size(b) > size(a) ? b : a));
-};
-
-export const geometriesBounds = (geometries: RegionGeometry[]): { minLng: number; maxLng: number; minLat: number; maxLat: number } => {
-  let minLng = Number.POSITIVE_INFINITY;
-  let maxLng = Number.NEGATIVE_INFINITY;
-  let minLat = Number.POSITIVE_INFINITY;
-  let maxLat = Number.NEGATIVE_INFINITY;
-
-  geometries.forEach((geometry) => {
-    const bounds = geometryBounds(geometry);
-    minLng = Math.min(minLng, bounds.minLng);
-    maxLng = Math.max(maxLng, bounds.maxLng);
-    minLat = Math.min(minLat, bounds.minLat);
-    maxLat = Math.max(maxLat, bounds.maxLat);
-  });
-
-  return { minLng, maxLng, minLat, maxLat };
 };
 
 const shouldWrapLongitudeFit = (geometry: RegionGeometry): boolean => {
@@ -200,10 +147,6 @@ export const outlinePolygons = (geometry: RegionGeometry): number[][][][] => {
   return chosen.map((item) => item.polygon);
 };
 
-/**
- * SVG path of a shape's outline in its true proportions: Lambert azimuthal equal-area centred on the
- * shape, scaled uniformly to fit the box (y flipped for SVG).
- */
 /** Projects an outline (Lambert azimuthal equal-area, centred on the shape) without scaling it. */
 const projectOutline = (geometry: RegionGeometry) => {
   const polygons = outlinePolygons(geometry);
@@ -304,8 +247,9 @@ export const turnedFit = (geometry: RegionGeometry, turn: number, width: number,
 };
 
 /**
- * SVG path of an outline in a width×height box. By default it is scaled to fill the box; pass `scale`
- * (pixels per projected unit) to draw several outlines at true relative size (Bigger or Smaller). Pass
+ * SVG path of an outline in a width×height box, in its true proportions: Lambert azimuthal equal-area centred on
+ * the shape (y flipped for SVG). By default it is scaled to fill the box; pass `scale`
+ * (pixels per projected unit) to draw several outlines at true relative size (Size Off). Pass
  * `part` to draw only that part of the shape, at the size and in the place it has in the whole (Cyprus).
  */
 export const geometryToFittedPath = (
@@ -480,7 +424,7 @@ export const localScene = (
   /** Cosine of the angular distance from the centre (negative: on the far hemisphere). */
   const cosC = (lng: number, lat: number): number =>
     sin0 * Math.sin(lat * rad) + cos0 * Math.cos(lat * rad) * Math.cos((lng - centre.lng) * rad);
-  const RIM = Math.SQRT2; // Lambert radius of the 90° circle, far beyond any frame (halfSpan ≤ 0.9)
+  const RIM = Math.SQRT2; // Lambert radius of the 90° circle, the edge of what a frame can show (spotFrame.ts)
   const margin = Math.max(width, height);
   const paths = shapes.map((geometry) => {
     const polygons = geometry.type === 'Polygon' ? [geometry.coordinates as number[][][]] : (geometry.coordinates as number[][][][]);
@@ -682,9 +626,6 @@ export const isPointInsideGeometry = (point: Point, geometry: RegionGeometry): b
   return false;
 };
 
-// Backward-compatible export used by older modules.
-export const isPointInsideCountryGeometry = isPointInsideGeometry;
-
 const toPlanarKm = (lng: number, lat: number, refLatRad: number): { x: number; y: number } => ({
   x: (lng * Math.PI * EARTH_RADIUS_KM * Math.cos(refLatRad)) / 180,
   y: (lat * Math.PI * EARTH_RADIUS_KM) / 180,
@@ -782,8 +723,8 @@ export const interiorPoint = (geometry: RegionGeometry, preferred: Point): Point
 };
 
 /**
- * China's map games (Quick Pick, Characters) lay the answer card over the map's foot, or its top for a place
+ * Characters lays the answer card over its map's foot, or its top for a place
  * that reaches the south, so the revealed place stays in view. Decided by how far south the place reaches,
- * not its label point: Tibet's label is at 31° N but it runs down to 27° N, under a foot card.
+ * not its label point: Tibet's label is at 30° N but it runs down to 27° N, under a foot card.
  */
 export const chinaDockAtTop = (geometry: RegionGeometry): boolean => geometryBounds(geometry).minLat < 30;

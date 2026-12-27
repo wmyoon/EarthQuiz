@@ -1,5 +1,5 @@
-// "A new version is ready" on Play (src/app/appUpdate.ts). Serves the built app from a server of its own, which then
-// publishes a "new version": the same files, with a mark in index.html and a new revision of it in sw.js.
+// "A new version is ready" on Games and Home (src/app/appUpdate.ts). Serves the built app from its own server,
+// which then publishes a "new version": the same files, with a mark in index.html and a new revision of it in sw.js.
 import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -252,7 +252,7 @@ test.describe('a new version', () => {
     await page.evaluate(() => void (window.location.hash = '#/beta')); // the data policy, opened by a tester: a record of play is sent
     await expect(note).toContainText('EarthQuiz needs updating.', { timeout: 20_000 });
     await expect(note.getByRole('button', { name: 'Update' })).toBeVisible();
-    await expect(notice(page)).toHaveCount(0); // nothing is stored yet, so Play has nothing to offer
+    await expect(notice(page)).toHaveCount(0); // nothing is stored yet, so Games has nothing to offer
     expect(await version(page)).toBe('1');
     site.serve('current'); // the new version is one the server takes
     refused = false;

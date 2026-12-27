@@ -15,7 +15,7 @@ import { Icon } from '../ui/Icon';
 import { LeagueResult } from '../ui/LeagueResult';
 import { useLoad } from '../ui/useLoad';
 import type { Route } from './router';
-import '../ui/beta.css'; // the Daily page doesn't load it otherwise
+import '../ui/beta.css'; // its own styles
 
 type Props = { record: DailyRecord; onNavigate: (route: Route) => void };
 

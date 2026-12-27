@@ -126,7 +126,7 @@ export const roundReducerTests = [
       const done = roundReducer(state, { type: 'finish', results: all, summary });
       same([done.phase, done.submitted, done.index], ['summary', null, 2], 'finish');
       check(done.summary === summary && done.results === all && done.questions === questions, 'summary, results and questions kept');
-      // Back to the intro (Pinpoint's "Change difficulty", or Quit): everything dropped.
+      // Back to the intro (Pinpoint's "Change setup", or Quit): everything dropped.
       const reset = roundReducer({ ...done, confirmQuit: true }, { type: 'reset' });
       same(reset, initialRoundState, 'reset');
     },

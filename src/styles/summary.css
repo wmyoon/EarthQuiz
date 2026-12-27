@@ -1,0 +1,96 @@
+/* The end of a round: the Daily's share card, and the level's bar. */
+
+/* --- Daily share card ------------------------------------------------------------------------------ */
+.share-card {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: var(--line-w) solid var(--color-line);
+}
+.share-card h3 {
+  font-size: var(--text-lg);
+}
+.share-text {
+  margin: 0;
+  padding: var(--space-3);
+  font: var(--text-md) / 1.5 var(--font-mono);
+  white-space: pre-wrap;
+  /* Wrap at spaces first; only the long link may break mid-word. */
+  overflow-wrap: anywhere;
+  background: var(--color-surface);
+  border: var(--line-w) solid var(--color-line);
+  color: var(--color-ink);
+}
+.share-status {
+  min-height: 1.5em;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+/* --- Pinpoint setup -------------------------------------------------------------------------------- */
+.setup-group {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.setup-group legend,
+.setup-label {
+  font-weight: var(--weight-strong);
+  margin-bottom: var(--space-1);
+}
+.setup-help {
+  font-size: var(--text-sm);
+  color: var(--color-ink-soft);
+  margin: 0;
+}
+.setup-group select {
+  min-height: var(--tap-min);
+  max-width: 100%;
+  padding: 0 var(--space-3);
+  font: inherit;
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border: var(--line-w) solid var(--color-line);
+  border-radius: var(--radius-md);
+}
+
+/* --- Level progress -------------------------------------------------------------------------------- */
+.level-progress {
+  display: grid;
+  gap: var(--space-1);
+}
+.level-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+.level-line strong {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+}
+.xp-gain {
+  color: var(--color-accent);
+  font-weight: var(--weight-strong);
+}
+.level-bar {
+  height: 10px;
+  background: var(--color-surface-2);
+  border: var(--line-w) solid var(--color-line);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+.level-bar span {
+  display: block;
+  height: 100%;
+  background: var(--color-fill);
+  transition: width var(--motion-slow) var(--ease-out);
+}
+.level-note {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-ink-soft);
+}

@@ -350,7 +350,7 @@ test.describe('classic', () => {
     // Straight back in (WM, 13 Dec 2026): no window, no question asked.
     await expect(page.locator('.progress-pill')).toHaveAttribute('aria-label', label!);
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    // Home offers the same round too.
+    // Games offers the same round too.
     await page.goto('/#/');
     await expect(page.getByRole('button', { name: /^Free Practice.*In progress\. Question 2 of/ })).toBeVisible();
   });
@@ -428,7 +428,7 @@ test.describe('daily', () => {
     await expect(page.locator('.share-text')).toBeVisible();
     await expect(page.locator('.quiz-card form')).toHaveCount(0);
 
-    // Home shows today's score and offers the result, not another go. The five marks are on the scorecard it opens,
+    // Games shows today's score and offers the result, not another go. The five marks are on the scorecard it opens,
     // and are read out here (WM, 25 Dec 2026).
     await page.goto('/#/');
     const played = page.getByRole('button', { name: /^Scorecard\. See answers and share/ });
@@ -659,7 +659,7 @@ test.describe('review', () => {
 
     await page.goto('/#/classic/world/play');
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
-    await playFive(page); // typed answers are wrong, so these places are scheduled to come back soon
+    await playFive(page); // most of these answers are wrong, so their places are scheduled to come back soon
     await expect(page.getByRole('heading', { name: /^Round complete: \d+ out of 50$/ })).toBeVisible();
 
     await page.clock.setSystemTime(new Date('2026-12-03T09:00:00Z'));
@@ -755,7 +755,7 @@ test.describe('silhouette', () => {
     await expect(page.getByRole('heading', { name: /^Round complete: \d+ out of 50\. \d of 5 solved$/ })).toBeVisible();
     await expect(page.getByRole('progressbar', { name: /Progress to level/ })).toBeVisible();
     await expectSummaryFits(page, 'silhouette summary');
-    // A row for each outline, as in Classic (WM, 16 Dec 2026); a tap says which places were guessed.
+    // A row for each outline, as in Free Practice (WM, 16 Dec 2026); a tap says which places were guessed.
     const rows = page.locator('.answer-rows').getByRole('button');
     await expect(rows).toHaveCount(5);
     await expect(rows.first()).toHaveAccessibleName(/^\d+ out of 10, (gold|silver|bronze|no medal|miss)\. .+ · (\d guess(es)?|not solved)$/);
@@ -1426,14 +1426,14 @@ test.describe('passport', () => {
     await expect(page.locator('.world-map').first()).toBeVisible();
     await page.goto('/#/learn/world');
     await expect(page.locator('.globe-canvas').first()).toBeVisible({ timeout: 60_000 });
-    // Back to the round left under way (a /play link no longer throws one away: it shows the start screen).
+    // Back to the round left under way (a /play link no longer throws one away: it opens it too).
     await page.goto('/#/pinpoint/world/easy/all/resume');
     await expect(page.locator('.world-map').first()).toBeVisible();
     await expect(page.locator('.globe-canvas')).toHaveCount(0);
   });
 
   test('a Pinpoint region that can’t be played goes to one that can, and Play starts a round (audit C-09)', async ({ page }) => {
-    // An unknown region lands on the one the intro offers first, and Play starts a round there.
+    // An unknown region gives way to the whole World, and Play starts a round there.
     await page.goto('/#/pinpoint/world/easy/atlantis');
     await expect(page).toHaveURL(/#\/pinpoint\/world\/easy\/all(\/play)?$/);
     await page.getByRole('dialog', { name: /^Pinpoint Find countries on the (globe|map)$/ }).getByRole('button', { name: 'Play', exact: true }).click();
@@ -1612,7 +1612,7 @@ test.describe('gate 2 fixes', () => {
   });
 
   test('R9-2: a duplicated tab can’t score what the other tab revealed', { tag: '@desktop-only' }, async ({ page, context }) => {
-    // Bigger or Smaller: answer in tab 1; the duplicate shows that answer instead of taking its own.
+    // Size Off: answer in tab 1; the duplicate shows that answer instead of taking its own.
     await page.goto('/#/bigger/world/play');
     await expect(page.locator('.pair-option').first()).toBeVisible();
     const session2 = await page.evaluate(() => JSON.stringify({ ...sessionStorage }));
@@ -1751,13 +1751,22 @@ test.describe('gate 1 fixes', () => {
   // The Daily offers no hint since 22 Dec 2026. One taken in a tab still running an older copy of EarthQuiz is saved
   // with the attempt all the same, and this tab follows it as before.
   test('N6 (round 3): a hint taken in another tab, on an older copy, shows and costs here too', async ({ page, context }) => {
+    test.setTimeout(120_000); // two 3D globes, drawn in software, on a day that opens with Location
     const today = new Date().toISOString().slice(0, 10);
+    // A tab saves its attempt again once the question can be answered (its outline or the globe has arrived). Later than
+    // the write below, that would put the hint back as it was (27 Dec 2026).
+    const settled = (tab: Page) =>
+      expect
+        .poll(() => tab.evaluate(() => Boolean((JSON.parse(sessionStorage.getItem('geo-fusion-round-in-progress') ?? '{}') as { shownAt?: unknown }).shownAt)), { timeout: 45_000 })
+        .toBe(true);
     await page.goto(`/#/daily/world/${today}/play`);
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
     await expect(page.locator('.hint-button')).toHaveCount(0);
+    await settled(page);
     const second = await context.newPage();
     await second.goto(`/#/daily/world/${today}/play`);
     await expect(second.locator('.quiz-card h2').first()).toHaveText(DIMENSIONS);
+    await settled(second);
 
     await page.bringToFront();
     await page.waitForTimeout(500);
@@ -1833,7 +1842,7 @@ test.describe('gate 1 fixes', () => {
     await answerByKeyboard(page);
     await next(page);
 
-    // After midnight UTC: yesterday's Daily still counts, so its answer must not be on Home.
+    // After midnight UTC: yesterday's Daily still counts, so its answer must not be on Games.
     await page.clock.setSystemTime(new Date('2026-12-02T00:05:00Z'));
     await page.goto('/#/');
     await expect(page.locator('.daily-card')).toBeVisible();
@@ -1852,7 +1861,7 @@ test.describe('gate 1 fixes', () => {
     await expect(page.locator('.streak-now')).toContainText('1 day');
   });
 
-  // N14's rollover of an unstarted Daily screen went with that screen (WM, 10 Dec 2026): Home's tile moves
+  // N14's rollover of an unstarted Daily screen went with that screen (WM, 10 Dec 2026): the Daily's banner moves
   // to the new Daily by itself (Gate 1, round 5).
 
   test('F7 (round 2): Learn China place pages fit a phone (long source links wrap)', async ({ page }, info) => {
@@ -1900,7 +1909,7 @@ test.describe('gate 1 fixes', () => {
   });
 
   test('F10: the Home link on every mode screen is a 44 px target', async ({ page }) => {
-    // Phase 3d: intros show the site bar; the round bar's way back is checked mid-round.
+    // A game opens as its round (WM, 13 Dec 2026), so it is the round bar's way back that is checked.
     for (const hash of ['#/classic/world/play', '#/pinpoint/world/easy/all/play']) {
       await page.goto(`/${hash}`);
       await expect(questionHeading(page)).toBeVisible();
@@ -1941,7 +1950,7 @@ test.describe('phase 3b: site bar', () => {
     await views.getByRole('link', { name: 'Map' }).click();
     await expect(page).toHaveURL(/#\/learn\/china$/);
     await expect(page.getByRole('searchbox')).toBeVisible();
-    // Achievements (once Results) took the Tables tab's place.
+    // Results took the Tables tab's place.
     await main.getByRole('link', { name: 'Results' }).click();
     await expect(page).toHaveURL(/#\/results\/china$/);
     await expect(main.getByRole('link', { name: 'Results' })).toHaveAttribute('aria-current', 'page');
@@ -2009,7 +2018,10 @@ test.describe('phase 3b: site bar', () => {
     await page.goto('/#/classic/world/play');
     await expect(questionHeading(page)).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Main' })).toBeHidden();
-    await expect(page.locator('.round-bar .home-link').first()).toBeVisible();
+    await page.locator('.round-bar .home-link').first().click();
+    await page.getByRole('button', { name: 'Save and leave' }).click();
+    await expect(page.locator('.round-bar')).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
   });
 
   test('a dot says a Daily is waiting: on the Games tab for today’s, and on World or 中国 for the other one if it was played this week (WM, 22 Dec 2026)', async ({ page }) => {
@@ -2761,6 +2773,7 @@ test.describe('phase 3c: play', () => {
     for (let i = 0; i < 13; i += 1) await page.keyboard.press('ArrowLeft');
     await page.waitForTimeout(600);
     const pin = await centre();
+    await expect(globe).toHaveAttribute('aria-label', /Enter drops a pin at the centre and submits it\.$/);
     await page.keyboard.press('Enter'); // the answer, once the pin lands
     await expect(page.locator('.feedback')).toBeVisible();
     const answer = await page.evaluate(async () => {
@@ -2853,6 +2866,30 @@ test.describe('phase 3e: other modes in the round frame', () => {
     const box = await button.boundingBox();
     expect(box && box.y + box.height).toBeLessThanOrEqual(667);
     await expectNoAxeViolations(page, 'silhouette phone round');
+  });
+
+  test('Silhouette: the outline keeps its size from the question to the answer, on a short phone too', async ({ page }, info) => {
+    test.skip(!isPhone(info), 'phone layout');
+    const height = (): Promise<number> => page.locator('.quiz-card.silhouette > .outline-preview svg').evaluate((svg) => Math.round(svg.getBoundingClientRect().height));
+    await page.goto('/#/silhouette/world/play');
+    for (const tall of [548, 664]) {
+      await page.setViewportSize({ width: 375, height: tall });
+      await expect(page.locator('.guess-form')).toBeVisible();
+      // While the screen loads it is 0 px high, and can be again for a moment: the height once it stays.
+      let asked = 0;
+      await expect(async () => {
+        const first = await height();
+        await page.waitForTimeout(300);
+        asked = await height();
+        expect(asked).toBeGreaterThan(100);
+        expect(asked).toBe(first);
+      }).toPass();
+      await page.getByRole('button', { name: 'Give up', exact: true }).click();
+      await page.getByRole('button', { name: 'Give up?', exact: true }).click();
+      await expect(page.locator('.silhouette-reveal')).toBeVisible();
+      expect(await height(), `${tall} px high`).toBe(asked);
+      await page.getByRole('button', { name: 'Next outline →' }).click();
+    }
   });
 
   test('Learn on a phone: the A–Z list opens in a sheet, and a choice closes it', async ({ page }, info) => {
@@ -3418,8 +3455,8 @@ test.describe('gate 3 fixes', () => {
   });
 });
 
-// A typed answer (Population, Area) and its Submit stay above the iPhone keyboard (WM, 15 Dec 2026).
-// The fields outside a round have their own tests (keyboard.spec.ts), and so does the search in one (picker.spec.ts).
+// Nothing in a round raises the iPhone keyboard now but the search for a name.
+// The fields outside a round have their own tests (keyboard.spec.ts), and so does that search (picker.spec.ts).
 // An estimate's dial has its own tests: e2e/dial.spec.ts.
 
 test.describe('the globe at full zoom', () => {
@@ -3532,7 +3569,7 @@ test.describe('Skip', () => {
         expect(mainBox.width / skipBox.width, 'two thirds and a third').toBeGreaterThan(1.5);
         await page.waitForTimeout(500); // past the double-tap guard
         const kind = await beginAnswer(page);
-        // The keyboard is up when a phone's player gives up on a typed answer.
+        // An estimate is set on the dial: a keyboard an iPhone still reports as up mustn't cover Skip.
         const typed = isPhone(info) && /^(Population|Area)$/.test(kind);
         if (typed) await raiseKeyboard(page, 336, 18);
         await skip(page).click();
@@ -3686,7 +3723,7 @@ test.describe('a round’s answers as rows', () => {
   });
 });
 
-// The Daily's full-screen intro is gone (WM, 10 Dec 2026, option D): a link opens Home with a small
+// The Daily's full-screen intro is gone (WM, 10 Dec 2026, option D): a link opens Games with a small
 // dialog, a refresh mid-Daily goes back to the question, World / 中国 never shows an intro, and the tile
 // says "Resume · Q2 of 5" (and "New" until it is started).
 test.describe('daily links', () => {
@@ -3698,7 +3735,7 @@ test.describe('daily links', () => {
     await expect(dialog(page)).toBeVisible();
     await expect(dialog(page).getByRole('heading')).toHaveText('Today’s Daily');
     await expect(dialog(page)).toContainText('Five questions, the same for everyone today. You get one go.');
-    // Home is behind it: the tiles a new player can see.
+    // Games is behind it: the tiles a new player can see.
     await expect(page.locator('.daily-card')).toBeAttached();
     await expectNoAxeViolations(page, 'daily link dialog');
     await shot(page, { path: `docs/screenshots/${info.project.name}-daily-link-dialog.png` });
@@ -3729,7 +3766,7 @@ test.describe('daily links', () => {
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
     await expect(page.locator('.progress-pill .dot.current')).toHaveCount(1);
     await expect(dialog(page)).toHaveCount(0);
-    // Home: the tile says so plainly.
+    // Games: the Daily's banner says so plainly.
     await page.goto('/#/');
     await expect(page.locator('.daily-card .daily-resume')).toHaveText('Resume · Q2 of 5');
     await expect(page.locator('.daily-card')).toHaveClass(/daily-in-progress/);
@@ -3759,7 +3796,7 @@ test.describe('daily links', () => {
     await expect(page).toHaveURL(/#\/china$/);
     await expect(dialog(page)).toHaveCount(0);
     await expect(page.locator('.daily-card')).toBeVisible();
-    // And back from China's Home: World's Home, its tile showing the score.
+    // And back from China's Games: the World's, its Daily's banner showing the score.
     await page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /World/ }).click();
     await expect(page).toHaveURL(/#\/$/);
     await expect(page.locator('.daily-card.daily-done')).toContainText('30 out of 50');
@@ -3793,7 +3830,7 @@ test.describe('daily links', () => {
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
     // The app moves to the Daily's dated link as it starts: let that land before leaving.
     await expect(page).toHaveURL(/#\/daily\/world\/\d{4}-\d{2}-\d{2}/);
-    // Back to Play in the page, as a player would (a fresh load from here can race the dated link in WebKit).
+    // Back to Games in the page, as a player would (a fresh load from here can race the dated link in WebKit).
     await page.evaluate(() => {
       window.location.hash = '#/';
     });

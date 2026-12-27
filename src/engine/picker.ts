@@ -53,7 +53,7 @@ export const unitWeight = (unit: GeoUnitRecord, scope: GeoScope): number => {
 /**
  * Spaced-repetition nudge from the player's history: misses come back more often, unseen units
  * are slightly favoured, and mastered units rest for a few days before they return at normal odds.
- * (Phase 2 replaces this with FSRS scheduling.)
+ * (Only for a place with no FSRS cards yet: srs.ts weighs the others.)
  */
 export const historyWeight = (history: UnitProgress | undefined, now = Date.now()): number => {
   if (!history) {

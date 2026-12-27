@@ -9,7 +9,7 @@ import { buildRoundQuestions, RepetitionWeight, RoundQuestion } from './picker';
 export type Tier = 'easy' | 'medium' | 'hard' | 'borderless';
 /** Each map's levels, in their order. The World has one more: the countries joined to another, on a map that shows no borders (WM, 24 Dec 2026). */
 export const TIERS: Record<GeoScope, Tier[]> = { world: ['easy', 'medium', 'hard', 'borderless'], china: ['easy', 'medium', 'hard'] };
-/** The level, or this map's first if it hasn't got it: No borders is the World's alone. */
+/** The level, or this map's first if it hasn't got it: Borders hidden is the World's alone. */
 export const tierIn = (scope: GeoScope, tier: Tier): Tier => (TIERS[scope].includes(tier) ? tier : TIERS[scope][0]);
 export const PINPOINT_ROUND = 5;
 /** A region needs at least this many places to make a round. */
@@ -47,8 +47,8 @@ export const tierLine = (scope: GeoScope, tier: Tier, count: (tier: Tier) => num
 
 /**
  * The 53 not joined to another of the 212 by land, a bridge or a tunnel. A map without borders makes them no harder to find,
- * so No borders asks only the other 159 (WM, 24 Dec 2026). Singapore and Bahrain have a bridge; Cuba and Cyprus border only
- * bases and a buffer zone. A test holds this list to the map's facts.
+ * so Borders hidden asks only the other 159 (WM, 24 Dec 2026). Singapore and Bahrain have a bridge; Cuba and Cyprus
+ * border only bases and a buffer zone. A test holds this list to the map's facts.
  */
 const NOT_JOINED = new Set(
   (
@@ -172,7 +172,10 @@ export const pinpointPool = (scope: GeoScope, units: GeoUnitRecord[], tier: Tier
       (scope === 'china' && region === LARGER_ONLY ? unit.areaKm2.value >= LARGER_KM2 : inRegion(unit, scope, region)),
   );
 
-/** The levels with enough places for a round here. In Oceania only Papua New Guinea is joined to another, so it has no No borders. */
+/**
+ * The levels with enough places for a round here. In Oceania only Papua New Guinea is joined to another, so it has no
+ * Borders hidden.
+ */
 export const tiersFor = (scope: GeoScope, units: GeoUnitRecord[], region: RegionId): Tier[] =>
   TIERS[scope].filter((tier) => pinpointPool(scope, units, tier, region).length >= MIN_POOL);
 
@@ -189,8 +192,8 @@ export const chineseAsk = (unit: GeoUnitRecord, tier: Tier, rng: () => number): 
 
 /**
  * Where a setup's best score is kept. China's tiers changed on 11 Dec 2026: what was Hard (all 34, in
- * English) is now Easy, and what was Easy is now Easy with "Larger only", so their bests carry over.
- * Normal and Hard are new, so theirs start again.
+ * English) is now English (`easy`), and what was Easy is now that with "Larger only", so their bests carry over.
+ * Chinese and Short names are new, so theirs start again.
  */
 export const pinpointBestKey = (scope: GeoScope, tier: Tier, region: RegionId): string => {
   if (scope === 'world') return `pinpoint:world:${tier}:${region}`;

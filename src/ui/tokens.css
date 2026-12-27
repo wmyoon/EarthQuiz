@@ -150,7 +150,7 @@
   /* On a map or the globe, whatever the theme: a marker's white rim and point, the crosshair and its dark edge. */
   --color-on-map: #ffffff;
   --color-on-map-edge: rgba(0, 0, 0, 0.6);
-  /* The how-to-play drawing is printed on white in both themes, so its ink and pin are fixed. */
+  /* The how-to-play target has the medals' colours in both themes, so its ink and pin are fixed. */
   --color-diagram-ink: #1a1a1a;
   --color-diagram-pin: #1f4e8c;
   --color-sheen: rgba(255, 255, 255, 0.65);
@@ -209,7 +209,7 @@
   }
 }
 
-/* Legacy names used by styles.css, mapped onto the tokens (so the old rules restyle in one place). */
+/* Legacy names used by styles/, shell.css and dial.css, mapped onto the tokens (old rules restyle in one place). */
 :root {
   --bg-start: var(--color-bg);
   --bg-end: var(--color-bg);

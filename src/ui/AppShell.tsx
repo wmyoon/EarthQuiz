@@ -61,7 +61,7 @@ const SCOPES: Array<{ scope: GeoScope; label: string; local?: string }> = [
   { scope: 'china', label: 'China', local: '中国' },
 ];
 
-/** The same screen in the other scope (a place, a past day's region or Characters can't carry over). */
+/** The same screen in the other scope (a place, a region or Characters can't carry over). */
 export const inScope = (route: Route, scope: GeoScope): Route => {
   switch (route.name) {
     case 'learn':
@@ -80,7 +80,7 @@ export const inScope = (route: Route, scope: GeoScope): Route => {
     case 'flight':
       return { name: route.name, scope };
     case 'daily':
-      // The other region's summary if it's finished there, else its Home: never a Daily intro (WM, 10 Dec 2026).
+      // The other region's summary if it's finished there, else its Games: never a Daily intro (WM, 10 Dec 2026).
       return dailyInScope(scope, route.day);
     case 'pinpoint':
       return { name: 'pinpoint', scope, tier: tierIn(scope, route.tier), region: 'all' };
@@ -167,7 +167,7 @@ export const useInRound = (inRound: boolean): void => {
   }, [inRound]);
 };
 
-// The globe-and-arrow logo (WM, 7 Dec 2026), cut to a circle; 40 px since WM, 9 Dec 2026 (was 28), drawn from the 2000 px master at 192 px so it is sharp on 3× screens. Decorative: the link around it is labelled.
+// The globe-and-pin logo (WM, 7 Dec 2026), cut to a circle; 40 px since WM, 9 Dec 2026 (was 28), drawn from the 2000 px master at 192 px so it is sharp on 3× screens. Decorative: the link around it is labelled.
 export const Logo = () => <img className="logo" src={logoUrl} alt="" width={40} height={40} decoding="async" />;
 
 const skipToContent = (): void => {
@@ -203,7 +203,7 @@ const GAME_SCREENS: Array<Route['name']> = ['classic', 'daily', 'pinpoint', 'rev
 /**
  * The top bar: the logo, the screen's name, the one World / 中国 switch and, in the top right corner, the gear that opens
  * Settings (WM, 26 Dec 2026; it stood before the switch). A game's start screen and summary have the speaker in the
- * gear's place, as its rounds do: with both, "EarthQuiz" is cut short on Play (16 Dec 2026). Mid-round the bar steps
+ * gear's place, as its rounds do: with both, "EarthQuiz" is cut short on Games (16 Dec 2026). Mid-round the bar steps
  * aside (shell.css).
  */
 export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (route: Route) => void }) => {

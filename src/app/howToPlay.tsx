@@ -1,7 +1,7 @@
 // How to play each game, for its intro window and its ? (ui/StartScreen). Written for someone who has never seen the
 // game (WM, 26 Dec 2026): what it is for is the title, then one line on a round, then what to do. Only how to play: no
-// scoring (WM, 13 Dec 2026). What leaving a question means is each game's note, under its steps. The Daily's own is
-// DailyRules.
+// scoring (WM, 13 Dec 2026). What leaving a question means is a game's note, under its steps (Pinpoint has none).
+// The Daily's own is DailyRules.
 import { CHOICE_SIZE, SPOT_SECONDS } from '../engine/choice';
 import { ALL_REGIONS, countOf, nameItAim, PINPOINT_ROUND, pinpointAim, placeWord } from '../engine/pinpoint';
 import { MAX_GUESSES } from '../engine/silhouette';
@@ -10,7 +10,7 @@ import type { HowTo } from '../ui/StartScreen';
 import { Kinds } from './DailyRules';
 
 const place = (scope: GeoScope): string => (scope === 'world' ? 'country' : 'province');
-/** What leaving costs, in the same words in every game: `what` is on screen when the player goes, `then` is what becomes of it. */
+/** What leaving costs, in the same words in every note: `what` is on screen when the player goes, `then` its fate. */
 const leaving = (what: string, then = 'is replaced by a new one'): string => `If you leave during a round, the ${what} you were on ${then}.`;
 
 export const howClassic = (scope: GeoScope, questions: number): HowTo => ({
@@ -20,7 +20,7 @@ export const howClassic = (scope: GeoScope, questions: number): HowTo => ({
   lead: `Unlimited rounds in the Daily’s format, for training: ${questions === 6 ? 'six' : 'five'} questions, each about a different ${place(scope)}.`,
   steps: [
     { title: 'Answer one question of each type', body: <Kinds scope={scope} /> },
-    { title: 'Type, choose or pin your answer', body: 'Pick names from a list, estimate numbers, and pin places on the map.' },
+    { title: 'Choose, estimate or pin your answer', body: 'Pick names from a list, estimate numbers, and pin places on the map.' },
     { title: 'Stuck? Take the hint', body: 'Or take your time: there is no clock.' },
   ],
   note: leaving('question'),

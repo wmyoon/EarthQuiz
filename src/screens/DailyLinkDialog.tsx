@@ -1,4 +1,4 @@
-// Opening a Daily from a link (a shared result, a bookmark, a typed address): Home, with this small dialog
+// Opening a Daily from a link (a shared result, a bookmark, a typed address): Games, with this small dialog
 // over it, so a new player sees where they are and can say no (WM, 10 Dec 2026, replacing the full-screen
 // intro). Shown each time such a link is opened; Not now just closes it.
 import { dailyNumber, msUntilNextDaily, utcDay } from '../engine/daily';

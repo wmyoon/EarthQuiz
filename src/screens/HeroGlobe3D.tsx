@@ -62,7 +62,7 @@ const HeroGlobe3D = ({
       atmosphere: token('--color-atmosphere', '#f6c9a8'),
       ring: token('--color-on-ocean', '#fff1e5'),
       lit: token('--color-target', '#990f3d'),
-      // A day's place: its answer's band and that band's ink for its edge, as the banner's squares have (.hero-place).
+      // A day's place: its answer's band and that band's ink for its edge, as the flat globe's have (.hero-place).
       marks: {
         great: { fill: token('--color-band-great', '#d4a72c'), edge: token('--color-band-great-ink', '#1d1a18') },
         good: { fill: token('--color-band-good', '#b9bec4'), edge: token('--color-band-good-ink', '#1d1a18') },
@@ -162,7 +162,7 @@ const HeroGlobe3D = ({
   const ringLng = ring?.point.lng;
   useEffect(() => globe?.setMarker(ringLat === undefined || ringLng === undefined ? null : { lat: ringLat, lng: ringLng }), [globe, ringLat, ringLng]);
 
-  // Turn to the chosen region (0.9 s); stop the idle spin once something is chosen.
+  // Turn to a new centre (0.9 s), as when the day's places come; no idle spin while a region is chosen.
   useEffect(() => {
     if (!globe) return;
     const was = shown.current;

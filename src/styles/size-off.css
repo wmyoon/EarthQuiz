@@ -1,0 +1,282 @@
+/* Size Off (WM, 24 Dec 2026; components/PairStage.tsx). The pair is on the maps' sea, its names in Quick Pick's window over the
+   foot. Each half of the screen is one button in three parts: its outline; the room for the name and figure that come under
+   it with the answer; and its half of the window, where the name is until then. */
+.pair-stage {
+  --pair-label: 4.75rem; /* a name on two lines, and its figure */
+  --pair-foot: max(0.5rem, env(safe-area-inset-bottom)); /* under the window */
+  isolation: isolate; /* the confetti falls in front of it all */
+  min-height: calc(var(--spot-window) + var(--pair-label) + 9rem);
+  background: var(--color-ocean);
+  forced-color-adjust: none; /* the land would be lost on a sea of the system's colour */
+}
+.pair {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pair-option {
+  position: relative; /* for the line between the two */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) var(--pair-label) calc(var(--spot-window) + var(--pair-foot));
+  align-items: stretch; /* Safari on iOS 18 starts a button's parts at its top, which leaves the outline's box no height */
+  padding: 0;
+  color: var(--color-on-ocean);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent; /* the shading below instead of iOS's grey flash */
+}
+.pair-option[aria-disabled='true'] {
+  cursor: default;
+}
+.pair-option + .pair-option::before {
+  content: '';
+  position: absolute;
+  inset: 0.75rem auto calc(var(--spot-window) + var(--pair-foot) + 0.75rem) 0;
+  width: 1px;
+  background: color-mix(in srgb, var(--color-on-ocean) 22%, transparent);
+}
+.pair-box {
+  position: relative;
+  display: block;
+  min-width: 0;
+  min-height: 0;
+}
+.pair-option > .pair-box {
+  margin: 0.6rem 0.35rem 0.3rem;
+}
+.pair-outline {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* Land in the maps' colours, with an edge of the same, or strings of small islands (the Bahamas, Fiji) are lost on the sea.
+   The edge keeps its width while the reveal shrinks the shape (--zoom). Not by vector-effect: Safari then leaves specks of the
+   larger shape behind on the sea. */
+.pair-shape {
+  --land: var(--color-land);
+  fill: var(--land);
+  stroke: var(--land);
+  stroke-width: calc(var(--edge, 1px) / var(--zoom, 1));
+  stroke-linejoin: round;
+}
+.pair-outline.right > .pair-shape {
+  --land: var(--color-target);
+  stroke: var(--color-target-edge);
+  --edge: 2px;
+  paint-order: stroke; /* the edge goes behind the land: over it, it hides small islands' colour */
+}
+/* In the dark that edge is the sea's own colour, which parts neighbours on a map. Here it would eat into small islands
+   (the Maldives), so the land keeps its own. */
+@media (prefers-color-scheme: dark) {
+  .pair-outline.right > .pair-shape {
+    stroke: var(--land);
+    --edge: 1px;
+  }
+}
+/* The other place's people are the comparison: its land steps back behind them. */
+.pair-outline.population.other > .pair-shape {
+  --land: color-mix(in srgb, var(--color-land) 58%, var(--color-ocean));
+}
+/* An island that is partly grey on the maps (Cyprus): the whole of it, grey, under the part that isn't. */
+.pair-outline > .pair-shape.partly {
+  --land: var(--color-context-land);
+}
+.pair-outline pattern {
+  fill: var(--color-ocean);
+}
+.people-row {
+  fill: var(--color-on-ocean);
+  stroke: var(--color-ocean);
+  stroke-width: 1.4;
+  paint-order: stroke;
+}
+.pair-outline > .outline-loading {
+  fill: var(--color-on-ocean);
+}
+.pair-name {
+  font-family: var(--font-display);
+  font-weight: var(--weight-display);
+  line-height: 1.12;
+}
+.pair-text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  justify-items: center;
+  gap: 0.1rem;
+  padding: 0 0.25rem;
+  font-size: 1.25rem;
+  text-align: center;
+}
+.pair-value {
+  font-size: var(--text-sm);
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.pair-value b {
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+.pair-tick {
+  display: inline-grid;
+  place-items: center;
+  width: 1.25em;
+  height: 1.25em;
+  margin-left: 0.15em;
+  border-radius: 50%;
+  font-size: 0.85em;
+  font-weight: var(--weight-strong);
+  line-height: 1;
+  color: var(--color-bg);
+  background: var(--color-correct);
+}
+.pair-tick.wrong {
+  color: inherit;
+  background: none;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+/* Just inside the window's edge. */
+.pair-pick {
+  grid-row: 3;
+  box-sizing: border-box;
+  height: calc(var(--spot-window) - 2 * var(--line-w));
+  margin: var(--line-w) 0 0 calc(0.5rem + var(--line-w));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.3rem;
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+  font-size: 1.5rem;
+  text-align: center;
+  color: var(--color-ink);
+}
+.pair-option + .pair-option > .pair-pick {
+  margin: var(--line-w) calc(0.5rem + var(--line-w)) 0 0;
+  border-left: var(--line-w) solid var(--color-line);
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+}
+.pair-pick > .metric-icon {
+  width: 1.75rem;
+  height: 1.75rem;
+  color: var(--color-accent);
+}
+@media (hover: hover) {
+  .pair-option:hover > .pair-pick {
+    background: var(--color-surface-2);
+  }
+}
+/* While the finger is down, so a press shows at once, as on a name in Quick Pick. */
+.pair-option:active > .pair-pick {
+  background: var(--color-surface-2);
+}
+/* The ring is round the name; once that has gone, round the outline, in a colour that shows on the sea. */
+.pair-option:focus-visible {
+  outline: 0;
+}
+.pair-option:focus-visible > .pair-pick {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -4px;
+}
+.pair-option[aria-disabled='true']:focus-visible > .pair-box {
+  outline: 2px solid var(--color-on-ocean);
+}
+/* Under the names until there is an answer to hold. */
+.pair-window:empty {
+  z-index: 1;
+}
+/* "The Central African Republic is 12× the size of Bosnia and Herzegovina": two even lines. */
+.pair-said p > span,
+.last-pair > figcaption {
+  text-wrap: balance;
+}
+/* A new best: gold, with a sheen across it once. */
+.pair-window.record {
+  background: var(--color-medal-gold) linear-gradient(105deg, transparent 35%, var(--color-sheen) 50%, transparent 65%) no-repeat;
+  background-size: 250% 100%;
+  background-position: 120% 0;
+  animation: banner-sheen 900ms ease-out 150ms backwards;
+}
+.pair-window.record .pair-said :is(p, strong) {
+  color: var(--color-band-great-ink);
+}
+@keyframes banner-sheen {
+  from { background-position: -60% 0; }
+}
+/* Why a new pair is here: in the room the answer will take, over the line between the two. */
+.pair-stage > .away-note {
+  position: absolute;
+  inset: auto 0 calc(var(--spot-window) + var(--pair-foot) + 1rem);
+  z-index: 2;
+  width: fit-content;
+  margin-inline: auto;
+  padding-inline: 0.5rem;
+  color: var(--color-on-ocean);
+  background: var(--color-ocean);
+  pointer-events: none;
+}
+/* On the results: the pair that ended the chain, where the chain itself leaves it room. */
+.round-summary .quiz-card > .last-pair {
+  container-type: size;
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: 16rem;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0.35rem;
+}
+.last-pair > figcaption {
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
+}
+.last-pair-sea {
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  color: var(--color-on-ocean);
+  background: var(--color-ocean);
+  forced-color-adjust: none;
+}
+.last-pair-side {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  padding: 0.4rem 0.25rem;
+}
+.last-pair .pair-text {
+  gap: 0;
+  font-size: 1.0625rem;
+}
+/* A small iPhone (375×548) has room for the pair without the sentence, which the figures say too. With less, there is neither. */
+@container (max-height: 150px) {
+  .last-pair > figcaption {
+    display: none;
+  }
+}
+@container (max-height: 130px) {
+  .last-pair > .last-pair-sea {
+    display: none;
+  }
+}
+/* The narrowest phones (320). */
+@container app (max-width: 340px) {
+  .pair-pick {
+    font-size: 1.1875rem;
+  }
+  .pair-text {
+    font-size: 1.0625rem;
+  }
+  .pair-value,
+  .pair-said p {
+    font-size: 0.75rem;
+  }
+  .pair-said {
+    gap: 0.5rem;
+  }
+}

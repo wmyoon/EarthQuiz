@@ -11,7 +11,7 @@ import type { AnswerKeys, KeyQuestion, KeyUnit, ScopeKeys } from '../server/answ
 /**
  * Days ahead covered by one deploy. A Daily past the last day can't be posted until the next deploy. A year
  * (OPS-1, 14 Dec 2026; was 60): the scheduled check that warns about it stops after 60 days without activity
- * in the repository, so the keys must outlast it. About 1 MB gzipped, of the Function's 3 MB.
+ * in the repository, so the keys must outlast it. About 1.2 MB gzipped, of the Function's 3 MB.
  */
 export const KEY_DAYS_AHEAD = 365;
 

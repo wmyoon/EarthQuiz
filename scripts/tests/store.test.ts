@@ -143,7 +143,7 @@ export const storeTests: TestCase[] = [
       const rec = (day: string) => ({ scope: 'world' as const, day, number: 1, dimensions: [], unitIds: [], scores: [5000], max: 5000, completedAt: '' });
       recordDaily(rec('2026-12-01'), '2026-12-01');
       const q = [0, 1, 2, 3, 4].map((i) => ({ dimension: 'capital' as const, unitId: `U${i}` }));
-      // Started 12-03 before midnight, still unfinished on 12-04; nothing played on 12-02 (no freeze).
+      // Started 12-03 before midnight, still unfinished on 12-04; nothing finished on 12-03 (no freeze).
       recordDaily(rec('2026-12-02'), '2026-12-02');
       saveDailyProgress('world', '2026-12-03', { scope: 'world', mode: 'daily', day: '2026-12-03', startedDay: '2026-12-03', questions: q, index: 1, results: [], isRetry: false });
       assert(pendingYesterdayDaily('world', '2026-12-04') !== null, 'offered on 12-04');

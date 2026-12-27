@@ -71,7 +71,7 @@ export const xpByDay = (history: HistoryEntry[], days: number, today: string): A
   });
 };
 
-/** About how many more rounds reach the next level, at the average XP of the last 10 rounds. */
+/** About how many more rounds reach the next level, at the average XP of those of the last 10 that earned any. */
 export const roundsToNextLevel = (info: LevelInfo, history: HistoryEntry[]): number | null => {
   const recent = history.slice(-10).filter((h) => h.xp > 0);
   if (!recent.length) return null;

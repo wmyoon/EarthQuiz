@@ -25,7 +25,7 @@ export interface D1Database {
 
 /** Bindings and secrets of the Pages project (wrangler.toml, written at deploy time; see README). */
 export type Env = {
-  /** Missing until WM creates the databases: every /api route then answers 503. */
+  /** Missing where the deploy has no database: every /api route then answers 503. */
   DB?: D1Database;
   /** Secret key for hashing IP addresses in the rate limits (Pages secret). See server/rateLimit.ts. */
   IP_HASH_SECRET?: string;

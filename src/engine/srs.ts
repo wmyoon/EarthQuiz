@@ -50,7 +50,7 @@ const fromCard = (card: Card): StoredCard => ({
 
 const GRADE: Record<SrsRating, Grade> = { again: Rating.Again, hard: Rating.Hard, good: Rating.Good, easy: Rating.Easy };
 
-/** Schedules a card after an answer. `knewIt` is the question's isCorrect (exact name, pin within 1% of D…). */
+/** Schedules a card after an answer. `knewIt` is the question's isCorrect (exact name, pin within a 9's distance…). */
 export const reviewCard = (stored: StoredCard | undefined, result: QuestionResult, now = new Date()): StoredCard => {
   const card = stored ? toCard(stored) : createEmptyCard(now);
   const recalled = srsRating(result.rawScore, result.hintUsed, result.isCorrect);
@@ -136,7 +136,7 @@ export const buildReviewQuestions = (
 
 /**
  * Picker weight for a place from its cards: a due card brings it back more often, a well-known one
- * (nothing due for a while) rests, an unseen place is slightly favoured. Replaces the old ad-hoc
+ * (nothing due for a while) rests. Null for a place with no cards: the picker then uses the older
  * history weighting.
  */
 export const unitSrsWeight = (cards: Record<string, StoredCard>, scope: GeoScope, unitId: string, now = new Date()): number | null => {

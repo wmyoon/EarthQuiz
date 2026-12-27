@@ -1,8 +1,8 @@
-/* The closed beta: welcome screen, detail page, Results section, leagues and boards. Tokens only. */
+/* The closed beta: welcome, detail page, sheets, see-through windows, feedback, leagues and boards. Tokens only. */
 
 /*
- * The join prompt: a small see-through window over Home (Home stays visible and inert behind it). The
- * card is mostly opaque, so its text keeps AA contrast whatever the globe shows through.
+ * The join prompt: a small see-through window over Games or Home (which stays visible and inert behind it). The
+ * card is mostly opaque, so its text keeps AA contrast whatever shows through.
  */
 .beta-behind {
   display: contents;
@@ -291,7 +291,7 @@ html[data-keyboard] .beta-sheet .beta-form > .actions-row .button {
   margin-top: var(--space-3);
 }
 .welcome-text > .welcome-import {
-  margin-bottom: var(--space-2); /* its button isn't pressed against the line above Back and Confirm */
+  margin-bottom: var(--space-2); /* its button isn't pressed against the line above Back and Join the league */
 }
 .welcome-text .welcome-import p {
   margin: 0;

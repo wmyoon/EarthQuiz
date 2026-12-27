@@ -144,7 +144,7 @@ const PairOutline = ({ shape, box: { w, h }, metric, scale, result, zoom = 1, ro
   );
 };
 
-/** A place's name; a Chinese one is a line of its own under it (styles.css). */
+/** A place's name; a Chinese one is a line of its own under it (styles/quick-pick.css). */
 const PlaceName = ({ unit }: { unit: GeoUnitRecord }) => (
   <span className="pair-name">
     {shortEnglishName(unit.name)}
@@ -273,7 +273,7 @@ export const PairStage = ({ pair, shapes, choice, figure, unitName, question, no
   );
 };
 
-/** On the results, where there is room for it (styles.css): the pair that ended the chain, to scale. */
+/** On the results, where there is room for it (styles/size-off.css): the pair that ended the chain, to scale. */
 export const LastPair = ({ caption, ...props }: PairProps & { caption: string }) => {
   const { pair, shapes } = props;
   const [boxRef, box] = useBox();

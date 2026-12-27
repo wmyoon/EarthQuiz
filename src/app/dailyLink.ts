@@ -1,6 +1,6 @@
 // Where a Daily's address leads when it carries no /play or /resume (WM, 10 Dec 2026): the full-screen
 // Daily intro is gone. A finished Daily shows its summary; a Daily this tab was playing (a refresh) goes
-// straight back into its question; anything else opens Home with a small dialog over it.
+// straight back into its question; anything else opens Games with a small dialog over it.
 import { utcDay } from '../engine/daily';
 import { loadDaily, loadDailyProgress } from '../store/progress';
 import type { GeoScope } from '../types';
@@ -43,11 +43,11 @@ export type DailyLinkTarget = 'summary' | 'resume' | 'dialog' | 'home';
 export const dailyLinkTarget = (scope: GeoScope, day: string): DailyLinkTarget => {
   const record = loadDaily(scope, day);
   if (record?.results?.length) return 'summary';
-  if (record) return 'home'; // played on an older version (no summary kept): Home's tile shows the score
+  if (record) return 'home'; // played on an older version: no summary was kept, so Games
   if (loadDailyProgress(scope, day) && playingHere(scope, day)) return 'resume';
   return 'dialog';
 };
 
-/** World / 中国 on a Daily: the other region's summary if it's finished there, else its Home. Never an intro. */
+/** World / 中国 on a Daily: the other region's summary if it's finished there, else its Games. Never an intro. */
 export const dailyInScope = (scope: GeoScope, day: string): Route =>
   dailyLinkTarget(scope, day) === 'summary' ? { name: 'daily', scope, day } : { name: 'home', scope };

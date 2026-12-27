@@ -1,4 +1,4 @@
-// In a round the question's card fills the phone's screen and ends in its button, at the foot (styles.css: .pinned).
+// In a round the question's card fills the phone's screen and ends in its button, at the foot (styles/round.css: .pinned).
 // The map takes what the rest leaves: the screen less the question above it and the button below, whatever they come
 // to. A long place name ("Bosnia and Herzegovina") wraps the question onto a second line, and the Daily has a clock
 // over Hint: `useRoom` measures what's actually on screen, so the whole question fits and the button never moves.

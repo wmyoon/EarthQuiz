@@ -93,7 +93,8 @@ export const leave = async (ctx: Ctx): Promise<Response> => {
 };
 
 /**
- * Someone not in the beta opened the data policy, saw the join window, or chose Not now (WM, 10 Dec 2026):
+ * Someone not in the beta opened the data policy, saw the join window, or chose Not now (WM, 10 Dec 2026), or came
+ * by a league's invitation or a shared result:
  * one more in the day's total. No key, and deliberately no rate limit by address, as that would keep a
  * scrambled address for someone who hasn't joined; the day's total just stops at VISIT_COUNT_MAX.
  */

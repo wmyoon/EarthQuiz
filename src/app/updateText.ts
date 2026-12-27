@@ -1,4 +1,4 @@
-// What an update says as it goes: on Play's notice (screens/UpdateNotice.tsx) and on the note that this copy is too
+// What an update says as it goes: on the notice (screens/UpdateNotice.tsx) and on the note that this copy is too
 // old for the server (ui/OutdatedNote.tsx).
 export const UPDATE_TEXT = {
   ready: 'A new version is ready',

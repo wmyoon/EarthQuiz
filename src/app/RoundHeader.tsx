@@ -8,7 +8,7 @@ import { RoundMarks } from './RoundMarks';
 
 type Props = {
   scope: GeoScope;
-  /** "Classic", "Daily #12 · 8 Dec", "Pinpoint · Well-known", "Review". */
+  /** "Free Practice", "Daily #12 · 8 Dec", "Pinpoint · Well-known", "Review". */
   title: string;
   isRetry: boolean;
   /** False on the summary ("Done"). */
@@ -17,7 +17,7 @@ type Props = {
   total: number;
   /** Results so far, with the answer on screen once it's in. */
   liveRoundResults: QuestionResult[];
-  /** A button for how to play (the Daily's ?). */
+  /** A button for how to play (the ?). */
   help?: ReactNode;
   /** In a round: the ← asks before leaving. */
   leave?: Leave;

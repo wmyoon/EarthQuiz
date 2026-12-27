@@ -40,6 +40,7 @@ import { answerCount, holdAnswer } from '../beta/answers';
 import { medalsWon, recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
 import { awardPracticeXp, loadBest, loadSettings, recordBest, saveSettings } from '../store/progress';
+import { readSavedRun, writeSavedRun } from '../store/savedRuns';
 import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
 import { GeoScope, GeoUnitRecord } from '../types';
 import { useInRound } from '../ui/AppShell';
@@ -56,6 +57,7 @@ import { chipWords, ScoreChip } from '../ui/ScoreChip';
 import { play } from '../ui/sound';
 import { howCapitalFlight } from '../app/howToPlay';
 import { GameIntro, HelpButton, skipsStart } from '../ui/StartScreen';
+import { useIntroWindow } from '../ui/useIntroWindow';
 import { hasWebGL, isLowPower, prefersReducedMotion } from '../surfaces/capability';
 import { loadWorldLand } from '../surfaces/landLoader';
 import { untilReloaded } from '../ui/Recovery';
@@ -64,12 +66,11 @@ import { MiniGlobe } from './MiniGlobe';
 
 const FlightGlobe3D = lazy(() => import('./FlightGlobe3D').then(untilReloaded));
 
-const SAVE_KEY = 'geofusion-flight-round';
 const KEYS = ['1', '2', '3', '4'];
 /** China's globe: the whole country, twice as big, as in Silhouette's reveal. */
 const CHINA_MIDDLE = { lng: 104, lat: 36 };
 
-/** The globe's box: the drawn globe's size, so nothing moves when the reveal's 3D globe takes its place. */
+/** px: the least the globe's box measures. The drawn globe and the reveal's 3D one share it, so nothing moves. */
 const GLOBE_PX = 200;
 
 /**
@@ -90,24 +91,13 @@ const lastLevel = (scope: GeoScope): FlightLevel => {
   return loadBest(flightBestKey(scope, 'medium')) === null && loadBest(`flight:${scope}`) === null ? FLIGHT_LEVELS[scope][0] : 'medium';
 };
 
-const readSaved = (scope: GeoScope): Saved | null => {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(SAVE_KEY) ?? 'null') as Saved | null;
-    if (!saved || saved.scope !== scope || !Array.isArray(saved.questions) || !Array.isArray(saved.picks) || typeof saved.runId !== 'string') return null;
-    const newest = latestRun(saved);
-    return newest.gone || newest.picks.filter(Boolean).length >= newest.questions.length ? null : newest;
-  } catch {
-    return null;
-  }
-};
-const writeSaved = (saved: Saved | null): void => {
-  try {
-    if (saved) sessionStorage.setItem(SAVE_KEY, JSON.stringify(saved));
-    else sessionStorage.removeItem(SAVE_KEY);
-  } catch {
-    // resume just isn't offered
-  }
-};
+const readSaved = (scope: GeoScope): Saved | null =>
+  readSavedRun<Saved>(
+    'flight',
+    (saved) => saved.scope === scope && Array.isArray(saved.questions) && Array.isArray(saved.picks),
+    (round) => round.picks.filter(Boolean).length >= round.questions.length,
+  );
+const writeSaved = (saved: Saved | null): void => writeSavedRun('flight', saved);
 
 const newSeed = (): number => Date.now() % 2_147_483_647;
 
@@ -136,13 +126,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
   const byId = useMemo(() => new Map((units ?? []).map((unit) => [unit.id, unit])), [units]);
   const pointOf = useMemo(() => new Map(pool.map((c) => [c.id, c.point])), [pool]);
 
-  const [intro, setIntro] = useState(false);
-  const [opened, setOpened] = useState(false);
-  const introUp = useRef(false);
-  introUp.current = intro;
-  useEffect(() => () => {
-    if (introUp.current) writeSaved(null);
-  }, []);
+  const { intro, setIntro, opened, setOpened } = useIntroWindow('flight');
   const [round, setRound] = useState<Saved | null>(null);
   const [savedForResume, setSavedForResume] = useState<Saved | null>(() => readSaved(scope));
   const [best, setBest] = useState<Best>({ best: null, isNew: false });
@@ -202,7 +186,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
     onNavigate({ name: 'home', scope });
   };
 
-  // Opened from Play: a game left under way carries on; otherwise a new one, behind the window that says how to play.
+  // Opened from Games: a game left under way carries on; otherwise a new one, behind the window that says how to play.
   const autoStarted = useRef(false);
   useEffect(() => {
     if (!pool.length || autoStarted.current) return;
@@ -338,7 +322,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
     else firstRef.current?.focus({ preventScroll: true });
   }, [round?.index, picked, roundDone, intro]);
 
-  /** "Montevideo, Uruguay": the capital and its place. */
+  /** The capital's place, by its id: "Uruguay". */
   const placeOf = (id: string): string => {
     const unit = byId.get(id);
     return unit ? shortEnglishName(unit.name) : id;
@@ -347,7 +331,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
   const correct = round ? round.questions.filter((q, i) => round.picks[i] === q.answerId).length : 0;
 
   // The globe: before the pick, centred on the given capital, with only it marked; after, centred halfway to the
-  // answer, with a line to each choice. China always shows the whole country.
+  // answer, with a line to each choice. China's shows the whole country until the pick.
   const from = question ? pointOf.get(question.from.id) : undefined;
   const answerPoint = question ? pointOf.get(question.answerId) : undefined;
   const flights = useMemo(() => {

@@ -1,7 +1,9 @@
-// Rounds shared across tabs (src/store/round.ts mergeForward, src/store/sharedRun.ts).
+// Rounds shared across tabs (src/store/round.ts mergeForward, src/store/sharedRun.ts), and the ones each game keeps in
+// its own tab (src/store/savedRuns.ts).
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import { loadDailyProgress, saveDailyProgress } from '../../src/store/progress.ts';
 import { mergeForward, SavedRound } from '../../src/store/round.ts';
+import { hasSavedRun, readSavedRun, writeSavedRun } from '../../src/store/savedRuns.ts';
 import { advanceRun, latestRun, newRunId, publishRun, readSharedRun, runGone } from '../../src/store/sharedRun.ts';
 import { TestCase, assertEqual, assert, memoryStorage } from './harness.ts';
 
@@ -67,6 +69,64 @@ export const sharedRunTests: TestCase[] = [
       assert(!runGone(open.runId) && readSharedRun(open.runId) !== null, 'a round in progress survives 40 finished games');
       for (let i = 0; i < 61; i += 1) publishRun({ runId: newRunId(), v: 0 });
       assert(runGone(open.runId), 'only dropped once 60 other rounds are open');
+    },
+  },
+  {
+    name: "A game's round left in its tab: read back as it was, or as another tab has moved it on; otherwise nothing",
+    run: () => {
+      memoryStorage();
+      const data = new Map<string, string>();
+      const tab = {
+        getItem: (key: string) => data.get(key) ?? null,
+        setItem: (key: string, value: string) => void data.set(key, value),
+        removeItem: (key: string) => void data.delete(key),
+      } as unknown as Storage;
+      const inTab = globalThis as unknown as { sessionStorage?: Storage };
+      const before = inTab.sessionStorage;
+      inTab.sessionStorage = tab;
+      try {
+        type Round = { runId: string; v: number; scope: string; items: Array<{ done?: boolean }>; gone?: boolean };
+        const readIt = (scope = 'world'): Round | null =>
+          readSavedRun<Round>(
+            'silhouette',
+            (saved) => saved.scope === scope && Array.isArray(saved.items),
+            (round) => round.items.every((item) => item.done),
+          );
+        assertEqual(readIt(), null, 'nothing saved');
+        const round: Round = { runId: newRunId(), v: 0, scope: 'world', items: [{}, {}] };
+        publishRun(round);
+        writeSavedRun('silhouette', round);
+        // The key is where players' rounds already are: a new one would lose a round under way at the update.
+        assertEqual(data.get('geofusion-silhouette-round'), JSON.stringify(round), 'kept whole, under its own key');
+        assertEqual(JSON.stringify(readIt()), JSON.stringify(round), 'read back as it was');
+        assert(hasSavedRun('silhouette', 'world'), 'and offered on its tile');
+        assertEqual(readIt('china'), null, "not the other map's");
+        assertEqual(
+          readSavedRun<Round>('flight', () => true, () => false),
+          null,
+          "not another game's",
+        );
+        const later = advanceRun(round, { items: [{ done: true }, {}] }); // another tab
+        assertEqual(JSON.stringify(readIt()), JSON.stringify(later), 'as another tab has moved it on');
+        advanceRun(later, { items: [{ done: true }, { done: true }] });
+        assertEqual(readIt(), null, 'over in another tab');
+        for (const broken of ['{', 'null', '7', '[]', '{"scope":"world","items":[]}', '{"runId":"x","scope":"world"}', '{"runId":"x","v":0,"scope":"world","items":[null]}']) {
+          data.set('geofusion-silhouette-round', broken);
+          assertEqual(readIt(), null, `not a round: ${broken}`);
+        }
+        const old: Round = { ...round, runId: '1-aaaaaa' };
+        writeSavedRun('silhouette', old);
+        for (let i = 0; i < 40; i += 1) publishRun({ runId: newRunId(), v: 0, finished: true });
+        assertEqual(readIt(), null, 'pushed out of storage by later games');
+        writeSavedRun('silhouette', null);
+        assertEqual(data.has('geofusion-silhouette-round'), false, 'put away');
+        // Storage that can't be used (private browsing): no round to carry on, and no error.
+        inTab.sessionStorage = new Proxy({}, { get: () => () => { throw new Error('blocked'); } }) as Storage;
+        writeSavedRun('silhouette', round);
+        assertEqual(readIt(), null, 'storage blocked');
+      } finally {
+        inTab.sessionStorage = before;
+      }
     },
   },
 ];

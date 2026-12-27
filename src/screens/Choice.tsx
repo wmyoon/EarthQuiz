@@ -1,7 +1,7 @@
 // Quick Pick (Phase 3g, WM #10): a map highlights one place; pick its name from four. See engine/choice.ts
 // for how the four are chosen fairly. 10 seconds a question (WM, 8 Dec 2026; was 20): a right name scores for the time left (5,000
-// within the first second, then falling to 0), a wrong one or none scores 0 (WM, 7 Dec 2026). A pick is recognition, so it
-// schedules Review gently and earns no Passport stamp.
+// within the first second, then a mark less a second, never under 1), a wrong one or none 0 (WM, 7 Dec 2026).
+// A pick is recognition, so it schedules Review gently and earns no Passport stamp.
 import { ScoreChip } from '../ui/ScoreChip';
 import { MARK_MAX, markOf, marksBestKey, scoreBand } from '../engine/scoring';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -55,14 +55,14 @@ const seconds = (ms: number): string => `${(Math.min(ms, SPOT_SECONDS * 1000) / 
 
 /**
  * The level Quick Pick was last played at, where it starts again. It has been kept only since the levels came (WM, 23 Dec
- * 2026): someone with a best from before them was playing what is now Most, and goes on with it until they choose.
+ * 2026): someone with a best from before them was playing what is now `medium`, and goes on with it until they choose.
  */
 const lastLevel = (): ChoiceLevel => {
   const before = `nameit:world:${ALL_REGIONS}`;
   return loadSettings().nameLevel ?? ((loadBest(marksBestKey(before)) ?? loadBest(before)) === null ? 'easy' : 'medium');
 };
 
-/** Quick Pick's setup, in the window before a round (WM, 23 Dec 2026): which countries, as in Pinpoint, less its All. */
+/** Quick Pick's setup, in the window before a round (WM, 23 Dec 2026): which countries: Pinpoint's first two tiers. */
 const ChoiceSetup = ({ units, level, onChange }: { units: GeoUnitRecord[]; level: ChoiceLevel; onChange: (level: ChoiceLevel) => void }) => {
   const measure = useMeasure();
   return (
@@ -135,7 +135,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   const setup = levels ? level : playRegion === ALL_REGIONS ? undefined : playRegion;
   useRoundRecord(round && !done && !waiting ? { roundId, mode: 'nameit', scope, questions: round.length, answered: picks.length, setup } : null);
 
-  // A round left under way (WM, 13 Dec 2026): kept for this tab, carried on from Play, where its tile says so.
+  // A round left under way (WM, 13 Dec 2026): kept for this tab, carried on from Games, where its tile says so.
   // A question left unanswered counts as time's up, so leaving can't be used to look a place up; so does one
   // on screen while the page is hidden a few seconds (WM, 20 Dec 2026).
   const saved = useMemo(() => (registry && !round ? readSavedChoice(scope, playRegion) : null), [registry, round, scope, playRegion]);
@@ -197,7 +197,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     shownAt.current = how === 'held' ? Number.MAX_SAFE_INTEGER : performance.now() + (how === 'beat' ? READY_MS : 0);
   };
 
-  // Opened from Play: a round left under way carries on; otherwise a new one is drawn at once, held behind the
+  // Opened from Games: a round left under way carries on; otherwise a new one is drawn at once, held behind the
   // window that says how to play. With that window skipped, "Ready" shows for a beat first; a link that asks to
   // start straight away does.
   const autoStarted = useRef(false);
@@ -320,7 +320,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     const right = results.filter((r) => r.isCorrect).length;
     const recorded = recordScoredRound(scope, questions, results, collected.roundXp, { scope, mode: 'choice', score: right, max: results.length, marks: score, outOf: results.length * MARK_MAX, note: `${right} of ${results.length} right` });
     setXp(recorded);
-    // The best in marks, afresh beside the old one in points, which is never converted. Most keeps the one from before
+    // The best in marks, afresh beside the old one in points, never converted. `medium` keeps the one from before
     // there were levels, when it was what every round asked.
     const result = recordBest(marksBestKey(`nameit:${scope}:${playRegion}${levels && level === 'easy' ? ':easy' : ''}`), score);
     setBest({ best: result.isNew ? score : result.previous, isNew: result.isNew && result.previous !== null });

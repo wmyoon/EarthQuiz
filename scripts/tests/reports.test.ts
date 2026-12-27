@@ -1,5 +1,5 @@
-// The reports site (reports/): who it lets in, that it only reads, that testers' text is only ever text, and
-// that its figures are right. Run by scripts/run-tests.ts.
+// The reports site (reports/): who it lets in, that its pages only read and its buttons change only what they say,
+// that testers' text is only ever text, and that its figures are right. Run by scripts/run-tests.ts.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -1038,7 +1038,7 @@ export const reportsTests = [
       for (const shown of ['<option value="capital" selected>Capital</option>', 'Daily, World, Capital: every answer', '<strong>11</strong> of 12 answers had full marks', 'A place is listed from 5 answers:']) check(one.includes(shown), shown);
       for (const absent of ['id="kinds"', 'id="estimates"', '>Kind</a>']) check(!one.includes(absent), `one kind: no ${absent}`);
 
-      // Review: remembered or not, by how long since the place was last asked. Capital Flight's levels are what a question is worth.
+      // Review: remembered or not, by how long since the place was last asked. Capital Flight names its own levels.
       total('review', 'world', '', 'PER', 'capital', 10, 1, 0, '', 4);
       total('review', 'world', '', 'PER', 'area', 2, 1, 0, 'over', 2);
       const review = (asking: string, days: number, remembered: number, count: number): void => void db.sqlite.prepare("INSERT INTO review_totals VALUES (?, 'world', 'PER', ?, ?, ?, ?)").run(ANSWER_RULES, asking, days, remembered, count);

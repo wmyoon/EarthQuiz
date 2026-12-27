@@ -25,12 +25,12 @@ export type MapProjectionKind = 'world' | 'china';
 type WorldMapPickerProps = {
   units: GeoUnitRecord[];
   selectedPoint: Point | null;
-  /** `via` says whether a click/tap or the arrow keys placed the pin (Sprint answers clicks at once). */
+  /** `via` says whether a click/tap or the arrow keys placed the pin (Characters answers clicks at once). */
   onSelect: (point: Point, via?: 'pointer' | 'keyboard') => void;
   targetPoint?: Point;
   revealTarget?: boolean;
   highlightUnitId?: string;
-  /** Places drawn as already found (Sprint). */
+  /** Places drawn as already found (the parked Sprint). */
   foundIds?: Set<string>;
   ariaLabel?: string;
   interactive?: boolean;
@@ -41,13 +41,13 @@ type WorldMapPickerProps = {
   onSubmitRequest?: () => void;
   /** Screen-reader text describing where the pin currently is. */
   pinDescription?: string;
-  /** Geometries to fit the map to (default: the units). Sprint frames a region's core (Gate 2, R2-2). */
+  /** Geometries to fit the map to (default: the units). The parked Sprint framed a region's core (Gate 2, R2-2). */
   frameGeometries?: RegionGeometry[];
   /** Open showing the whole frame, even on a phone (no 1.4x start crop). */
   fitWhole?: boolean;
   /** Smallest height/width ratio for the frame; pads above and below to reach it (Gate 3, R2-4). */
   minAspect?: number;
-  /** On a phone, how tall the drawing should be (px): the frame gets sea above and below to reach it, and a
+  /** How tall the drawing should be (px): the frame gets sea above and below to reach it, and on a phone a
    *  world map opens zoomed so its land fills that height (WM, 7 Dec 2026: “reclaim the wasted space”). It is
    *  never taller: China's fixed shape is letterboxed on a short phone, where it pushed the page past the screen. */
   fillHeight?: number;
@@ -61,7 +61,7 @@ type WorldMapPickerProps = {
   coveredBy?: string;
   /** Non-quizzable land drawn for context so the map has no holes. */
   contextGeometries?: RegionGeometry[];
-  /** Only land and sea: no borders, no grey, no circle on a mainland (Pinpoint's No borders, until the answer is in). */
+  /** Only land and sea: no borders, grey, or circle on a mainland (Pinpoint's Borders hidden, until answered). */
   borderless?: boolean;
   /** Learn: capitals as dots; one with a name is the chosen place's, drawn larger and named (WM, 21 Dec 2026). */
   capitals?: Array<{ id: string; point: Point; name?: string }>;
@@ -472,7 +472,7 @@ export const WorldMapPicker = ({
   const selectedXY = selectedPoint ? project(selectedPoint, bounds) : null;
   const targetXY = revealTarget && targetPoint ? project(targetPoint, bounds) : null;
 
-  // On phones the true-proportion world map is short (~146 px at 390 px wide), so world questions
+  // On phones the true-proportion world map is short (~160 px at 390 px wide), so world questions
   // open zoomed around the map centre: at least 1.4x, and enough for the land to fill a taller frame.
   // The start view is the same for every question (no hint), and Reset still shows the whole world.
   const isNarrow = appWidth() <= 600;
@@ -492,7 +492,7 @@ export const WorldMapPicker = ({
     startY: 0,
   });
 
-  // New question (new target / cleared pin) -> back to the full map. Before paint, so a new frame never
+  // New question (new target / cleared pin) -> back to the start view. Before paint, so a new frame never
   // shows for a moment through the old view.
   useLayoutEffect(() => {
     if (!selectedPoint && !revealTarget) {

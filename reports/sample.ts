@@ -63,7 +63,7 @@ export const sampleDb = (now: number): NodeD1 => {
   NAMES.forEach((name, i) => {
     const id = sampleId(i);
     const joined = addDays(today, -26 + i * 3);
-    // The fifth stops after ten days; the others play on, some more than others.
+    // The fifth stops after five days; the others play on, some more than others.
     const stops = i === 4 ? addDays(joined, 5) : today;
     let last = joined;
     let streak = 0;

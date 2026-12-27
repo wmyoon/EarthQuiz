@@ -1,4 +1,4 @@
-// How a game starts (WM, 13 Dec 2026): Play opens the game with the Daily's see-through "How to play" window
+// How a game starts (WM, 13 Dec 2026): its tile opens the game with the Daily's see-through "How to play" window
 // over it and one button, Play. Under Play, "Skip this screen next time", in every game (WM, 19 Dec 2026), and
 // for that game only. A ? in the game brings the window back. The window is named after the game and what it is
 // for, and lists every level with what it asks (WM, 26 Dec 2026).
@@ -6,10 +6,10 @@
 //
 // Learn opens behind the same window (WM, 26 Dec 2026), shorter: what Learn is for and three things to do in it. It
 // comes up each time Learn is opened unless its box is ticked or Settings switches it off, and never over a place
-// opened from an answer or a link. Every other spec has it switched off (fixtures.ts).
+// opened from an answer or a link. The other specs have a tester with it switched off (fixtures.ts).
 import { expect, Page, test } from './fixtures';
 
-/** A game's button on Play: Classic's card, or a tile. */
+/** A game's button on Games: its tile. */
 const tile = (page: Page, name: string) => page.locator('main').getByRole('button', { name: new RegExp(`^${name}`) }).first();
 // A game's window is named after the game, then what the game is for; the Daily's is "How to play".
 const intro = (page: Page) => page.getByRole('dialog', { name: /^(How to play$|(Free Practice|Pinpoint|Quick Pick|Size Off|Silhouette|Capital Flight|Characters|Review) )/ });
@@ -371,7 +371,7 @@ test.describe('how a game starts', () => {
 });
 
 test.describe('Learn’s window', () => {
-  /** As a player has it: every other test has it switched off (fixtures.ts). */
+  /** As a player has it: the other specs' tester has it switched off (fixtures.ts). */
   const withWindow = (page: Page): Promise<void> =>
     page.addInitScript(() => {
       if (sessionStorage.getItem('seeded')) return;

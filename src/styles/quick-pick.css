@@ -1,0 +1,270 @@
+/* Quick Pick (Phase 3g). The map takes all that is left of the screen, to its edges on both sides and at the foot, with the four
+   names in a see-through window over it; after the pick the same window holds the answer and Next, at the same size, so
+   nothing moves and the place is never covered (WM, 23 Dec 2026). The app is a phone's width on every screen.
+   Size Off's screen is made the same way (WM, 24 Dec 2026): a rule for :is(.spot-…, .pair-…) is both games'. */
+.quiz-card:is(.spot, .bigger) {
+  --spot-window: 8.625rem; /* two rows of names, or the answer over Next */
+}
+.in-round.app-shell:has(:is(.spot-stage, .pair-stage)) {
+  padding-bottom: 0;
+}
+.in-round .quiz-card:is(.spot, .bigger):has(> :is(.spot-stage, .pair-stage)) {
+  gap: 0; /* the clock is the map's top edge */
+  padding-bottom: 0;
+  min-height: calc(100svh - 60px); /* the round bar above it, with the shell's padding and gap */
+}
+:is(.spot-stage, .pair-stage) {
+  position: relative;
+  flex: 1 1 0;
+  margin-inline: -0.75rem; /* the shell's padding and the card's */
+}
+.spot-stage {
+  min-height: calc(180px + var(--spot-window) + 1rem);
+  display: flex;
+  flex-direction: column;
+}
+.spot-map {
+  flex: 1 1 0;
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+  position: relative; /* for its button */
+}
+/* The map's button (SpotMap.tsx; WM, 26 Dec 2026): at its top right, clear of the window over its foot. */
+.spot-zoom {
+  position: absolute;
+  z-index: 2;
+  top: 0.5rem;
+  right: 0.5rem;
+}
+/* The glass of the window that lists places in the Daily (.pick-window). */
+:is(.spot-window, .pair-window) {
+  position: absolute;
+  z-index: 3;
+  inset: auto 0.5rem max(0.5rem, env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  height: var(--spot-window);
+  overflow: hidden;
+  border: var(--line-w) solid var(--color-line-strong);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--color-surface) 90%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow: var(--shadow-float);
+}
+.spot-window > .choice-options {
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+:is(.spot-answer, .pair-answer) {
+  box-sizing: border-box;
+  height: 100%;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem 0.75rem;
+}
+:is(.spot-answer, .pair-answer) > .button {
+  border-radius: var(--radius-md); /* as every button */
+  -webkit-tap-highlight-color: transparent;
+}
+/* Pressed, it darkens by itself: iOS's grey flash outlasts it, and would lie over the next question's names. */
+:is(.spot-answer, .pair-answer) > .button:active {
+  filter: brightness(0.85);
+}
+:is(.spot-said, .pair-said) {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+:is(.spot-said, .pair-said) p {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.1rem;
+  margin: 0;
+  line-height: 1.15;
+  font-size: var(--text-sm);
+  color: var(--color-ink);
+}
+:is(.spot-said, .pair-said) strong {
+  font-family: var(--font-display);
+  font-size: 1.3125rem;
+  font-weight: var(--weight-display);
+}
+.spot-tick {
+  flex: none;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-strong);
+  color: var(--color-correct);
+}
+/* A Chinese name is a line of its own under the English one, never broken between its characters (Gate 3, R6-2). */
+:is(.choice-option, .pair-name) .cjk {
+  display: block;
+  white-space: nowrap;
+}
+:is(.choice-option, .spot-said, .pair-name) .cjk {
+  font-family: var(--font-cjk);
+  font-size: 0.85em;
+  font-weight: 500;
+}
+/* Quick Pick in 中国: the name in Chinese alone, at 28 px (WM, 26 Dec 2026). Larger than it was under the English name,
+   and no more: at the size that filled its part of the panel (45 px) it looked comically large beside the question.
+   Two or three characters, on one line; on the narrowest phones (320) too, where three have 30 px at each side. */
+.choice-option.chinese-alone .cjk {
+  font-size: 1.75rem;
+  line-height: 1.1;
+}
+/* Capital Flight's list, once answered: a slot for the tick or the cross. */
+.choice-mark {
+  flex: none;
+  width: 1.2em;
+  margin-left: auto;
+  text-align: center;
+}
+/* SpotMap draws to the box's measured shape, so the svg fills it exactly. */
+.spot-map svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.spot-target {
+  fill: var(--color-target);
+  stroke: var(--color-target-edge);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+/* China's map shows the whole country and can't be zoomed, so its provinces are small: a fine edge, just above the
+   borders' 0.4 (WM, 11 Dec 2026). */
+.spot-map.china .spot-target {
+  stroke-width: 0.6;
+}
+/* A two-tone ring for specks: the outer edge contrasts with the ocean, the inner with land. */
+.spot-ring-edge {
+  fill: none;
+  stroke: var(--color-target-edge);
+  stroke-width: 6;
+}
+.spot-ring {
+  fill: none;
+  stroke: var(--color-target);
+  stroke-width: 3;
+}
+/* The question with the seconds left beside it, and the countdown under both: one height, running or stopped, so nothing
+   moves (WM, 7 Dec 2026). Size Off's has the chain's length there, and the chain under both. */
+:is(.spot-head, .pair-head) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.4rem 0.75rem;
+}
+:is(.spot-head, .pair-head) > h2 {
+  margin: 0;
+}
+.spot-timer {
+  display: contents;
+}
+.spot-timer-track {
+  grid-area: 2 / 1 / auto / -1;
+  height: 6px;
+  margin-inline: -0.75rem; /* as wide as the map under it */
+  background: var(--color-line);
+  overflow: hidden;
+}
+.spot-timer-fill {
+  display: block;
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  will-change: transform;
+  background: var(--color-clock-plenty);
+  transition: background-color 300ms;
+}
+.spot-timer-fill[data-left='low'] {
+  background: var(--color-clock-low);
+}
+.spot-timer-fill[data-left='last'] {
+  background: var(--color-clock-last);
+}
+.spot-timer-seconds {
+  grid-area: 1 / 2;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-display);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* Four names to pick from (ui/FourNames.tsx): one panel in four parts, each name in the middle of its own. */
+.choice-options {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  min-height: 8.625rem; /* room for two lines in every part, so nothing changes size from question to question */
+  overflow: hidden;
+  border: var(--line-w) solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.choice-option {
+  position: relative; /* for its key */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: var(--tap-min);
+  padding: 0.25rem 1.9rem; /* clear of the key at its side */
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: var(--weight-display);
+  line-height: 1.12;
+  color: var(--color-ink);
+  background: none;
+  border: 0 solid var(--color-line);
+  border-radius: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent; /* the shading below instead of iOS's grey flash */
+}
+/* The lines between them. */
+.choice-option:nth-child(even) {
+  border-left-width: var(--line-w);
+}
+.choice-option:nth-child(n + 3) {
+  border-top-width: var(--line-w);
+}
+/* The narrowest phones (320): the longest names keep to two lines, and the question to one beside the seconds. */
+@container app (max-width: 340px) {
+  .choice-option,
+  :is(.spot-said, .pair-said) strong {
+    font-size: 1.0625rem;
+  }
+  :is(.spot-head, .pair-head) > h2 {
+    font-size: 1.2rem;
+  }
+}
+.choice-option:focus-visible {
+  outline-offset: -4px; /* the panel's edge would cut it */
+}
+@media (hover: hover) {
+  .choice-option:hover:not([aria-disabled='true']) {
+    background: var(--color-surface-2);
+  }
+}
+/* While the finger is down, so a press shows at once (WM, 15 Dec 2026). It ends as the finger lifts, unlike iOS's :hover. */
+.choice-option:active:not([aria-disabled='true']) {
+  background: var(--color-surface-2);
+}
+/* A finger often slides a little as it taps. Where a question needs no scrolling, a touch on its buttons is only ever a
+   press (see ui/press.ts) or a pinch. On a shorter screen, or with very large text, dragging them still scrolls. */
+@media (min-height: 500px) {
+  .choice-option,
+  .pair-option,
+  :is(.spot-answer, .pair-answer) > .button {
+    touch-action: pinch-zoom;
+  }
+}

@@ -1,4 +1,5 @@
-// Routes (src/app/router.ts): retired modes, Results and Learn addresses.
+// Routes (src/app/router.ts) and where the site opens (src/app/frontDoor.ts): retired modes, Home, Results and Learn
+// addresses, links that start a game.
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import { frontDoor } from '../../src/app/frontDoor.ts';
 import { parseHash, routeHash } from '../../src/app/router.ts';

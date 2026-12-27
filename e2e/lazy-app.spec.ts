@@ -1,4 +1,4 @@
-// Classic, the Daily, Pinpoint and Review load on demand (A6): Home doesn't wait for them, and every
+// Free Practice, the Daily, Pinpoint and Review load on demand (A6): Games doesn't wait for them, and every
 // route that needs them still works from a cold load.
 import { expect, Page, test } from './fixtures';
 

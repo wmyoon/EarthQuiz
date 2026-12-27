@@ -3,8 +3,8 @@
 // three-globe's polygon layer makes a mesh and an outline for every polygon: ~1,360 islands and
 // mainlands, so ~2,700 draw calls a frame (5,400 with the invisible sides it also drew). One mesh and
 // one line set draw the same picture in a few dozen at most. The land is built off the main thread (landLoader.ts),
-// once per page load and once more, sharper, for questions, and shared by every globe (Play, questions, Passport);
-// each globe only gets its own colours.
+// once per page load and once more, sharper, for questions and close-ups, and shared by every globe (Home, questions,
+// Passport, Capital Flight); each globe only gets its own colours.
 import { RefObject, useEffect } from 'react';
 import type { GlobeMethods } from 'react-globe.gl';
 import { BufferAttribute, BufferGeometry, Camera, Color, DoubleSide, Frustum, LineBasicMaterial, LineSegments, LOD, Matrix4, Mesh, MeshBasicMaterial, Object3D, Sphere, Vector3 } from 'three';
@@ -90,7 +90,7 @@ export class LandLayer {
 
   /**
    * Leaves out the tiles nobody can see: those round the far side of the globe and, close in, those outside the picture.
-   * The sharper land has nearly four times the triangles, and drawn whole it more than halved the frame rate where there
+   * The sharper land has over twice the triangles, and drawn whole it more than halved the frame rate where there
    * is no graphics chip, as in the browser tests. Tiles next to each other go in one run, so there are few draw calls.
    */
   private chooseTiles(camera: Camera): void {

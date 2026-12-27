@@ -6,7 +6,6 @@ import {
   BRONZE_MARK,
   ESTIMATE_SCORING_TEXT,
   estimateRatio,
-  HINT_COST,
   knewItLocation,
   MARK_MAX,
   pinEdgesKm,
@@ -126,8 +125,6 @@ export const questionHint = (dimension: QuizDimension, unit: GeoUnitRecord, meas
 
   return magnitudeHint(...areaHint(unit.areaKm2.value, measure));
 };
-
-export const HINT_PENALTY_POINTS = HINT_COST;
 
 /**
  * How far out an estimate was, in the rule's own words: "1.52 times too big." Rounded up to a hundredth, so the
@@ -375,8 +372,8 @@ export const CLICK_TOLERANCE_KM = 30;
 /**
  * The place a click on a map means: the place under it, else the nearest place whose coast is within
  * CLICK_TOLERANCE_KM. A small island is mostly its drawn outline at map scale, and a click on that
- * outline must not count as "the sea" (Gate 2, R6-2). Sprint and Characters only: scored modes that
- * measure distance (Classic, Pinpoint) keep the strict border.
+ * outline must not count as "the sea" (Gate 2, R6-2). Only the unit tests use it now: Characters has resolveClick. Scored
+ * modes that measure distance (Classic, Pinpoint) keep the strict border.
  */
 export const unitNearPoint = (point: Point, units: GeoUnitRecord[], toleranceKm = CLICK_TOLERANCE_KM): GeoUnitRecord | null => {
   const inside = unitAtPoint(point, units);

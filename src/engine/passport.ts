@@ -1,7 +1,7 @@
 // Passport and medals (Phase 2g).
 //
 // Stamp: a place is stamped once it has been answered strongly (the question's "knew it": exact answer,
-// pin inside the border or within 1% of D, no hint) in two different question types on two different
+// pin inside the border or within knewItKm of it, no hint) in two different question types on two different
 // UTC days. A stamp is kept for good, even after later misses: it records what was shown, not a grade.
 //
 // Medal: per region, from the average of the last 10 scored answers on places in that region (any

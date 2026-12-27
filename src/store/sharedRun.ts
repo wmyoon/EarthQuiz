@@ -1,6 +1,6 @@
 // One run, shared by every tab that has it (Gate 2, R9-2).
 //
-// Silhouette, Bigger or Smaller and Characters keep their resume copy in sessionStorage, which
+// Silhouette, Size Off, Characters and Capital Flight keep their resume copy in sessionStorage, which
 // the browser copies into a duplicated tab. Reveal an answer in one copy, then score it in the other:
 // a free right answer. So every run has an id and a version, and each change is also published to
 // localStorage under that id. Before acting, a screen adopts any newer version of its run (another tab
@@ -87,7 +87,7 @@ export const advanceRun = <T extends Versioned>(state: T, change: Partial<Omit<T
   return next;
 };
 
-/** A run's shared state as stored (or null). For callers that merge rather than version (Classic). */
+/** A run's shared state as stored (or null). For callers that merge, not version (Classic, Pinpoint, Review). */
 export const readSharedRun = <T,>(runId: string): T | null => {
   try {
     return JSON.parse(localStorage.getItem(PREFIX + runId) ?? 'null') as T | null;

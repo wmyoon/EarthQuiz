@@ -27,7 +27,7 @@ export const LIMITS = {
   ],
   join: [{ who: 'ip', max: 20, per: 'hour' }],
   events: [
-    // A round sends its start, how far it has got (at most every 20 s) and its end.
+    // A round sends its start, how far it has got (at most every 10 s) and its end.
     { who: 'key', max: 240, per: 'hour' },
     { who: 'ip', max: 1000, per: 'hour' },
   ],
