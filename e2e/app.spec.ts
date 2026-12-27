@@ -1751,13 +1751,22 @@ test.describe('gate 1 fixes', () => {
   // The Daily offers no hint since 22 Dec 2026. One taken in a tab still running an older copy of EarthQuiz is saved
   // with the attempt all the same, and this tab follows it as before.
   test('N6 (round 3): a hint taken in another tab, on an older copy, shows and costs here too', async ({ page, context }) => {
+    test.setTimeout(120_000); // two 3D globes, drawn in software, on a day that opens with Location
     const today = new Date().toISOString().slice(0, 10);
+    // A tab saves its attempt again once the question can be answered (its outline or the globe has arrived). Later than
+    // the write below, that would put the hint back as it was (27 Dec 2026).
+    const settled = (tab: Page) =>
+      expect
+        .poll(() => tab.evaluate(() => Boolean((JSON.parse(sessionStorage.getItem('geo-fusion-round-in-progress') ?? '{}') as { shownAt?: unknown }).shownAt)), { timeout: 45_000 })
+        .toBe(true);
     await page.goto(`/#/daily/world/${today}/play`);
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
     await expect(page.locator('.hint-button')).toHaveCount(0);
+    await settled(page);
     const second = await context.newPage();
     await second.goto(`/#/daily/world/${today}/play`);
     await expect(second.locator('.quiz-card h2').first()).toHaveText(DIMENSIONS);
+    await settled(second);
 
     await page.bringToFront();
     await page.waitForTimeout(500);
