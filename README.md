@@ -205,8 +205,8 @@ runs in a straight line.
   from before the lists still gets part credit for a close spelling (outline 3,500 / 2,000, capital 4,000 / 2,500).
 - **Hints** cost 2 marks (1,000). The Daily has none.
 - **The other games** are totalled in the same marks, and their results, bars and bests show them:
-  - **Silhouette:** 10, 9, 7, 6, 4, 3 by the guess it took. Not solved after all six: 1 if a guess was a neighbour (World only), else
-    0, as for giving up. Five outlines: out of 50.
+  - **Silhouette:** 10, 9, 7, 6, 4, 3 by the guess it took. Not solved after all six: 1 if a guess was a neighbour
+    (World only), else 0, as for giving up. Five outlines: out of 50.
   - **Quick Pick:** 10 in the first second and one less each second after, never under 1 for a right pick. Ten questions
     in World (out of 100), eight in 中国 (out of 80), fewer in a small region.
   - **Characters:** 10 on the first try, 5 on the second. Ten places: out of 100.
@@ -218,14 +218,15 @@ runs in a straight line.
   - Each result but Size Off's has a link, "How scoring works", to these rules in words (`src/engine/gameScoring.ts`).
 - **Bests** are in marks, under keys of their own (`marks:…`); Size Off's is a chain (`bigger2:…`). Nothing from before
   the marks was converted: an old best in points stays in the store, never shown. Two are still looked for, as a sign
-  that the game has been played: Capital Flight's, and Quick Pick's, which sets the level it opens at. A row in Results' recent rounds keeps the scale it was played in ("30 out of 50", or "15,000 / 25,000" from before).
-  What the beta records of a round stays in exact points.
+  that the game has been played: Capital Flight's, and Quick Pick's, which sets the level it opens at. A row in
+  Results' recent rounds keeps the scale it was played in ("30 out of 50", or "15,000 / 25,000" from before). What the
+  beta records of a round stays in exact points.
 - **Skip** scores 0 and shows the answer. In the Daily it is sent as an answer with nothing in it.
 - **XP, Daily:** (600 + score ÷ 40) × the streak multiplier, which grows by 0.25 for every 7 days of streak, up
   to ×2 from day 28.
 - **XP, practice:** per answer, gold 4, silver 2, bronze 1, no medal 0. Size Off pays 4 a right answer plus a bonus for
-  a record chain, Quick Pick 4 for each right pick beyond guessing, and Review 18 a round that scored anything. After 600 XP of practice in a UTC
-  day, a quarter.
+  a record chain, Quick Pick 4 for each right pick beyond guessing, and Review 18 a round that scored anything. After
+  600 XP of practice in a UTC day, a quarter.
 - **Levels:** level 2 costs 125 XP, and each level after costs 850 more than the one before.
 
 ## The Daily's questions
