@@ -284,13 +284,13 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
                     <button
                       type="button"
                       className="mode-tile-difficulty"
+                      // Named from what it shows, so that voice control's "tap Easy" finds it, and "tap Pinpoint"
+                      // finds only the button that plays.
+                      aria-label={`${difficulty[tile.id]!.name}, ${tile.title} difficulty`}
                       aria-haspopup="dialog"
                       onClick={() => setChoosing(tile.id as DifficultyGame)}
                     >
-                      {/* Named from what it shows, so that voice control's "tap Easy" finds it, and "tap Pinpoint"
-                          finds only the button that plays. */}
                       {difficulty[tile.id]!.name}
-                      <span className="sr-only">, {tile.title} difficulty</span>
                       <span className="mode-tile-difficulty-mark" aria-hidden="true">
                         ▾
                       </span>
