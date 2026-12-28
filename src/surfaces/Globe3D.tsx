@@ -24,7 +24,7 @@ import { describePosition } from './describe';
 import { DROP, playDrop } from '../ui/sound';
 import { token } from '../ui/theme';
 import { FallbackReason, showGuessOnReveal, SurfaceProps } from './types';
-import { FINGER_PX, mainlandPlaceAt, markerRing, ON_A_MAINLAND, scopeMarkers } from '../lib/smallPlaces';
+import { FINGER_PX, mainlandPlaceAt, markerRing, markersOverLand, ON_A_MAINLAND, scopeMarkers } from '../lib/smallPlaces';
 
 // Colours come from the design tokens (light or dark theme), read once per mount.
 const readColours = () => ({
@@ -40,9 +40,10 @@ const readColours = () => ({
 });
 
 /**
- * In a round the small places' circles lie between the sea and the land, so they show on the sea alone. In Learn they
- * lie just over the land, or over a place lifted out of it, and each stretch is in a colour that shows on what is
- * under it (WM, 27 Dec 2026: Liechtenstein and Andorra, with no sea in their circles, had none to be seen or tapped).
+ * The small places' circles lie just over the land, or over a place lifted out of it, and each stretch is in a colour
+ * that shows on what is under it: in Learn (WM, 27 Dec 2026: Liechtenstein and Andorra, with no sea in their circles,
+ * had none to be seen or tapped) and in a round (WM, 28 Dec 2026). Only where the land is to be blank, in Pinpoint's
+ * Borders hidden until the answer is in, do they lie between the sea and the land, and so show on the sea alone.
  */
 const SEA_RING_ALTITUDE = 0.002;
 const RING_LIFT = 0.001;
@@ -152,24 +153,23 @@ const Globe3D = ({ units, contextGeometries, borderless = false, guess, onGuess,
   const [ringScale, setRingScale] = useState(() => ringScaleFor(lastView.altitude));
   // Pinpoint's Borders hidden: nothing on the land until the answer is in.
   const blank = borderless && !reveal;
-  // Circles around the small places (all of them, every question), so the Maldives can be found.
-  const circles = useMemo((): Circle[] => scopeMarkers(units).map((m) => ({ id: m.id, ring: markerRing(m) })), [units]);
-  // Learn: each circle at the land's height and at a raised place's, with the place each of its points is over.
-  const learnCircles = useMemo(
+  // Circles around the small places (all of them, every question), so the Maldives can be found. Each at the land's
+  // height and at a raised place's, with the place each of its points is over.
+  const landCircles = useMemo(
     () =>
-      (browse ? circles : []).map(({ id, ring }) => {
-        const over = ring.map((point) => unitAtPoint(point, units)?.id ?? null);
+      (blank ? [] : markersOverLand(units)).map(({ id, ring, over }) => {
         const at = (altitude: number): Circle => ({ id, over, ring: ring.map((point) => ({ ...point, alt: altitude + RING_LIFT })) });
         return { id, over, low: at(LAND_ALTITUDE), high: at(RAISED_ALTITUDE) };
       }),
-    [browse, circles, units],
+    [blank, units],
   );
   const targetId = reveal?.target.id;
   const markers = useMemo((): Circle[] => {
-    if (!browse) return blank ? circles.filter((m) => !ON_A_MAINLAND.has(m.id)) : circles;
+    // Blank land: the islands' circles alone, on the sea.
+    if (blank) return scopeMarkers(units).filter((m) => !ON_A_MAINLAND.has(m.id)).map((m) => ({ id: m.id, ring: markerRing(m) }));
     // Raised with the chosen place where it is that place's own, or runs over it: under it, that stretch would be hidden.
-    return learnCircles.map((c) => (targetId && (c.id === targetId || c.over.includes(targetId)) ? c.high : c.low));
-  }, [browse, circles, learnCircles, blank, targetId]);
+    return landCircles.map((c) => (targetId && (c.id === targetId || c.over.includes(targetId)) ? c.high : c.low));
+  }, [units, landCircles, blank, targetId]);
   // The globe has arrived: a pin can go down (again for each question it stays up for, as `onReady` changes with it).
   useEffect(() => {
     if (ready) onReady?.();
@@ -684,7 +684,7 @@ const Globe3D = ({ units, contextGeometries, borderless = false, guess, onGuess,
               const { id, over } = d as Circle;
               if (id === targetId) return COLOURS.target;
               if (!over) return COLOURS.marker;
-              // Learn: dark on land, light on the sea, and on the chosen place the colour its edge has.
+              // Dark on land, light on the sea, and on the chosen place or the answer the colour its edge has.
               const colours = over.map((place) => (!place ? COLOURS.marker : place === targetId ? COLOURS.onTarget : COLOURS.border));
               // One for each point, and the last again: the library counts one more point than there are.
               return colours.every((colour) => colour === colours[0]) ? colours[0] : [...colours, colours[colours.length - 1]];

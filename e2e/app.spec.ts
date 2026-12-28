@@ -136,8 +136,10 @@ const pinch = async (page: Page, from: Fingers, to: Fingers): Promise<void> => {
  * written into the round as it was saved, and the round is opened again.
  */
 const pinpointOn = async (page: Page, unitId: string, name: string, level = 'easy'): Promise<void> => {
+  // The globe, or the flat map where the player has chosen that.
+  const map = page.locator('.globe-canvas canvas, .world-map').first();
   await page.goto(`/#/pinpoint/world/${level}/all/play`);
-  await expect(page.locator('.globe-canvas canvas')).toBeVisible({ timeout: 60_000 });
+  await expect(map).toBeVisible({ timeout: 60_000 });
   // The saved round is changed on a page of this site that has no app in it. The app saves the round a second time
   // when the globe says it is ready, a moment after its canvas shows: changed under the running app, the round was now
   // and then saved over between the two, and came back with another place (seen on staging, 27 Dec 2026).
@@ -155,7 +157,7 @@ const pinpointOn = async (page: Page, unitId: string, name: string, level = 'eas
   }, unitId);
   await page.goto(`/#/pinpoint/world/${level}/all/resume`);
   await expect(page.locator('.prompt')).toContainText(name);
-  await expect(page.locator('.globe-canvas canvas')).toBeVisible({ timeout: 60_000 });
+  await expect(map).toBeVisible({ timeout: 60_000 });
 };
 
 /** Where the tip of the globe's own pin is, in px from the globe's middle. Null if there is none in view. */
@@ -534,18 +536,21 @@ test.describe('pinpoint', () => {
     await page.getByRole('button', { name: 'Borders hidden', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Borders hidden', exact: true })).toHaveAccessibleDescription('The 159 countries joined to another.');
     await page.getByRole('button', { name: 'Play', exact: true }).click();
-    /** How many colours the countries and the grey land are filled and edged with, and how many small places are circled. */
+    /**
+     * How many colours the countries and the grey land are filled and edged with, how many small places are circled, and
+     * how many of those circles have a stretch in the dark line that shows on land.
+     */
     const drawn = () =>
       page.evaluate(() => {
         const colours = [...document.querySelectorAll('.country-shape, .context-shape')].flatMap((shape) => [getComputedStyle(shape).fill, getComputedStyle(shape).stroke]);
-        return [new Set(colours).size, new Set([...document.querySelectorAll('.small-place-ring')].map((ring) => ring.getAttribute('d'))).size];
+        return [new Set(colours).size, document.querySelectorAll('.small-place').length, document.querySelectorAll('.small-place:has(.on-land)').length > 0];
       });
-    await expect.poll(drawn, 'one land, and the circles of islands only').toEqual([1, 36]);
+    await expect.poll(drawn, 'one land, and the circles of islands only, none of them marked on the land').toEqual([1, 36, false]);
     expect(await answerByKeyboard(page)).toBe('Location');
     // Land, its lines, the grey and the answer; Andorra, Liechtenstein, Monaco and San Marino have their circles back.
-    await expect.poll(drawn, 'all of it, with the answer').toEqual([4, 40]);
+    await expect.poll(drawn, 'all of it, with the answer').toEqual([4, 40, true]);
     await next(page);
-    await expect.poll(drawn, 'and gone again for the next question').toEqual([1, 36]);
+    await expect.poll(drawn, 'and gone again for the next question').toEqual([1, 36, false]);
     for (let i = 1; i < 5; i += 1) {
       await answerByKeyboard(page);
       await next(page);
@@ -558,6 +563,54 @@ test.describe('pinpoint', () => {
     await page.goto('/#/');
     await page.getByRole('button', { name: /^Pinpoint/ }).click();
     await expect(page.getByRole('button', { name: 'Borders hidden', exact: true }), 'remembered for the World').toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('flat map: in a round the small places’ circles show on land, dark there and light on the sea; over the answer, in the colour of its edge (WM, 28 Dec 2026)', async ({ page }) => {
+    await page.addInitScript(() => {
+      if (localStorage.length === 0)
+        localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: { muted: true, surfaces: { pinpoint: 'flat' } } }));
+    });
+    await pinpointOn(page, 'CHE', 'Switzerland');
+    /** For each circle, what its stretches lie over; and the colours those are drawn in. */
+    const circles = () =>
+      page.evaluate(() => {
+        const kind = (path: Element): string => ['on-land', 'on-target', 'highlight'].find((name) => path.classList.contains(name)) ?? 'sea';
+        const kinds = [...document.querySelectorAll('.small-place')].map((circle) => [...new Set([...circle.querySelectorAll('path')].map(kind))].sort().join());
+        const stroke = (selector: string): string | null => {
+          const path = document.querySelector(selector);
+          return path && getComputedStyle(path).stroke;
+        };
+        const tally = (wanted: string): number => kinds.filter((found) => found === wanted).length;
+        return {
+          circles: kinds.length,
+          land: tally('on-land'),
+          landAndSea: tally('on-land,sea'),
+          sea: tally('sea'),
+          answer: kinds.filter((found) => found.includes('on-target')).length,
+          strokes: [stroke('.small-place-ring.on-land'), stroke('.small-place-ring:not(.on-land, .on-target, .highlight)'), stroke('.small-place-ring.on-target')],
+        };
+      });
+    const colourOf = (name: string): Promise<string> =>
+      page.evaluate((token) => {
+        const probe = document.body.appendChild(document.createElement('i'));
+        probe.style.color = `var(${token})`;
+        const { color } = getComputedStyle(probe);
+        probe.remove();
+        return color;
+      }, name);
+    const before = await circles();
+    // Andorra's and Liechtenstein's are on land all the way round: in the light line those two could not be seen.
+    expect(before.land, 'Andorra’s and Liechtenstein’s, on land all the way round').toBe(2);
+    expect(before.landAndSea, 'those that touch a coast, Monaco’s and Singapore’s among them').toBeGreaterThan(4);
+    expect(before.sea, 'and those far out at sea').toBeGreaterThan(10);
+    expect(before.land + before.landAndSea + before.sea, 'which is all of them: nothing marks the answer').toBe(before.circles);
+    expect(before.strokes).toEqual([await colourOf('--color-land-line'), await colourOf('--color-on-ocean'), null]);
+    expect(await answerByKeyboard(page)).toBe('Location');
+    // Switzerland is filled in the answer's colour; Liechtenstein's circle crosses it in the colour of its edge.
+    await expect.poll(async () => (await circles()).answer).toBe(1);
+    const after = await circles();
+    expect(after.circles).toBe(before.circles);
+    expect(after.strokes[2]).toBe(await colourOf('--color-target-edge'));
   });
 
   test('a link’s small region gives a shorter round (China Northeast: three provinces); China asks in Chinese, by short names, or in English; an old Larger only link plays', async ({ page }) => {
@@ -2448,6 +2501,23 @@ test.describe('phase 3c: play', () => {
     await page.goto('/#/pinpoint/world/borderless/all/play');
     await expect(page.locator('.globe-canvas canvas')).toBeVisible();
     await expect.poll(async () => (await seen(0, 0, 0, 0)).land, { timeout: 60_000 }).toBeLessThan(0.3);
+  });
+
+  test('globe: the small places’ circles lie over the land in a round: Liechtenstein, the answer, has its circle in the answer’s colour (WM, 28 Dec 2026)', async ({ page }) => {
+    test.setTimeout(180_000); // the 3D globe renders in software here: slow under parallel load
+    await pinpointOn(page, 'LIE', 'Liechtenstein');
+    // Without Map options, whose letters Linux draws with red and blue edges (23 such pixels on GitHub, none on a Mac).
+    await page.addStyleTag({ content: '.map-options { visibility: hidden !important; }' });
+    /** The pixels of the globe that are the answer's colour: red far above green, as nothing else on it is. */
+    const answerColour = (): Promise<Found> => colourIn(page, '.globe-canvas', 0, 1, 60);
+    const inAnswerColour = async (): Promise<number> => (await answerColour())?.n ?? 0;
+    const before = await answerColour();
+    expect(before, `nothing marks the answer before it is given: ${JSON.stringify(before)}`).toBeNull();
+    expect(await answerByKeyboard(page)).toBe('Location');
+    // Its circle has no sea in it. Under the land, as the circles lay, there was nothing to show where the answer was:
+    // the country itself is under a pixel wide from as far back as the globe stands to show the pin too.
+    await page.addStyleTag({ content: '.answer-dock { visibility: hidden !important; }' });
+    await expect.poll(inAnswerColour, { timeout: 60_000 }).toBeGreaterThan(20);
   });
 
   test('a pin falls onto the crosshair from the top of the map, faster and faster, and its tap is set for its landing (WM, 24 Dec 2026)', async ({ page }) => {
