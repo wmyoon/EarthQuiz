@@ -20,7 +20,7 @@ export const KEPT = [
   ],
   [
     'Each game',
-    'its name, World or China, its level and any other choice you made, the globe or the flat map, how many questions it had, your score and the most you could get, how many answers won each medal, hints and skips, how long it took, the hour on your clock, and when it ended. If you stop partway: when you started, the question you stopped at and its kind, whether you saved the game or quit, and when you last played it. Whether you came back to it, and what you did next: played again, practised, shared or opened Learn.',
+    'its name, World or China, its difficulty and any other choice you made, the globe or the flat map, how many questions it had, your score and the most you could get, how many answers won each medal, hints and skips, how long it took, the hour on your clock, and when it ended. If you stop partway: when you started, the question you stopped at and its kind, whether you saved the game or quit, and when you last played it. Whether you came back to it, and what you did next: played again, practised, shared or opened Learn.',
   ],
   [
     'The Daily',
@@ -29,7 +29,7 @@ export const KEPT = [
   // About no player: counted, not kept (server/api/totals.ts). Never deleted, as nothing in them belongs to anyone.
   [
     'Totals, not under your ID',
-    'for each place, in each game (World or China) and level: how many answers there were to each kind of question, how close they were, whether an estimate was too high or too low, how long they took, hints and skips, and which wrong place was picked. How often it was remembered in Review, and after how many days.',
+    'for each place, in each game (World or China) and difficulty: how many answers there were to each kind of question, how close they were, whether an estimate was too high or too low, how long they took, hints and skips, and which wrong place was picked. How often it was remembered in Review, and after how many days.',
   ],
   [
     'Your player',

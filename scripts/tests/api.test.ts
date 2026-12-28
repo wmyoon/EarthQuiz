@@ -1457,7 +1457,7 @@ export const apiTests = [
         ['whether from the Home Screen or a browser, whether by a league’s invitation, a shared result or another link', 'visits.data.home visits.data.via'],
         ['which screens you opened and for how long, and whether you were online', 'visits.data.screens visits.data.offline'],
         [
-          'its name, World or China, its level and any other choice you made, the globe or the flat map, how many questions it had',
+          'its name, World or China, its difficulty and any other choice you made, the globe or the flat map, how many questions it had',
           'events.kind events.data events.data.mode events.data.scope events.data.setup events.data.map events.data.questions ' +
             'unfinished_rounds.mode unfinished_rounds.scope unfinished_rounds.data unfinished_rounds.data.setup unfinished_rounds.data.map unfinished_rounds.questions',
         ],
@@ -1522,7 +1522,7 @@ export const apiTests = [
         ['a code made from your IP address, and how many requests of each kind come from it and from your device, and when', 'rate_counters.key rate_counters.count rate_counters.window_start'],
         // The totals for answers: about no player, and with no player, key or day in them (checked in a test of their own).
         [
-          'for each place, in each game (World or China) and level',
+          'for each place, in each game (World or China) and difficulty',
           'answer_totals.place answer_totals.mode answer_totals.scope answer_totals.level pick_totals.place pick_totals.mode pick_totals.scope review_totals.place review_totals.scope',
         ],
         ['how many answers there were to each kind of question, how close they were', 'answer_totals.count answer_totals.asking answer_totals.marks pick_totals.asking review_totals.asking'],
