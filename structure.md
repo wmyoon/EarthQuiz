@@ -90,7 +90,7 @@ src/
     Learn.tsx              Learn: a page per place
     StudyTables.tsx        Learn › Tables
     Passport.tsx           Passport: stamps and medals (PaintedGlobe3D.tsx, AlbersPainted.tsx)
-    Results.tsx, results.css   Results: leagues, the Daily (DailyPart.tsx), level, skills, history (ui/JumpBar.tsx goes to each)
+    Results.tsx, results.css   Results: leagues, the Daily (DailyPart.tsx), level, skills, every stamp (StampsPart.tsx), history (ui/JumpBar.tsx goes to each)
     DailyCalendar.tsx      in Results' Daily part, under the streak: every Daily by month, each day's score (a perfect one's time) and whether it counted for the streak; a past day is played from it
     Settings.tsx, settings.css   Settings, behind the gear, in a phone's order: name, sound, metric or imperial, instructions, backup, help and about, reset, delete
     About.tsx, about.css   About EarthQuiz in the app, opened from Settings: the words of the site's own page (pages/About.tsx)
@@ -174,6 +174,7 @@ src/
     RoundBar.tsx, LeaveRound.tsx   a round's bar, and the way out of a round
     AwayNote.tsx           the line that says why a question was replaced
     JumpBar.tsx            the row of buttons that go to each part of Results
+    StampRow.tsx           every stamp in a row that scrolls sideways, on Results and the Passport
     LetterRow.tsx          the letters A to Z under a list of names (NamePicker.tsx)
     ScoreChip.tsx, ScoreLegend.tsx, BestLine.tsx   an answer's mark in its medal's colour, the key to the medals, and the best to beat
     LevelProgress.tsx, NewStamps.tsx, Postmark.tsx, Confetti.tsx, Trophy.tsx   XP and level, stamps won and how one is drawn, confetti for a league just joined (Size Off's is in Bigger.tsx), and a cup

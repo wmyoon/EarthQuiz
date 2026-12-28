@@ -1891,7 +1891,7 @@ test.describe('beta', () => {
     // A section of their own at the top of Results, above the Daily and Level (WM, 9 Dec 2026).
     await expect(page.getByRole('heading', { level: 2, name: 'Level' })).toBeVisible();
     const order = await page.evaluate(() => [...document.querySelectorAll('main h2')].map((h) => h.textContent));
-    expect(order).toEqual(['Leagues', 'World · Daily', 'Level', 'World · skills', 'World · recent rounds']);
+    expect(order).toEqual(['Leagues', 'World · Daily', 'Level', 'World · skills', 'World · stamps', 'World · recent rounds']);
     await expect(page.locator('main')).not.toContainText(/leaderboard/i);
     // The leagues' card (WM, 11 Dec 2026): Start and Join, and how they work behind the ? in its corner. No
     // league yet, so no way to a list of them.

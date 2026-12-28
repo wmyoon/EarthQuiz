@@ -4,15 +4,16 @@
 // Progress design (WM, 7 Dec 2026: "What does 'gold' refer to?"): every region is in view at once, as a
 // row under labelled columns: stamps (for keeps) as "12/46" with a bar in the stamp colour, and the
 // last 10 answers as a share of full marks with the medal it earns. A key under the rows says what each
-// medal takes, and a row opens the region's details: its stamps, what the next medal needs, and a way to
-// play it. Stamps lead because they only grow; the medal follows recent answers, and says so.
+// medal takes, and a row opens the region's details: every place in it as a stamp, earned, started or not yet, what the
+// next medal needs, and a way to play it. Stamps lead because they only grow; the medal follows recent answers, and says so.
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Route } from '../app/router';
 import { GlobeShapes, loadGlobe } from '../data/globe';
-import { MEDAL_PERCENT, MEDAL_WINDOW, MEDALS, nextMedal, percentOfFull, RegionStanding, regionStandings, startedIds, stampedIds } from '../engine/passport';
+import { MEDAL_PERCENT, MEDAL_WINDOW, MEDALS, nextMedal, percentOfFull, RegionStanding, regionStandings, stampsNewestFirst, startedIds, stampedIds } from '../engine/passport';
 import { loadRegistry } from '../lib/registry';
 import { shortEnglishName } from '../lib/strings';
-import { Postmark } from '../ui/Postmark';
+import { Postmark, tiltOf } from '../ui/Postmark';
+import { StampRow } from '../ui/StampRow';
 import { hasWebGL, isLowPower, prefersReducedMotion } from '../surfaces/capability';
 import { loadPassport } from '../store/progress';
 import { GeoRegistryBundle, GeoScope } from '../types';
@@ -36,6 +37,31 @@ const Bar = ({ done, started, of }: { done: number; started: number; of: number 
     {done ? <span style={{ width: `${(100 * done) / of}%` }} /> : null}
     {started ? <span className="stamp-bar-started" style={{ width: `${(100 * started) / of}%` }} /> : null}
   </span>
+);
+
+/**
+ * Every place in a region as a stamp (WM, 28 Dec 2026: version F of the mock-ups): the stamped ones, the newest first, then
+ * the started, then the rest by name. The key names only the kinds on show, and is for the eye: each stamp says its own.
+ */
+const RegionStamps = ({ stamped, started, rest }: { stamped: Array<{ name: string; day: string }>; started: string[]; rest: string[] }) => (
+  <>
+    {started.length || rest.length ? (
+      <p className="stamp-key" aria-hidden="true">
+        <span className="stamp-key-stamped">Stamped</span>
+        {started.length ? <span className="stamp-key-started">Started</span> : null}
+        {rest.length ? <span className="stamp-key-none">Not yet</span> : null}
+      </p>
+    ) : null}
+    <ul className="stamp-grid">
+      {[
+        ...stamped.map((s, i) => <Postmark key={s.name} name={s.name} day={s.day} tilt={tiltOf(i)} />),
+        ...started.map((name) => <Postmark key={name} name={name} started tilt={0} />),
+        ...rest.map((name) => <Postmark key={name} name={name} tilt={0} />),
+      ].map((stamp) => (
+        <li key={stamp.key}>{stamp}</li>
+      ))}
+    </ul>
+  </>
 );
 
 /** One row, read out whole: "Europe: 12 of 46 stamped, 3 started. Gold medal: last 10 answers average 94%." */
@@ -130,18 +156,10 @@ export const Passport = ({ scope, onNavigate }: Props) => {
     return { lat: Math.atan2(z, Math.hypot(x, y)) / r, lng: Math.atan2(y, x) / r };
   }, [registry, stamped, started]);
   const drawnGlobe = <MiniGlobe scope="world" centre={centre} size={Math.min(width, height)} fills={fills} draggable glow />;
-  const nameOf = (id: string): string => {
-    const u = registry?.units.find((x) => x.id === id);
-    return u ? shortEnglishName(u.name) : id;
-  };
+  const names = useMemo(() => new Map(registry?.units.map((u) => [u.id, shortEnglishName(u.name)])), [registry]);
+  const nameOf = (id: string): string => names.get(id) ?? id;
   // The newest stamps first, each with the UTC day it was earned, drawn as postmarks (WM, 21 Dec 2026).
-  const latest = (ids: Iterable<string>, count: number): Array<{ id: string; day: string }> =>
-    [...ids]
-      .map((id) => ({ id, day: passport[`${scope}:${id}`]?.stamped ?? '' }))
-      .filter((s) => s.day)
-      .sort((a, b) => b.day.localeCompare(a.day) || nameOf(a.id).localeCompare(nameOf(b.id)))
-      .slice(0, count);
-  const TILTS = [-7, 5, -3, 6, -5];
+  const stamps = useMemo(() => stampsNewestFirst(passport, scope, (id) => names.get(id) ?? id), [passport, scope, names]);
   const unitCount = registry?.units.length ?? 0;
   const word = scope === 'world' ? 'countries and territories' : 'divisions';
 
@@ -200,17 +218,12 @@ export const Passport = ({ scope, onNavigate }: Props) => {
             )}
           </div>
 
-          {/* Once there is a stamp: the latest five, as postmarks (WM, 21 Dec 2026), in place of the stamp rule and the
+          {/* Once there is a stamp: every one, as postmarks in a row that scrolls sideways (WM, 28 Dec 2026; the latest five
+              until then), in place of the stamp rule and the
               places it would stamp next (WM, 15 Dec 2026), which are also in each region's sheet and in How it works. A
               small phone has no room for the postmarks with every region in view, so it keeps the rule (shell.css). */}
           {stamped.size ? (
-            <ul className={scope === 'china' ? 'passport-latest passport-latest-china' : 'passport-latest'} aria-label="Latest stamps">
-              {latest(stamped, 5).map((s, i) => (
-                <li key={s.id}>
-                  <Postmark name={nameOf(s.id)} day={s.day} tilt={TILTS[i]} />
-                </li>
-              ))}
-            </ul>
+            <StampRow stamps={stamps} className={scope === 'china' ? 'passport-latest passport-latest-china' : 'passport-latest'} />
           ) : null}
           <div className="passport-next">
             {started.length ? (
@@ -241,6 +254,7 @@ export const Passport = ({ scope, onNavigate }: Props) => {
                 <li key={s.id}>
                   <SheetButton
                     className="region-row"
+                    dialogClassName="region-sheet"
                     title={s.label}
                     // Read out as one sentence that starts with the region's name, so the name holds what's
                     // on screen (WCAG 2.5.3): "Europe: 12 of 46 stamped. Gold medal: last 10 answers average
@@ -275,49 +289,36 @@ export const Passport = ({ scope, onNavigate }: Props) => {
                   >
                     {(close) => (
                       <div className="region-detail">
-                        <p>
-                          <strong>
-                            {s.stamps} of {s.places}
-                          </strong>{' '}
-                          {word} stamped{s.started ? `, ${s.started} started` : ''}
-                        </p>
-                        <Bar done={s.stamps} started={s.started} of={s.places} />
-                        <p>{medalSentence(s)}</p>
-                        {s.stamps ? (
-                          <>
-                            <h3>Stamped</h3>
-                            {/* The latest three as postmarks; the line under them names them all. */}
-                            <p className="region-latest" aria-hidden="true">
-                              {latest(s.ids.filter((id) => stamped.has(id)), 3).map((st, i) => (
-                                <Postmark key={st.id} name={nameOf(st.id)} day={st.day} tilt={TILTS[i]} decorative />
-                              ))}
-                            </p>
-                            <p className="passport-stamps">{s.ids.filter((id) => stamped.has(id)).map(nameOf).sort().join(', ')}</p>
-                          </>
-                        ) : (
-                          <p className="meta">No stamps here yet.</p>
-                        )}
-                        {s.started ? (
-                          <>
-                            <h3>Started</h3>
-                            <p className="passport-stamps">{started.filter((id) => s.ids.includes(id)).map(nameOf).sort().join(', ')}</p>
-                            {/* The button below plays Pinpoint, which asks one kind only: it can't stamp a place found there. */}
-                            <p className="meta">
-                              A correct answer of another kind, on another day, stamps each one. Found it on the map already? Free Practice, the Daily and
-                              Silhouette ask other kinds.
-                            </p>
-                          </>
-                        ) : null}
-                        <button
-                          type="button"
-                          className="button primary"
-                          onClick={() => {
-                            close();
-                            onNavigate({ name: 'pinpoint', scope, tier: 'easy', region: s.id });
-                          }}
-                        >
-                          Play Pinpoint: {s.label}
-                        </button>
+                        {/* Under the region's name and Close, and always in view as they are (WM, 28 Dec 2026). */}
+                        <div className="region-top">
+                          <p>
+                            <strong>
+                              {s.stamps} of {s.places}
+                            </strong>{' '}
+                            {word} stamped{s.started ? `, ${s.started} started` : ''}
+                          </p>
+                          <Bar done={s.stamps} started={s.started} of={s.places} />
+                        </div>
+                        <div className="region-scroll" role="group" aria-label={`${s.label} stamps`} tabIndex={0}>
+                          <p>{medalSentence(s)}</p>
+                          <RegionStamps
+                            stamped={stamps.filter((st) => s.ids.includes(st.id))}
+                            started={started.filter((id) => s.ids.includes(id)).map(nameOf)}
+                            rest={s.ids.filter((id) => !stamped.has(id) && !started.includes(id)).map(nameOf).sort((a, b) => a.localeCompare(b))}
+                          />
+                        </div>
+                        <div className="region-play">
+                          <button
+                            type="button"
+                            className="button primary"
+                            onClick={() => {
+                              close();
+                              onNavigate({ name: 'pinpoint', scope, tier: 'easy', region: s.id });
+                            }}
+                          >
+                            Play Pinpoint: {s.label}
+                          </button>
+                        </div>
                       </div>
                     )}
                   </SheetButton>

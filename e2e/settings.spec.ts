@@ -403,11 +403,11 @@ test('Results: a button for each part puts it just under them, with the focus on
   await page.goto('/#/results/world');
   const bar = page.getByRole('navigation', { name: 'Parts of this page' });
   const buttons = bar.getByRole('button');
-  await expect(buttons).toHaveText(['Leagues', 'Daily', 'Level', 'Skills', 'History']);
+  await expect(buttons).toHaveText(['Leagues', 'Daily', 'Level', 'Skills', 'Stamps', 'History']);
   const boxes = await buttons.evaluateAll((all) => all.map((button) => button.getBoundingClientRect()).map(({ top, left, right, height }) => ({ top, left, right, height })));
   expect(new Set(boxes.map(({ top }) => Math.round(top))).size, 'one row').toBe(1);
   expect(boxes[0].left).toBeGreaterThanOrEqual(0);
-  expect(boxes[4].right).toBeLessThanOrEqual(375);
+  expect(boxes[5].right).toBeLessThanOrEqual(375);
   expect(Math.min(...boxes.map(({ height }) => height)), 'a finger’s size').toBeGreaterThanOrEqual(44);
   await expectNoAxeViolations(page, 'Results');
 
@@ -416,6 +416,7 @@ test('Results: a button for each part puts it just under them, with the focus on
     ['History', 'World · recent rounds'],
     ['Daily', 'World · Daily'],
     ['Skills', 'World · skills'],
+    ['Stamps', 'World · stamps'],
     ['Leagues', 'Leagues'],
   ]) {
     await bar.getByRole('button', { name: button }).click();
@@ -439,7 +440,7 @@ test('Results: a button scrolls the page to its part, so it’s seen to be one l
   await seed(page, PLAYED);
   await page.setViewportSize({ width: 375, height: 548 });
   await page.goto('/#/results/world');
-  await expect(page.locator('.jump-bar button')).toHaveCount(5);
+  await expect(page.locator('.jump-bar button')).toHaveCount(6);
   await atRest(page);
   /** Presses a button. Until the page is still: each place it was seen at, and each button seen filled in. */
   const ride = (button: string): Promise<{ places: number[]; filled: string[] }> =>
@@ -524,7 +525,7 @@ test('Results: the top bar stays in view however far the page is scrolled, with 
   await page.goto('/#/results/world');
   const top = page.locator('.site-bar');
   const bar = page.getByRole('navigation', { name: 'Parts of this page' });
-  await expect(bar.getByRole('button')).toHaveCount(5);
+  await expect(bar.getByRole('button')).toHaveCount(6);
   // Not sticky: an iPhone then leaves both rows out for a frame at each jump, which no browser here shows.
   await expect(top).toHaveCSS('position', 'fixed');
   const end = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
@@ -559,6 +560,7 @@ test('Results: World / 中国 switched from any part opens the other map at the 
   const map = page.getByRole('group', { name: 'World or China' });
   for (const [part, china, world] of [
     ['Skills', 'China · skills', 'World · skills'],
+    ['Stamps', 'China · stamps', 'World · stamps'],
     ['History', 'China · recent rounds', 'World · recent rounds'],
   ]) {
     await bar.getByRole('button', { name: part }).click();
