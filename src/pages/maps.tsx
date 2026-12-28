@@ -126,7 +126,7 @@ export const WholeMap = ({ data, label, here }: { data: ScopeData; label: string
   );
 };
 
-/** A place's outline alone, as Silhouette shows it. An island that is partly grey on the maps (Cyprus) is here too. */
+/** A place's outline alone, as Silhouette shows it: an island drawn whole (Cyprus, Sint Maarten) has its other part in grey here too. */
 export const Outline = ({ data, unit, label }: { data: ScopeData; unit: GeoUnitRecord; label: string }) => {
   const { geometry, counted } = data.outlines.get(unit.id) ?? { geometry: unit.outlineGeometry ?? unit.geometry, counted: undefined };
   const draw = (part?: RegionGeometry): string => lighter(geometryToFittedPath(geometry, 280 * PX, 220 * PX, 12 * PX, undefined, part), 0.8, true);

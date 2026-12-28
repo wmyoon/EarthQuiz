@@ -16,7 +16,7 @@ import { shortEnglishName } from '../lib/strings';
 import { Point } from '../types';
 import { prefersReducedMotion } from './capability';
 import { heightInView, shareInView, useRoom } from './fitScreen';
-import { fillWindow, followFinger, MAX_ALTITUDE, MIN_ALTITUDE, showBoth, slideUp } from './globeCamera';
+import { fillWindow, followFinger, kmPerPixel, MAX_ALTITUDE, MIN_ALTITUDE, showBoth, slideUp } from './globeCamera';
 import { landParts, sliceLandBuffers } from './landBuild';
 import { LAND_RESOLUTION, loadQuestionLand, sharpenLand, WorldLand } from './landLoader';
 import { LAND_ALTITUDE, LandLayer, RAISED_ALTITUDE, useSceneObject } from './landMesh';
@@ -24,7 +24,7 @@ import { describePosition } from './describe';
 import { DROP, playDrop } from '../ui/sound';
 import { token } from '../ui/theme';
 import { FallbackReason, showGuessOnReveal, SurfaceProps } from './types';
-import { markerRing, ON_A_MAINLAND, scopeMarkers } from '../lib/smallPlaces';
+import { FINGER_PX, mainlandPlaceAt, markerRing, markersOverLand, ON_A_MAINLAND, scopeMarkers } from '../lib/smallPlaces';
 
 // Colours come from the design tokens (light or dark theme), read once per mount.
 const readColours = () => ({
@@ -36,7 +36,18 @@ const readColours = () => ({
   atmosphere: token('--color-atmosphere', '#f6c9a8'),
   arc: token('--color-on-ocean', '#fff1e5'),
   marker: token('--color-small-place', 'rgba(255, 241, 229, 0.75)'),
+  onTarget: token('--color-target-edge', '#fff1e5'),
 });
+
+/**
+ * The small places' circles lie just over the land, or over a place lifted out of it, and each stretch is in a colour
+ * that shows on what is under it: in Learn (WM, 27 Dec 2026: Liechtenstein and Andorra, with no sea in their circles,
+ * had none to be seen or tapped) and in a round (WM, 28 Dec 2026). Only where the land is to be blank, in Pinpoint's
+ * Borders hidden until the answer is in, do they lie between the sea and the land, and so show on the sea alone.
+ */
+const SEA_RING_ALTITUDE = 0.002;
+const RING_LIFT = 0.001;
+type Circle = { id: string; ring: Array<Point & { alt?: number }>; over?: Array<string | null> };
 
 /**
  * A capital on Learn's globe: a page element, not a 3D point, so it is a round dot from any angle (the globe's points
@@ -142,9 +153,23 @@ const Globe3D = ({ units, contextGeometries, borderless = false, guess, onGuess,
   const [ringScale, setRingScale] = useState(() => ringScaleFor(lastView.altitude));
   // Pinpoint's Borders hidden: nothing on the land until the answer is in.
   const blank = borderless && !reveal;
-  // Circles around the small places (all of them, every question), so the Maldives can be found.
-  const circles = useMemo(() => scopeMarkers(units).map((m) => ({ id: m.id, ring: markerRing(m) })), [units]);
-  const markers = useMemo(() => (blank ? circles.filter((m) => !ON_A_MAINLAND.has(m.id)) : circles), [circles, blank]);
+  // Circles around the small places (all of them, every question), so the Maldives can be found. Each at the land's
+  // height and at a raised place's, with the place each of its points is over.
+  const landCircles = useMemo(
+    () =>
+      (blank ? [] : markersOverLand(units)).map(({ id, ring, over }) => {
+        const at = (altitude: number): Circle => ({ id, over, ring: ring.map((point) => ({ ...point, alt: altitude + RING_LIFT })) });
+        return { id, over, low: at(LAND_ALTITUDE), high: at(RAISED_ALTITUDE) };
+      }),
+    [blank, units],
+  );
+  const targetId = reveal?.target.id;
+  const markers = useMemo((): Circle[] => {
+    // Blank land: the islands' circles alone, on the sea.
+    if (blank) return scopeMarkers(units).filter((m) => !ON_A_MAINLAND.has(m.id)).map((m) => ({ id: m.id, ring: markerRing(m) }));
+    // Raised with the chosen place where it is that place's own, or runs over it: under it, that stretch would be hidden.
+    return landCircles.map((c) => (targetId && (c.id === targetId || c.over.includes(targetId)) ? c.high : c.low));
+  }, [units, landCircles, blank, targetId]);
   // The globe has arrived: a pin can go down (again for each question it stays up for, as `onReady` changes with it).
   useEffect(() => {
     if (ready) onReady?.();
@@ -228,7 +253,6 @@ const Globe3D = ({ units, contextGeometries, borderless = false, guess, onGuess,
   // match, and the page isn't held up filling it in again.
   const land = useMemo(() => (world ? new LandLayer(world.buffers, () => COLOURS.land, COLOURS.border) : null), [world, COLOURS]);
   useEffect(() => () => land?.dispose(), [land]);
-  const targetId = reveal?.target.id;
   useEffect(() => {
     land?.recolour((id, context) => (id === targetId ? COLOURS.target : context && !blank ? COLOURS.context : COLOURS.land));
     land?.showBorders(!blank);
@@ -350,8 +374,8 @@ const Globe3D = ({ units, contextGeometries, borderless = false, guess, onGuess,
     if (!pov) return;
     const point = { lat: pov.lat, lng: wrapLng(pov.lng) };
     if (browse) {
-      // Learn: naming places is the point, and nothing is being scored.
-      const unit = unitAtPoint(point, units);
+      // Learn: naming places is the point, and nothing is being scored. The place Choose would open.
+      const unit = mainlandPlaceAt(point, units) ?? unitAtPoint(point, units);
       setReticleText(unit ? `Reticle over ${shortEnglishName(unit.name)}.` : `Reticle at ${describePosition(point, units, contextGeometries)}.`);
       return;
     }
@@ -379,9 +403,9 @@ const Globe3D = ({ units, contextGeometries, borderless = false, guess, onGuess,
   );
   useEffect(() => () => window.clearTimeout(describeTimer.current), []);
 
-  const pick = (point: Point): void => {
+  const pick = (point: Point, fingerKm?: number): void => {
     if (reveal && !browse) return;
-    onGuess({ lat: point.lat, lng: wrapLng(point.lng) });
+    onGuess({ lat: point.lat, lng: wrapLng(point.lng) }, fingerKm);
   };
 
   // Ends the glide (damping) left over from a swipe or pinch, so the globe stands still under the pin.
@@ -478,7 +502,7 @@ const Globe3D = ({ units, contextGeometries, borderless = false, guess, onGuess,
       return;
     }
     if (crosshair) return;
-    pick(coords);
+    pick(coords, globeRef.current ? kmPerPixel(globeRef.current) * FINGER_PX : undefined);
     // The pin is where the player put it: Enter sends it, rather than dropping another at the centre.
     movedSinceDropRef.current = false;
   };
@@ -642,19 +666,30 @@ const Globe3D = ({ units, contextGeometries, borderless = false, guess, onGuess,
             atmosphereAltitude={0.16}
             onGlobeReady={onGlobeReady}
             onGlobeClick={(coords) => onSurfaceClick(coords)}
+            // A press within a few pixels of a small place's circle is the circle's, to the library, not the globe's: left
+            // unanswered it did nothing, in a band along every circle (found 27 Dec 2026). It is a press on the map there.
+            onPathClick={(_path, _event, coords) => onSurfaceClick(coords)}
             onZoom={onZoom}
             // No draw-in (WM, 9 Dec 2026): three-globe grows each new circle over pathTransitionDuration
             // (1 s by default), and on opening the circles drew themselves in, distracting in Learn. The
             // durations come first and the circles only once the globe is ready, so they're never tweened.
             pathTransitionDuration={0}
             pathsData={ready ? markers : NO_MARKERS}
-            pathPoints={(d) => (d as { ring: Point[] }).ring}
+            pathPoints={(d) => (d as Circle).ring}
             pathPointLat="lat"
             pathPointLng="lng"
-            pathPointAlt={0.002}
+            pathPointAlt={(point: object) => (point as { alt?: number }).alt ?? SEA_RING_ALTITUDE}
             // The answer's own circle turns the answer colour on reveal: a tiny place can't show as a filled shape.
-            pathColor={(d: object) => (reveal && (d as { id: string }).id === reveal.target.id ? COLOURS.target : COLOURS.marker)}
-            pathStroke={(d: object) => (reveal && (d as { id: string }).id === reveal.target.id ? 3 : null)}
+            pathColor={(d: object) => {
+              const { id, over } = d as Circle;
+              if (id === targetId) return COLOURS.target;
+              if (!over) return COLOURS.marker;
+              // Dark on land, light on the sea, and on the chosen place or the answer the colour its edge has.
+              const colours = over.map((place) => (!place ? COLOURS.marker : place === targetId ? COLOURS.onTarget : COLOURS.border));
+              // One for each point, and the last again: the library counts one more point than there are.
+              return colours.every((colour) => colour === colours[0]) ? colours[0] : [...colours, colours[colours.length - 1]];
+            }}
+            pathStroke={(d: object) => ((d as Circle).id === targetId ? 3 : null)}
             arcsData={reveal && guess && showGuessOnReveal(reveal, browse) ? [{ start: guess, end: reveal.targetPoint }] : []}
             arcStartLat={(d) => (d as { start: Point }).start.lat}
             arcStartLng={(d) => (d as { start: Point }).start.lng}

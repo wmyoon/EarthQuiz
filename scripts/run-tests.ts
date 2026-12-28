@@ -54,6 +54,7 @@ import { apiTests } from './tests/api.test.ts';
 import { reportsTests } from './tests/reports.test.ts';
 import { betaTests } from './tests/beta.test.ts';
 import { redealTests } from './tests/redeal.test.ts';
+import { difficultyTests } from './tests/difficulty.test.ts';
 
 /** Every suite, in the order a full run takes them. */
 const suites: Record<string, TestCase[]> = {
@@ -80,6 +81,7 @@ const suites: Record<string, TestCase[]> = {
   'characters': charactersTests,
   'passport': passportTests,
   'name-it': nameItTests,
+  'difficulty': difficultyTests,
   'results': resultsTests,
   'routes': routesTests,
   'sun': sunTests,

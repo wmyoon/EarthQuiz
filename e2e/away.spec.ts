@@ -3,6 +3,7 @@
 // Answered ones stay, and the Daily is left alone. What replaces it is in scripts/tests/redeal.test.ts.
 import { expect, Page, test } from './fixtures';
 import { searchBox } from './pickerSearch';
+import { quickPickTimed } from './saved';
 
 const NEW_QUESTION = 'You were away, so here’s a new question.';
 
@@ -175,6 +176,7 @@ test('Characters: a question left unanswered is replaced, and a try used on it s
 
 test('Quick Pick: a question left while its clock ran counts as out of time', async ({ page }) => {
   const key = 'geofusion-choice-round';
+  await quickPickTimed(page);
   await page.goto('/#/choice/world/all/play');
   const running = page.locator('.choice-option:not(.waiting)');
   await expect(running).toHaveCount(4, { timeout: 15_000 }); // after "Ready"
@@ -191,4 +193,22 @@ test('Quick Pick: a question left while its clock ran counts as out of time', as
   await page.reload();
   await expect(feedback).toContainText('You were away: time’s up.');
   expect((await stored<{ picks: string[] }>(page, key)).picks).toEqual(['(time)', '(time)']);
+});
+
+test('Quick Pick at Easy has no clock to run out: the question is still there after the page was out of sight; a reload counts as a miss', async ({ page }) => {
+  const key = 'geofusion-choice-round';
+  await page.goto('/#/choice/world/all/play');
+  const running = page.locator('.choice-option:not(.waiting)');
+  await expect(running).toHaveCount(4, { timeout: 15_000 });
+  expect((await stored<{ level?: string }>(page, key)).level).toBe('untimed');
+  await hide(page, 3500);
+  await expect(running).toHaveCount(4);
+  await expect(page.locator('.spot-answer')).toHaveCount(0);
+  expect((await stored<{ picks: string[] }>(page, key)).picks).toEqual([]);
+  // Left for good, by a reload: the question was seen, so it counts, as the window says.
+  await page.reload();
+  const feedback = page.locator('.spot-said');
+  await expect(feedback).toContainText('You left: it counts as a miss.');
+  await expect(feedback.locator('.score-chip.miss')).toHaveText('00 out of 10, miss.');
+  expect((await stored<{ picks: string[] }>(page, key)).picks).toEqual(['(time)']);
 });

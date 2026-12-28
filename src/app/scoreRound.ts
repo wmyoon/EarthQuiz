@@ -1,6 +1,6 @@
 // Records a finished, scored Classic, Daily, Pinpoint or Review round everywhere it counts, and returns
 // what the summary shows. Not for practice passes or a Daily already finished in another tab.
-import { regionLabel, RegionId, Tier, TIER_LABEL } from '../engine/pinpoint';
+import { regionLabel, RegionId, Tier } from '../engine/pinpoint';
 import type { RoundQuestion } from '../engine/picker';
 import { utcDay } from '../engine/daily';
 import { answersXp, answersXpNote, dailyXpNote, reviewXp, reviewXpNote } from '../engine/levels';
@@ -100,11 +100,15 @@ const scoreInStore = (
   const note = isDaily
     ? `Daily #${dailyNo}`
     : isPinpoint
-      ? [TIER_LABEL[scope][pinTier], pinRegion === 'all' ? '' : regionLabel(pinRegion as RegionId, scope)].filter(Boolean).join(' · ')
+      ? pinRegion === 'all'
+        ? ''
+        : regionLabel(pinRegion as RegionId, scope)
       : undefined;
   const scores = results.map((result) => result.finalScore);
   // The row in the list of rounds: its points as before, and the marks the result showed.
-  const log = { scope, mode, score: roundTotal, max: questions.length * ROUND_MAX, marks: marksOf(scores), outOf: questions.length * MARK_MAX, ...(note ? { note } : {}) };
+  // Pinpoint's difficulty goes by its code, and the list names it as it is called on the day it is read (WM, 28 Dec
+  // 2026: the names changed, and may again); until then the name of the day was written into the note.
+  const log = { scope, mode, score: roundTotal, max: questions.length * ROUND_MAX, marks: marksOf(scores), outOf: questions.length * MARK_MAX, ...(note ? { note } : {}), ...(isPinpoint ? { level: pinTier } : {}) };
   // Practice XP now; the Daily's waits for its streak, below (scoring review 5.6).
   let xp = isDaily ? null : awardPracticeXp(mode === 'review' ? reviewXp(roundTotal) : answersXp(scores), log);
   let xpNote = xp ? (mode === 'review' ? reviewXpNote(roundTotal, xp.gained) : answersXpNote(scores, xp.gained)) : '';

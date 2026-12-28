@@ -11,6 +11,7 @@ import { primeSound } from './ui/sound';
 import { ErrorBoundary, leaveFor, SaveNote, untilReloaded } from './ui/Recovery';
 import { OutdatedNote } from './ui/OutdatedNote';
 import { policyOpened } from './beta/policy';
+import { isMoved } from './beta/moved';
 import { useVisit } from './beta/visitRecord';
 import { betaStatus, useBeta, useLeftBeta } from './beta/state';
 import { BETA_ON } from './beta/switch';
@@ -58,6 +59,8 @@ const Settings = lazy(() => import('./screens/Settings').then(untilReloaded).the
 const Choice = lazy(() => import('./screens/Choice').then(untilReloaded).then((m) => ({ default: m.Choice })));
 // The beta's join prompt: only on a first launch (or a changed text), so it isn't in the first-paint bundle.
 const Welcome = lazy(() => import('./screens/Welcome').then(untilReloaded).then((m) => ({ default: m.Welcome })));
+const Moved = lazy(() => import('./screens/Moved').then(untilReloaded).then((m) => ({ default: m.Moved })));
+const ImportedNote = lazy(() => import('./ui/ImportedNote').then(untilReloaded).then((m) => ({ default: m.ImportedNote })));
 const BetaInfo = lazy(() => import('./screens/BetaInfo').then(untilReloaded).then((m) => ({ default: m.BetaInfo })));
 const About = lazy(() => import('./screens/About').then(untilReloaded).then((m) => ({ default: m.About })));
 const Boards = lazy(() => import('./screens/Boards').then(untilReloaded).then((m) => ({ default: m.Boards })));
@@ -369,6 +372,7 @@ const Root = () => {
   const leftBeta = useLeftBeta();
   // A backup brought in on the welcome (WM, 18 Dec 2026): the screen behind it, drawn before, starts again with the progress.
   const [imports, setImports] = useState(0);
+  const [taken, setTaken] = useState(false);
   // While the prompt is open, Games or Home is drawn behind it (inert): no game screen runs until it's answered.
   const shown: Route = showWelcome && route.name !== 'home' && route.name !== 'front' ? { name: 'home', scope: 'scope' in route ? route.scope : 'world' } : route;
   // A Daily link shows Games with a dialog (WM, 10 Dec 2026): the bars are those of Games.
@@ -377,11 +381,21 @@ const Root = () => {
       ? { name: 'home', scope: shown.scope }
       : shown;
   // The browser tab is named after the screen the bars name (app/pageTitle.ts).
-  usePageTitle(leftBeta ? null : bars);
+  const movedAway = BETA_ON && status === 'joined' && isMoved(beta);
+  usePageTitle(leftBeta || movedAway ? null : bars);
   // Beta: this visit, and the screens in it by name (nothing at all unless joined).
   useVisit(bars, status);
   // Left the beta: the final screen, and nothing else (no play continues).
   if (leftBeta) return <LeftBeta onClose={() => leaveFor(LEFT_URL)} />;
+  // One copy plays (beta/moved.ts): the account is now played in another copy of EarthQuiz, and this one says where.
+  // A league's invitation can still be accepted from it.
+  if (movedAway) {
+    return (
+      <Suspense fallback={null}>
+        <Moved keyValue={beta.key} moved={beta.moved} invite={route.name === 'join' ? route.code : undefined} />
+      </Suspense>
+    );
+  }
   return (
     <>
       <div className="beta-behind" inert={showWelcome}>
@@ -404,8 +418,18 @@ const Root = () => {
             invite={route.name === 'join' ? route.code : undefined}
             onNotNow={() => leaveFor(NOT_NOW_URL)}
             onDone={() => undefined}
-            onImported={() => setImports((n) => n + 1)}
+            onImported={(accountTaken) => {
+              setImports((n) => n + 1);
+              if (accountTaken) setTaken(true);
+            }}
           />
+        </Suspense>
+      ) : null}
+      {/* The file's account is played here from now on, and the copy it came from will say so. Once the welcome has
+          closed: an account with an older text to accept is asked about that first. */}
+      {taken ? (
+        <Suspense fallback={null}>
+          <ImportedNote open={!showWelcome} onClose={() => setTaken(false)} />
         </Suspense>
       ) : null}
     </>

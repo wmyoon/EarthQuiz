@@ -1,6 +1,8 @@
 // The beta API's shared parts: the request context, keys and players, and small helpers.
 // Split out of server/routes.ts by topic, which keeps the routing (audit A-01, 13 Dec 2026).
-import { APP_OUTDATED_MESSAGE, BETA_TERMS_VERSION, DRAW_HEADER, drawNeededOn, type Me, type NameKind, type Scope, type VisitCount } from '../../src/api/contract';
+import {
+  APP_OUTDATED_MESSAGE, BETA_TERMS_VERSION, DRAW_HEADER, drawNeededOn, MOVE_HEADER, MOVED_MESSAGE, type Me, type Moved, type NameKind, type Scope, type VisitCount,
+} from '../../src/api/contract';
 import { type QuizDimension } from '../../src/types';
 import { type AnswerKeys } from '../answerKeys';
 import { fail } from '../http';
@@ -23,6 +25,13 @@ export type PlayerRow = {
   name_changed_at: string | null;
   reported: number;
   last_seen_day: string;
+  /**
+   * How many times the account has moved to another copy of EarthQuiz, when it last did, and whether into an app on a
+   * Home Screen (migrations/0008). Absent on a preview that is ahead of its database: then no copy is ever behind.
+   */
+  moves?: number;
+  moved_at?: string | null;
+  moved_home?: number;
 };
 
 export type Ctx = {
@@ -74,16 +83,34 @@ export const drawOf = (request: Request): number => {
   return Number.isInteger(sent) && sent >= 1 ? sent : 1;
 };
 
+/** The count of the account's moves that the copy making the request holds (MOVE_HEADER). None sent: 0, as on joining. */
+export const moveOf = (request: Request): number => {
+  const sent = Number(request.headers.get(MOVE_HEADER) ?? '');
+  return Number.isInteger(sent) && sent >= 0 ? sent : 0;
+};
+
+/** Where the account went, if the copy making the request is behind; null for the copy that holds it. */
+export const movedOf = (request: Request, player: Pick<PlayerRow, 'moves' | 'moved_at' | 'moved_home'>): Moved | null =>
+  moveOf(request) < (player.moves ?? 0) ? { at: player.moved_at ?? '', home: player.moved_home === 1 } : null;
+
+/** One copy plays: nothing is taken from a copy the account has moved away from, and it is told where the account went. */
+export const refuseMoved = (ctx: Ctx, player: Pick<PlayerRow, 'moves' | 'moved_at' | 'moved_home'>): void => {
+  const moved = movedOf(ctx.request, player);
+  if (moved) fail('moved', MOVED_MESSAGE, { moved });
+};
+
 /**
- * The player behind the request's key; with `terms`, also requires the current welcome text and a copy of the app
- * that plays by the draw of the day (the second from its set day, `drawNeededOn`). (Without: what a tester can always
- * do, such as reading the new text and leaving.)
+ * The player behind the request's key; with `terms`, also requires the current welcome text, a copy of the app
+ * that plays by the draw of the day (the second from its set day, `drawNeededOn`), and the copy that holds the account
+ * (one copy plays; `whenMoved` 'allowed' for the little a copy left behind may still do). (Without: what a tester can
+ * always do, such as reading the new text and leaving.)
  */
-export const playerOf = async (ctx: Ctx, terms = true): Promise<PlayerRow & { keyHash: string }> => {
+export const playerOf = async (ctx: Ctx, terms = true, whenMoved: 'refused' | 'allowed' = 'refused'): Promise<PlayerRow & { keyHash: string }> => {
   const keyHash = await keyHashOf(ctx);
   const player = await findPlayer(ctx.db, keyHash);
   if (!player) return fail('not_joined', "You're not in the beta.");
   if (terms && drawOf(ctx.request) < (ctx.deps.draw ?? drawNeededOn(utcDay(ctx.now)))) fail('app_outdated', APP_OUTDATED_MESSAGE);
+  if (terms && whenMoved === 'refused') refuseMoved(ctx, player);
   if (terms && player.terms_version < BETA_TERMS_VERSION) fail('terms_outdated', 'What the beta records has changed. Please accept the new text first.');
   return { ...player, keyHash };
 };

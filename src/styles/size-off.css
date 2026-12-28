@@ -83,9 +83,13 @@
 .pair-outline.population.other > .pair-shape {
   --land: color-mix(in srgb, var(--color-land) 58%, var(--color-ocean));
 }
-/* An island that is partly grey on the maps (Cyprus): the whole of it, grey, under the part that isn't. */
+/* An island drawn whole (Cyprus; Sint Maarten and Saint Martin): all of it, grey, under the part that is the place. */
 .pair-outline > .pair-shape.partly {
   --land: var(--color-context-land);
+}
+/* Where the other place's land steps back behind its people, the grey steps back as far: the place stays the lighter. */
+.pair-outline.population.other > .pair-shape.partly {
+  --land: color-mix(in srgb, var(--color-context-land) 58%, var(--color-ocean));
 }
 .pair-outline pattern {
   fill: var(--color-ocean);

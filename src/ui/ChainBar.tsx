@@ -2,7 +2,7 @@
 // its length, large, at the end of the question's line, where Quick Pick has its seconds; under that a row of links, and
 // the best. Solid links are this run; outlined ones are what is left to reach the best. Past the best the new links are
 // gold, and the best gives way to "New best", also in gold. A long chain shows its latest links. In China, links after the
-// level-up are claret, and a tag says Level 2. A screen reader gets the two numbers; the picture is hidden from it.
+// level-up are claret, and a tag says Level Up. A screen reader gets the two numbers; the picture is hidden from it.
 
 /** The most links drawn at once. */
 const MAX = 11;
@@ -57,7 +57,7 @@ export const ChainBar = ({
             );
           })}
         </svg>
-        {levelUp !== undefined ? <span className="level-tag">Level 2</span> : null}
+        {levelUp !== undefined ? <span className="level-tag">Level Up</span> : null}
         {top > 0 || record ? (
           <span className="chain-bar-best" aria-hidden="true">
             {record ? 'New best' : `Best ${top}`}

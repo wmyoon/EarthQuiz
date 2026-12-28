@@ -6,7 +6,7 @@
 // NEAR_KM of a small place's real coast counts as on it, since at full zoom an islet is only a pixel or
 // two. A pin elsewhere in the circle is scored by its real distance, as anywhere else. Every small
 // place in the scope is marked all the time, so a circle never gives away which place a question is about.
-import { distanceToGeometryKm, haversineDistanceKm } from './geo';
+import { distanceToGeometryKm, haversineDistanceKm, isPointInsideGeometry } from './geo';
 import { GeoUnitRecord, Point, RegionGeometry } from '../types';
 
 /** Places smaller than this get markers (microstates and small island nations: Maldives, Malta, Mauritius…). */
@@ -109,12 +109,113 @@ export const markerRing = (marker: Marker, steps = 72): Point[] => {
 export const scopeMarkers = (units: GeoUnitRecord[]): Array<Marker & { id: string }> =>
   units.flatMap((unit) => markersFor(unit).map((m) => ({ ...m, id: unit.id })));
 
+/** A circle for drawing over the map: its ring, and the place each point of it is over (null: the sea). */
+export type MarkerOverLand = { id: string; ring: Point[]; over: Array<string | null> };
+
+type Box = [west: number, south: number, east: number, north: number];
+const boxOf = (ring: number[][]): Box => {
+  let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
+  for (const [lng, lat] of ring) {
+    if (lng < w) w = lng;
+    if (lng > e) e = lng;
+    if (lat < s) s = lat;
+    if (lat > n) n = lat;
+  }
+  return [w, s, e, n];
+};
+/** Whether two boxes can share a point. One wider than half the globe (a shape across ±180°) rules out no longitude. */
+const boxesMeet = (a: Box, b: Box): boolean => {
+  if (a[1] > b[3] || a[3] < b[1]) return false;
+  const [w, , e] = a;
+  if (e - w > 180) return true;
+  const west = b[0];
+  const east = b[2];
+  return (w <= east && e >= west) || (w <= east + 360 && e >= west + 360) || (w <= east - 360 && e >= west - 360);
+};
+
+type Part = { box: Box; geometry: RegionGeometry };
+const partsCache = new WeakMap<object, Part[]>();
+/** A shape's pieces, each a shape of its own with the box round it. */
+const partsOf = (geometry: RegionGeometry): Part[] => {
+  let parts = partsCache.get(geometry);
+  if (!parts) {
+    const polygons = (geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates) as number[][][][];
+    parts = polygons.map((polygon) => ({ box: boxOf(polygon[0] ?? []), geometry: { type: 'Polygon', coordinates: polygon } }));
+    partsCache.set(geometry, parts);
+  }
+  return parts;
+};
+
+const overLandCache = new WeakMap<readonly GeoUnitRecord[], Map<number, MarkerOverLand[]>>();
+
+/**
+ * Every circle in a scope with the place under each of its points, so that each stretch can be drawn in a colour that
+ * shows on what it lies over. The answers are those of `unitAtPoint` (engine/questions.ts), which a test holds it to,
+ * but that asks every piece of every country whose box a point is in, and the United States' and Russia's boxes go
+ * round the globe: for the world's 73 circles it took a third of a second on a Mac (measured 28 Dec 2026), each time
+ * a map opened. Here a circle asks only the pieces of land whose own box it touches, each point only those whose box
+ * it is in, and the answer is kept for as long as the scope's places are.
+ */
+export const markersOverLand = (units: GeoUnitRecord[], steps = 72): MarkerOverLand[] => {
+  let bySteps = overLandCache.get(units);
+  if (!bySteps) overLandCache.set(units, (bySteps = new Map()));
+  let result = bySteps.get(steps);
+  if (!result) {
+    result = scopeMarkers(units).map((marker) => {
+      const ring = markerRing(marker, steps);
+      // The box round the circle, a tenth wider than it; its longitudes may run past ±180°, which `boxesMeet` allows for.
+      const reach = ((marker.radiusKm / 6371) * 180 * 1.1) / Math.PI;
+      const wide = reach / Math.max(0.01, Math.cos(((Math.abs(marker.center.lat) + reach) * Math.PI) / 180));
+      const box: Box = [marker.center.lng - wide, marker.center.lat - reach, marker.center.lng + wide, marker.center.lat + reach];
+      // The places with land near the circle, in the scope's order, each cut down to that land.
+      const near: Array<{ id: string; parts: Part[] }> = [];
+      for (const unit of units) {
+        const parts = partsOf(unit.geometry).filter((part) => boxesMeet(part.box, box));
+        if (parts.length) near.push({ id: unit.id, parts });
+      }
+      const placeAt = (point: Point): string | null => {
+        const here: Box = [point.lng, point.lat, point.lng, point.lat];
+        return near.find((place) => place.parts.some((part) => boxesMeet(part.box, here) && isPointInsideGeometry(point, part.geometry)))?.id ?? null;
+      };
+      return { id: marker.id, ring, over: ring.map(placeAt) };
+    });
+    bySteps.set(steps, result);
+  }
+  return result;
+};
+
 /**
  * Andorra, Liechtenstein, Monaco and San Marino: the small places on a larger one's land. A map without borders
  * (Pinpoint's Borders hidden) leaves their circles out, as they would point out countries on land meant to be blank.
  * All the others are islands: there to be seen, though at most zooms they can't be, so their circles stay.
  */
 export const ON_A_MAINLAND: ReadonlySet<string> = new Set(['AND', 'LIE', 'MCO', 'SMR']);
+
+/** Half the width of a fingertip on the glass, in px: a tap is taken to mean anything within this of it. */
+export const FINGER_PX = 22;
+/** How far out from one of those four's circle a fingertip still means it: this many times the circle's radius. */
+const FINGER_REACH = 1.75;
+
+/**
+ * One of those four, for a tap on Learn's map that lands on the country round it (WM, 27 Dec 2026: Liechtenstein and
+ * Andorra were hard to choose by tapping). At the closest zoom Liechtenstein is seven pixels wide, and with no sea
+ * beside it a tap that missed opened Switzerland or Austria. So a tap in its circle chooses it, as a tap in the sea
+ * of an island's circle does (smallPlaceAt). So does one just outside, within `fingerKm`: what half a fingertip
+ * covers there at the map's zoom. That stops FINGER_REACH circles out, because on a map zoomed far out a fingertip
+ * covers whole countries, and those have to stay their own.
+ */
+export const mainlandPlaceAt = (point: Point, units: GeoUnitRecord[], fingerKm = 0): GeoUnitRecord | null => {
+  let best: { unit: GeoUnitRecord; km: number } | null = null;
+  for (const unit of units) {
+    if (!ON_A_MAINLAND.has(unit.id)) continue;
+    for (const marker of markersFor(unit)) {
+      const km = haversineDistanceKm(marker.center, point);
+      const within = Math.max(marker.radiusKm, Math.min(fingerKm || 0, marker.radiusKm * FINGER_REACH));
+      if (km <= within && (!best || km < best.km)) best = { unit, km };
+    }
+  }
+  return best?.unit ?? null;
+};
 
 /**
  * The small place whose circle a point is in, for a tap on the Learn map that misses all land (WM,

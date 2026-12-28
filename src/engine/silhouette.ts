@@ -129,11 +129,9 @@ export const silhouetteScore = (guessesUsed: number, solved: boolean, borderedOn
 // How a round's outlines lie: with north at the top, or each turned by a random amount. Only the picture turns, with any
 // neighbours drawn in it: the clues' arrows are directions on a world map at both levels, and so are the rules.
 
-export type OutlineLevel = 'upright' | 'rotated';
-export const OUTLINE_LEVELS: OutlineLevel[] = ['upright', 'rotated'];
-/** What is asked, never how hard it is (WM, 23 Dec 2026). */
-export const OUTLINE_LEVEL_LABEL: Record<OutlineLevel, string> = { upright: 'Upright', rotated: 'Rotated' };
-export const OUTLINE_LEVEL_LINE: Record<OutlineLevel, string> = { upright: 'North is at the top.', rotated: 'Each is rotated by a random amount.' };
+// Their codes, names and lines are written in engine/outlineLevels.ts, a file of its own, so that the Games page can
+// name them without loading these rules with the first page.
+export { OUTLINE_LEVEL_LABEL, OUTLINE_LEVEL_LINE, OUTLINE_LEVELS, type OutlineLevel } from './outlineLevels';
 
 /** The least an outline is turned, either way (degrees): any less, and it could pass for one that wasn't. */
 export const LEAST_TURN = 45;

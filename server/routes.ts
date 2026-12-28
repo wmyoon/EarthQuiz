@@ -7,7 +7,7 @@ import { ApiFailure, errorResponse, fail, json } from './http';
 import { type D1Database, type Env } from './types';
 import { isDay } from './validate';
 import { SCOPES, NOT_OPEN, type Deps, type Ctx } from './api/context';
-import { join, me, accept, rename, leave, countVisit } from './api/membership';
+import { join, me, claim, accept, rename, leave, countVisit } from './api/membership';
 import { earlyError, events } from './api/events';
 import { start, post } from './api/daily';
 import { dailyBoardRoute, weekBoardRoute } from './api/boards';
@@ -39,6 +39,7 @@ const ROUTES: Route[] = [
   { method: 'GET', pattern: ['health'], run: health },
   { method: 'POST', pattern: ['beta', 'join'], run: join },
   { method: 'GET', pattern: ['beta', 'me'], run: me },
+  { method: 'POST', pattern: ['beta', 'claim'], run: claim },
   { method: 'POST', pattern: ['beta', 'accept'], run: accept },
   { method: 'PATCH', pattern: ['player'], run: rename },
   { method: 'DELETE', pattern: ['player'], run: leave },

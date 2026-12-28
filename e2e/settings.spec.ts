@@ -295,8 +295,7 @@ test('Imperial: Learn, its tables and the games are in miles, and an area typed 
   await expect(page.getByRole('columnheader', { name: /Area sq\smi/ })).toBeVisible();
   await expect(page.getByRole('row', { name: /Monaco/ }).getByRole('cell', { name: '0.8', exact: true })).toBeVisible();
 
-  await page.goto('/#/pinpoint/world/medium/all');
-  await expect(page.getByRole('dialog').getByRole('button', { name: 'All but the smallest', exact: true })).toHaveAccessibleDescription(/^175 countries, each over 386\ssq\smi\.$/);
+  // (No game's window names an area since 28 Dec 2026: Pinpoint's "All but the smallest", over 386 sq mi, is gone.)
 
   // The Daily's Area question. Today's, and as a tester, so the answer is kept as it will be posted.
   await page.goto(`/#/daily/world/${TODAY}/play`);

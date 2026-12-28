@@ -2443,19 +2443,24 @@ html:has(dialog.game-intro-dialog[open]) {
 }
 /* The shortest phones (375 × 548, 320 × 568), a list of four levels and a title on two lines ("Find countries in North
    America"): the last level was cut by 7 to 10 px. There a list of three or more stands closer, each row at the least
-   height a finger needs, and nearer the steps. (Three: Capital Flight's Easy, Normal and Hard, under its steps.) */
+   height a finger needs, and nearer the steps. (Three: Easy, Normal and Hard, as most games have since 28 Dec 2026.)
+   So does a list of two under three steps and a note: Capital Flight's in 中国, which ran 6 px over at 320 × 568 once
+   it had a third step, on the hidden globe. */
 @media (max-height: 600px) {
-  .intro-setup:has(.level-row:nth-child(3)) {
+  .intro-setup:has(.level-row:nth-child(3)),
+  .how-steps:has(li:nth-child(3)) + .how-note + .intro-setup {
     margin-top: 0;
     gap: var(--space-1);
   }
-  .intro-setup:has(.level-row:nth-child(3)) .level-row {
+  .intro-setup:has(.level-row:nth-child(3)) .level-row,
+  .how-steps:has(li:nth-child(3)) + .how-note + .intro-setup .level-row {
     padding-block: 0;
   }
 }
-/* Pinpoint's World has four levels, and the line on leaving would push the last one out of view on a phone shorter than
-   an iPhone 15 in Safari (390 × 664). There the line gives way before a round. The ? in the game, whose window has no
-   levels, still has it. */
+/* A list of four levels: the line on leaving would push the last one out of view on a phone shorter than an iPhone 15
+   in Safari (390 × 664). There the line gives way before a round. The ? in the game, whose window has no levels, still
+   has it. No game lists four since 28 Dec 2026 (Pinpoint's World did, until it went to Easy, Normal and Hard); the
+   rule waits for the next that does. */
 @media (max-height: 659px) {
   .daily-intro .glass-body:has(.level-row:nth-child(4)) > .how-note {
     display: none;

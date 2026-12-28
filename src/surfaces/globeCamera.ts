@@ -3,6 +3,7 @@
 // Altitudes are in globe radii above the ground.
 import type { GlobeMethods } from 'react-globe.gl';
 import type { PerspectiveCamera } from 'three';
+import { EARTH_RADIUS_KM } from '../lib/geo';
 import type { Point } from '../types';
 
 /** As close as the question globe can be zoomed in, and as far out. */
@@ -31,6 +32,16 @@ export const fillWindow = (globe: GlobeMethods): boolean => {
   camera.updateProjectionMatrix();
   return true;
 };
+
+/**
+ * How much ground one pixel covers at the middle of the picture, in km: a camera this many globe radii up, seeing
+ * `fov` degrees from the top of a window `height` px high to its foot. Out towards the rim a pixel covers more.
+ */
+export const groundKmPerPixel = (altitude: number, fov: number, height: number): number =>
+  height > 0 ? (2 * altitude * EARTH_RADIUS_KM * Math.tan((fov * Math.PI) / 360)) / height : 0;
+/** The same for a globe as it stands. */
+export const kmPerPixel = (globe: GlobeMethods): number =>
+  groundKmPerPixel(globe.pointOfView().altitude, (globe.camera() as PerspectiveCamera).fov, globe.renderer().domElement.clientHeight);
 
 /** The whole globe with its glow, in a window at least as wide as it is high. */
 const WHOLE = 1.8;

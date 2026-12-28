@@ -69,6 +69,7 @@ src/
   app/LeagueLine.tsx       a Daily's result, for someone in a league: that the score was sent, and their place
   screens/                 one file per page or mode
     Home.tsx, home.css     Games (#/): the Daily's banner and the list of games
+    DifficultyDialog.tsx   the list a game's difficulty on Games opens: each one with its line, kept as it is pressed
     Front.tsx              Home (#/home): the Daily's banner and the globe, lit as the Earth is now and turned by hand, with the day's five places once the Daily is played and, under it, the one in front named as its row on the result is, whose answer opens there (app/AnswerRows.tsx); what the logo opens
     frontPlaces.ts         where a played Daily's five places are, what each was asked and marked, and the view of the globe that shows the most of them (Front.tsx)
     DailyBanner.tsx        Today's Daily as a page's headline, shared by Games and Home
@@ -83,6 +84,7 @@ src/
     Choice.tsx             Quick Pick
     Silhouette.tsx         Silhouette: the round (its six boxes and table of guesses: SilhouetteGuesses.tsx; the answer's row: SilhouetteReveal.tsx)
     Flight.tsx             Capital Flight (its reveal's 3D globe is FlightGlobe3D.tsx)
+    FlightPlane.tsx        Capital Flight before the pick, while the globe is hidden: a plane flying from the question's capital
     Bigger.tsx             Size Off, first called Bigger or Smaller (its pair: components/PairStage.tsx)
     Characters.tsx         Characters (China only)
     Learn.tsx              Learn: a page per place
@@ -95,6 +97,7 @@ src/
     MiniGlobe.tsx          small static globe for reveals
     Boards.tsx             a league's own page and its invitation; Leagues and the public boards (#/boards), while those are open (until then the address opens Results)
     Welcome.tsx, LeftBeta.tsx   the beta's join window, and the end of leaving it
+    Moved.tsx              the page of a copy whose account is now played in another copy (one copy plays: beta/moved.ts)
     BetaInfo.tsx           the data policy (#/beta)
     DailyLinkDialog.tsx    the window that asks before a Daily starts: over Games when one is opened from a link, and over Results when a day is picked on its calendar
   engine/                  pure game rules, no DOM (covered by `npm test`)
@@ -115,6 +118,8 @@ src/
     dailyDraw.ts           the Daily's draw from its set day: a fixed order, and a memory of what was asked
     dailyRecord.json       the days the Daily has already asked (made by scripts/build-daily-record.ts; never by hand)
     pinpoint.ts, choice.ts, silhouette.ts, flight.ts, bigger.ts, characters.ts   one per mode
+    difficulty.ts          each game's difficulties side by side: Easy, Normal and Hard, with the line that says what each asks
+    outlineLevels.ts, characterLevels.ts   Silhouette's and Characters' two levels by name, apart from their rules so that Games needn't load those
     srs.ts                 spaced repetition (FSRS) for Review
     passport.ts            stamps and medals
     levels.ts, results.ts  XP, levels and streaks; Results figures
@@ -130,7 +135,8 @@ src/
     switch.ts              whether this build has the beta at all (VITE_BETA)
     state.ts               whether this device has joined, and which text it accepted
     membership.ts          joining, accepting a new text, the first choice of a name, and an account brought in with a file
-    accountCheck.ts        asking, as the app opens, whether the server still has this account
+    accountCheck.ts        asking, as the app opens, whether the server still has this account, and whether this copy still holds it
+    moved.ts, movedWords.ts   one copy plays: the count of an account's moves that a copy holds, and what a copy left behind says
     outdated.ts            what is kept once the server has refused this copy as too old
     daily.ts               a Daily's answers as given, and what is sent of them
     roundRecord.ts         the round on screen, told to records.ts by every game
@@ -140,6 +146,7 @@ src/
     round.ts               the round in progress (survives a refresh)
     sharedRun.ts           one run shared across tabs
     savedRuns.ts           the rounds the other games keep in this tab: read, written, and whether there is one
+    difficulty.ts          the difficulty each game is at on each map, read and set (the Games page, and each game's own window)
     spotLedger.ts          Quick Pick's XP balance
   surfaces/                where a location answer is given
     LocationSurface.tsx    picks the 3D globe or the flat map (capability.ts)
@@ -176,13 +183,14 @@ src/
     LeagueCard.tsx, LeagueTable.tsx, LeagueResult.tsx, LeagueHelp.tsx, BoardList.tsx   leagues: the card, its scores, a Daily's place in it, how they work; and a public board
     NameChoice.tsx, NameGate.tsx, ChangeName.tsx   a player name: choosing one, asking for it, and changing it in Settings
     LeaveBeta.tsx, ProgressFile.tsx   leaving the beta, and progress as a file, both in Settings
+    ImportedNote.tsx       the window in a copy that has just imported an account: it is played here from now on
     Recovery.tsx           a screen that didn't load, progress that can't be saved, and what is offered then
     useLoad.ts             something loaded from the beta's API for a screen
     SoundToggle.tsx, sound.ts, Segmented.tsx (one of a few choices), Switch.tsx (on or off), Icon.tsx, MetricIcon.tsx, people.tsx, column.ts, theme.ts
     beta.css, dial.css, estimate-scale.css   the beta's windows and leagues, the dial, and the scale; logo.webp, the logo
     SettingRow.tsx         a row of Settings: a name, a line about it and its control, or a row pressed whole, with an arrow
     FourNames.tsx          four names to pick one from (Quick Pick, Capital Flight)
-    LevelChoice.tsx        what a round asks, chosen in the window before it (every game with levels but Size Off)
+    LevelChoice.tsx        a game's difficulties, each with its line, to choose one: in the window before a round, and in the list Games opens
     TesterNote.tsx         what a tester sends in their own words: the Feedback row and its box (Settings) and the form for a mistake in a question (an answer's window)
     measure.ts             the player's choice of metric or imperial
   lib/

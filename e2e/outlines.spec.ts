@@ -106,6 +106,52 @@ test.describe('accurate outlines', () => {
     await expectWholeCyprus(page, page.locator('.learn-card .outline-preview svg > path'));
   });
 
+  test('Sint Maarten and Saint Martin are each drawn with all of their island, the other’s part in grey; people fill their own part (WM, 27 Dec 2026)', async ({ page }) => {
+    /** The island in grey and over it the place's own part: the island's south for Sint Maarten, its north for Saint Martin. */
+    const expectSharedIsland = async (paths: ReturnType<typeof outline>, own: 'south' | 'north', land = '--color-ink'): Promise<void> => {
+      await expect(paths).toHaveCount(2);
+      const [island, part] = await paths.evaluateAll((all) =>
+        all.map((path) => {
+          const { top, bottom } = path.getBoundingClientRect();
+          return { fill: getComputedStyle(path).fill, top, bottom };
+        }),
+      );
+      expect(island.fill).toBe(await colour(page, '--color-context-land'));
+      expect(part.fill).toBe(await colour(page, land));
+      const [shared, apart] = own === 'south' ? [part.bottom - island.bottom, part.top - island.top] : [part.top - island.top, island.bottom - part.bottom];
+      expect(Math.abs(shared), 'its own coast is the island’s').toBeLessThan(1);
+      expect(apart, 'and the other’s part is no part of it').toBeGreaterThan(10);
+    };
+    const learnCard = page.locator('.learn-card .outline-preview svg > path');
+    await page.goto('/#/learn/world/SXM');
+    await expectSharedIsland(learnCard, 'south');
+    await page.goto('/#/learn/world/MAF');
+    await expect(page.getByRole('heading', { name: 'Saint Martin' })).toBeVisible();
+    await expectSharedIsland(learnCard, 'north');
+
+    // Silhouette: the mystery place likewise. A guess of its neighbour outlines that neighbour's own part, not the island again.
+    await page.goto('about:blank');
+    await openSilhouette(page, ['SXM', 'ISL', 'VNM', 'CUB', 'NZL'], ['MAF']);
+    await expectSharedIsland(page.locator('.outline-preview svg > path:not(.outline-around)'), 'south');
+    await expect(page.locator('.outline-around')).toHaveCount(1);
+    const [clue, island] = await outline(page).evaluateAll((all) => all.slice(0, 2).map((path) => (path as SVGPathElement).getBBox().height));
+    expect(clue).toBeLessThan(island * 0.9);
+
+    // Size Off: the same for the area, and the people fill the place's own part (Cyprus's fill its whole island).
+    await page.goto('about:blank');
+    await openSizeOff(page, 'SXM', 'MAF', 'area');
+    await expectSharedIsland(firstCard(page), 'south', '--color-land');
+    await expectSharedIsland(page.locator('.pair-option').nth(1).locator('.pair-shape'), 'north', '--color-land');
+    await page.goto('about:blank');
+    await openSizeOff(page, 'SXM', 'MAF', 'population');
+    await expectSharedIsland(firstCard(page), 'south', '--color-land');
+    const layers = page.locator('.pair-option').first().locator('.pair-outline > path');
+    await expect(layers).toHaveCount(3);
+    expect((await drawn(layers))[2].fill).toContain('url(');
+    expect(await layers.nth(2).getAttribute('d')).toBe(await layers.nth(1).getAttribute('d'));
+    expect(await layers.nth(2).getAttribute('d')).not.toBe(await layers.first().getAttribute('d'));
+  });
+
   test('if a place’s file can’t be had, the file with all of them has its outline; failing that, the maps', async ({ page }) => {
     const files = dataAskedFor(page);
     await page.route(BLOCKED.own, (route) => route.abort());
@@ -290,6 +336,7 @@ test.describe('accurate outlines', () => {
 
 // Each outline turned by a random amount (WM, 24 Dec 2026). That every place's fills its frame is in the unit tests
 // (scripts/tests/silhouette.test.ts), which do the sums the stylesheet does: here, that the browser shows the same.
+// (Hard to a player since 28 Dec 2026, and North-at-the-top is Normal; `rotated` and `upright` in what is saved.)
 test.describe('Silhouette, Rotated', () => {
   const RUN = 'e2e-rotated';
   type Item = { unitId: string; guesses: string[]; done: boolean };
@@ -345,14 +392,14 @@ test.describe('Silhouette, Rotated', () => {
     expect(Math.abs(top + bottom - 220)).toBeLessThan(1);
   };
 
-  test('chosen in the window, which deals five other outlines, each turned; the next game starts there, 中国’s too', async ({ page }) => {
+  test('chosen in the window, which deals five other outlines, each turned; the next game starts there, and 中国 keeps its own', async ({ page }) => {
     await page.goto('/#/silhouette/world');
-    await expect(level(page, 'Upright')).toHaveAttribute('aria-pressed', 'true');
+    await expect(level(page, 'Normal')).toHaveAttribute('aria-pressed', 'true');
     await expect(outline(page).last()).toHaveAttribute('d', /^M/);
     expect(await turnOf(page)).toBe(0);
     const before = await saved(page);
-    await level(page, 'Rotated').click();
-    await expect(level(page, 'Rotated')).toHaveAttribute('aria-pressed', 'true');
+    await level(page, 'Hard').click();
+    await expect(level(page, 'Hard')).toHaveAttribute('aria-pressed', 'true');
     const after = await saved(page);
     // The outline behind the window has been seen the right way up.
     const seen = before.items.map((item) => item.unitId);
@@ -361,14 +408,18 @@ test.describe('Silhouette, Rotated', () => {
     const turn = await turnOf(page);
     expect(Math.abs(turn)).toBeGreaterThanOrEqual(45);
     await intro(page).getByRole('button', { name: 'Play', exact: true }).click();
-    await expect(page.locator('.round-title')).toContainText('Rotated');
+    await expect(page.locator('.round-title')).toContainText('Silhouette · Hard');
     expect((await saved(page)).runId, 'Play begins the round behind the window').toBe(after.runId);
     expect(await turnOf(page)).toBe(turn);
 
     await page.getByRole('button', { name: 'Leave this round' }).click();
     await page.getByRole('button', { name: 'Quit round' }).click();
+    // Each map has its own (WM, 28 Dec 2026): 中国's is where a new player starts, and the World's is as it was left.
     await page.goto('/#/silhouette/china');
-    await expect(level(page, 'Rotated')).toHaveAttribute('aria-pressed', 'true');
+    await expect(level(page, 'Normal')).toHaveAttribute('aria-pressed', 'true');
+    await page.goto('/#/');
+    await page.goto('/#/silhouette/world');
+    await expect(level(page, 'Hard')).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('an outline fills its frame as it lies, its neighbours and the copy by the search turn with it, and the answer turns them upright', async ({ page }) => {
@@ -425,16 +476,16 @@ test.describe('Silhouette, Rotated', () => {
     const eyebrow = page.locator('.quiz-card .eyebrow').first();
     await open(page, atItsLast(), 'rotated');
     await seeResults(page);
-    await expect(eyebrow).toHaveText('Silhouette complete · Rotated · World');
-    await expect(page.locator('.quiz-card')).toContainText('Your best with this setup: 40');
+    await expect(eyebrow).toHaveText('Silhouette complete · Hard · World');
+    await expect(page.locator('.quiz-card')).toContainText('Your best at this difficulty: 40');
     expect(await bests()).toEqual({ 'marks:silhouette:world': 30, 'marks:silhouette:world:rotated': 40 });
-    await expect(page.locator('.quiz-card > .actions-row').getByRole('button')).toHaveText(['Play again', 'Change setup', /^Study /]);
+    await expect(page.locator('.quiz-card > .actions-row').getByRole('button')).toHaveText(['Play again', 'Change difficulty', /^Study /]);
 
-    await page.getByRole('button', { name: 'Change setup' }).click();
-    await expect(level(page, 'Rotated')).toHaveAttribute('aria-pressed', 'true');
-    await level(page, 'Upright').click();
+    await page.getByRole('button', { name: 'Change difficulty' }).click();
+    await expect(level(page, 'Hard')).toHaveAttribute('aria-pressed', 'true');
+    await level(page, 'Normal').click();
     await intro(page).getByRole('button', { name: 'Play', exact: true }).click();
-    await expect(page.locator('.round-title')).toContainText('Upright');
+    await expect(page.locator('.round-title')).toContainText('Silhouette · Normal');
     await expect(outline(page).last()).toHaveAttribute('d', /^M/);
     expect(await turnOf(page)).toBe(0);
 
@@ -443,7 +494,7 @@ test.describe('Silhouette, Rotated', () => {
     await expect(outline(page).last()).toHaveAttribute('d', /^M/);
     expect(await turnOf(page)).toBe(0);
     await seeResults(page);
-    await expect(eyebrow).toHaveText('Silhouette complete · Upright · World');
+    await expect(eyebrow).toHaveText('Silhouette complete · Normal · World');
     expect(await bests()).toEqual({ 'marks:silhouette:world': 40, 'marks:silhouette:world:rotated': 40 });
   });
 });

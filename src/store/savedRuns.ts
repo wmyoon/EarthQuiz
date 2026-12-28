@@ -19,7 +19,7 @@ export type SavedChoice = {
   scope: GeoScope;
   /** The region it plays (the whole scope when a region is too small). */
   region: string;
-  /** Which countries it asks (World). Not in rounds begun before 23 Dec 2026, which ask what 'medium' does. */
+  /** Its difficulty (the whole World). Not in rounds begun before 23 Dec 2026, which ask what 'medium' does. */
   level?: ChoiceLevel;
   roundId: string;
   round: ChoiceQuestion[];
@@ -80,6 +80,24 @@ export const savedChoiceRegion = (scope: GeoScope): string | null => {
 };
 export const writeSavedChoice = (saved: SavedChoice | null): void => write('choice', saved);
 
+/**
+ * The difficulty of this game's round under way in this scope, by its code, for the game's row on Games: a round keeps
+ * the one it was begun at. Nothing with no such round, or for one that has none (Size Off; a round of one region).
+ */
+export const savedRunLevel = (game: SavedRunGame, scope: GeoScope): string | null => {
+  if (game === 'bigger' || !hasSavedRun(game, scope)) return null;
+  try {
+    const saved = read(game)!;
+    // Quick Pick: the whole World's rounds have one, and one from before there was a choice asked what `medium` does.
+    if (game === 'choice') return scope === 'world' && saved.region === 'all' ? (typeof saved.level === 'string' ? saved.level : 'medium') : null;
+    const newest = latestRun(saved as { runId: string; v: number }) as Record<string, unknown>;
+    // Silhouette: a round from before there were two is upright.
+    return typeof newest.level === 'string' ? newest.level : game === 'silhouette' ? 'upright' : null;
+  } catch {
+    return null;
+  }
+};
+
 /** True if this game has a round under way in this scope that its start screen would offer. */
 export const hasSavedRun = (game: SavedRunGame, scope: GeoScope): boolean => {
   const saved = read(game);
@@ -93,7 +111,9 @@ export const hasSavedRun = (game: SavedRunGame, scope: GeoScope): boolean => {
     const newest = latestRun(saved as { runId: string; v: number; gone?: boolean }) as Record<string, unknown>;
     if (newest.gone) return false;
     if (game === 'bigger') return newest.scope === scope;
-    const items = newest.items as Array<{ done?: boolean }>;
+    // Capital Flight's round is its questions; the others', their items. (Until 28 Dec 2026 its questions were looked
+    // for under `items` too, where there are none: its row on Games never said Resume.)
+    const items = (game === 'flight' ? newest.questions : newest.items) as Array<{ done?: boolean }>;
     if (!Array.isArray(items) || !items.length) return false;
     if (game === 'silhouette') return newest.scope === scope && !items.every((item) => item.done);
     if (game === 'flight') return newest.scope === scope && (newest.picks as unknown[]).filter(Boolean).length < items.length;

@@ -40,8 +40,11 @@ type Props = {
   onNotNow: () => void;
   /** Joined, or accepted the changed text. If that fails, the window stays: no playing without joining. */
   onDone: () => void;
-  /** A backup's progress has just been put on this device (the window's "Import your progress"). */
-  onImported: () => void;
+  /**
+   * A backup's progress has just been put on this device (the window's "Import your progress"). `accountTaken`: with
+   * the file's own account, which is played here from now on (one copy plays, beta/moved.ts).
+   */
+  onImported: (accountTaken: boolean) => void;
 };
 
 /** The welcome's overview of the app (WM, 10 Dec 2026; Compete, 11 Dec 2026), word for word. Each line has one of the
@@ -158,7 +161,7 @@ export const Welcome = ({
         });
         if (backup) {
           recordPress("import");
-          onImported();
+          onImported(false); // a new account, with the file's progress: no other copy has been left behind
         }
       }
       onDone();
@@ -192,7 +195,7 @@ export const Welcome = ({
       const result = await importOnWelcome(text);
       if (result.state === "moved") {
         recordPress("import");
-        onImported();
+        onImported(true);
         onDone(); // the welcome closes by itself: this device is in the beta again
         return;
       }

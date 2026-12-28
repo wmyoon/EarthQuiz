@@ -497,7 +497,8 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
         {band !== null ? (
           <div className="level-band" aria-hidden="true">
             <small>{band} in a row</small>
-            <strong>Level 2</strong>
+            {/* "Level Up" (WM, 28 Dec 2026; "Level 2" until then): a level by number is the player's own, in XP. */}
+            <strong>Level Up</strong>
             <span>Now a province against a country</span>
           </div>
         ) : null}
@@ -552,7 +553,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
                   ? `Correct. Chain ${chain}. ${mark ? `${mark.tags.join('. ')}. ` : ''}${gap(pair)}. ${name(pair.a)} ${format(pair.a, pair.metric)}, ${name(pair.b)} ${format(pair.b, pair.metric)}.`
                   : `Incorrect. The chain ends at ${chain}. ${name(winner(pair))} ${because(pair)}. ${name(pair.a)} ${format(pair.a, pair.metric)}, ${name(pair.b)} ${format(pair.b, pair.metric)}.`
                 : band !== null
-                  ? 'Level 2: now a province against a country.'
+                  ? 'Level up: now a province against a country.'
                   : ''}
             </p>
             <PairStage

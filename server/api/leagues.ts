@@ -162,7 +162,10 @@ export const createLeague = async (ctx: Ctx): Promise<Response> => {
 };
 
 export const joinLeague = async (ctx: Ctx): Promise<Response> => {
-  const player = await playerOf(ctx);
+  // Also from a copy the account has moved away from (one copy plays): on an iPhone a link opens in Safari, never in
+  // the app on the Home Screen, so an invitation could otherwise not be accepted at all. A league is the account's,
+  // not a copy's: the copy that holds it shows the league from then on.
+  const player = await playerOf(ctx, true, 'allowed');
   needName(player);
   await limit(ctx, 'leagueJoin', player.keyHash);
   const body = await readJson(ctx.request);

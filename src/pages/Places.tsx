@@ -145,9 +145,10 @@ const InFigures = ({ data, unit }: { data: ScopeData; unit: GeoUnitRecord }) => 
   if (fact.enclaveOf) lines.push(['Landlocked', `${capitalised(inText(units.find((other) => other.id === fact.enclaveOf)!))} surrounds it`]);
   else if (fact.landlocked) lines.push(['Landlocked', 'no coast on the open sea']);
   if (!china) {
+    // By each difficulty's name: "asked at Normal or Hard" (WM, 28 Dec 2026).
     const levels = TIERS.world.filter((option) => inTier(unit, 'world', option)).map((option) => TIER_LABEL.world[option]);
-    const onlyWorld = regionsOf(unit, 'world').includes(OPEN_OCEAN) ? ' and play the whole world' : '';
-    lines.push(['In Pinpoint', levels.length === TIERS.world.length ? 'asked at every level' : `asked when you choose ${listed(levels, 'or')}${onlyWorld}`]);
+    const onlyWorld = regionsOf(unit, 'world').includes(OPEN_OCEAN) ? ' when you play the whole world' : '';
+    lines.push(['In Pinpoint', levels.length === TIERS.world.length ? 'asked at every difficulty' : `asked at ${listed(levels, 'or')}${onlyWorld}`]);
   }
   return (
     <>

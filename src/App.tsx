@@ -20,6 +20,7 @@ import { dailySeconds } from './engine/dailyResult';
 import { marksBestKey } from './engine/scoring';
 import { dailyLabel } from './engine/share';
 import { buildPinpointRound, pinpointBestKey, Tier, TIER_LABEL, tierIn, playableRegion } from './engine/pinpoint';
+import { pinpointTier } from './store/difficulty';
 import { buildReviewQuestions, cardKey, unitSrsWeight } from './engine/srs';
 import {
   DailyRecord,
@@ -266,7 +267,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       isDaily
         ? dailyInScope(next, dailyDay)
         : isPinpoint
-          ? { name: 'pinpoint', scope: next, tier: tierIn(next, pinTier), region: 'all' }
+          ? { name: 'pinpoint', scope: next, tier: pinpointTier(next), region: 'all' } // each map keeps its own difficulty
           : isReview
             ? { name: 'review', scope: next }
             : { name: 'classic', scope: next },
@@ -354,7 +355,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     }
   };
 
-  /** A new round behind the window that says how to play: from the summary's "Change setup", or after a round that couldn't carry on. */
+  /** A new round behind the window that says how to play: from the summary's "Change difficulty", or after a round that couldn't carry on. */
   const openRound = (): void => {
     setSavedRound(null);
     startRound();

@@ -6,7 +6,7 @@ import { pinpointPool } from '../../src/engine/pinpoint.ts';
 import { applyRoundToPassport, stampedIds } from '../../src/engine/passport.ts';
 import { parseHash, routeHash } from '../../src/app/router.ts';
 import { aboveFoot, FAR_WORTH, landShare, MAX_HALF_SPAN, MIN_LAND_SHARE, smallestSpot, spotHalfSpan, WIDEST_SPOT } from '../../src/lib/spotFrame.ts';
-import { buildChoiceRound, CHOICE_LEVELS, CHOICE_SIZE, choicePool, settleSpotLedger, SpotLedger, timedPoints } from '../../src/engine/choice.ts';
+import { buildChoiceRound, CHOICE_LEVEL_LABEL, CHOICE_LEVELS, CHOICE_POINTS, CHOICE_SIZE, choiceLevelLine, choicePoints, choicePool, choiceTier, isTimed, settleSpotLedger, SpotLedger, timedPoints } from '../../src/engine/choice.ts';
 import { haversineDistanceKm, localScene, outlineSpan } from '../../src/lib/geo.ts';
 import { shortEnglishName } from '../../src/lib/strings.ts';
 import { TestCase, assertEqual, assert, realWorld, realChina } from './harness.ts';
@@ -75,11 +75,27 @@ export const nameItTests: TestCase[] = [
     },
   },
   {
-    name: 'Quick Pick’s two levels are Pinpoint’s first two, and every country the window counts can come up (WM, 23 Dec 2026)',
+    name: 'Quick Pick’s three difficulties: Easy has no clock, Normal asks the same countries against it, Hard asks more (WM, 28 Dec 2026); every country the window counts can come up',
     run: () => {
+      // By their codes: the two there were before keep theirs, which name the tier each draws its countries from.
+      assertEqual(CHOICE_LEVELS.join(), 'untimed,easy,medium', 'the codes, in their order');
+      assertEqual(CHOICE_LEVELS.map((level) => CHOICE_LEVEL_LABEL[level]).join(), 'Easy,Normal,Hard', 'their names');
+      assertEqual(CHOICE_LEVELS.map(isTimed).join(), 'false,true,true', 'only Easy has no clock');
+      assert(isTimed(undefined), 'a round with no difficulty (China, one region) is against the clock');
+      assertEqual(
+        CHOICE_LEVELS.map((level) => choiceLevelLine(level, choicePool('world', realWorld.units, level).length)).join(' | '),
+        '125 countries. Untimed. | 125 countries. 10 seconds each. | 175 countries. 10 seconds each.',
+        'what each asks, as WM wrote it',
+      );
+      // With no clock a right name is worth all its marks however long it took; against it, by the time left.
+      assertEqual(choicePoints('untimed', 45_000), CHOICE_POINTS, 'Easy: 10 after three quarters of a minute');
+      assertEqual(choicePoints('untimed', 0), CHOICE_POINTS, 'Easy: 10 at once');
+      assertEqual(choicePoints('easy', 4_500), timedPoints(4_500), 'Normal: by the clock');
+      assertEqual(choicePoints('medium', 4_500), timedPoints(4_500), 'Hard: by the clock');
+      assertEqual(choicePoints(undefined, 4_500), timedPoints(4_500), 'China, or one region: by the clock');
       for (const level of CHOICE_LEVELS) {
         const pool = choicePool('world', realWorld.units, level);
-        assertEqual(pool.map((u) => u.id).join(), pinpointPool('world', realWorld.units, level, 'all').map((u) => u.id).join(), `${level}: the same countries`);
+        assertEqual(pool.map((u) => u.id).join(), pinpointPool('world', realWorld.units, choiceTier(level), 'all').map((u) => u.id).join(), `${level}: the same countries`);
         const asked = new Set<string>();
         const offered = new Set<string>();
         for (let r = 0; r < 1500; r += 1) {

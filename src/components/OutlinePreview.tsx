@@ -9,7 +9,7 @@ type OutlinePreviewProps = {
   geometry?: RegionGeometry;
   label?: string;
   compact?: boolean;
-  /** The part of it that isn't grey on the maps, for an island that partly is (Cyprus; WM, 16 Dec 2026). */
+  /** The part of it that is the place, for an island drawn whole: the rest is grey (Cyprus; Sint Maarten and Saint Martin). */
   counted?: RegionGeometry;
   /**
    * Places drawn around the shape as outlines only, in one shared frame (Silhouette's neighbour

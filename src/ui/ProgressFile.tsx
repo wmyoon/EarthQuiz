@@ -3,13 +3,14 @@
 // said in its own row; what Import has to ask first, it asks in a window (WM, 26 Dec 2026).
 import { ChangeEvent, useState } from 'react';
 import { errorMessage, OFFLINE_MESSAGE } from '../api/client';
-import { checkMembership, findAccount, importWithItsName, lessProgressNote, switchToFileAccount } from '../beta/membership';
+import { checkMembership, findAccount, importWithItsName, lessProgressNote, playHere, switchToFileAccount } from '../beta/membership';
 import { policyLink } from '../beta/policy';
 import { recordPress } from '../beta/records';
 import { activeBeta } from '../beta/state';
 import { BETA_ON } from '../beta/switch';
-import { BetaState, exportFileName, exportProgress, importProgress, loadBeta, parseProgressFile } from '../store/progress';
+import { BetaState, exportFileName, exportProgress, importProgress, loadBeta, parseProgressFile, saveBeta } from '../store/progress';
 import { BetaSheet } from './BetaSheet';
+import { ImportedNote } from './ImportedNote';
 import { Setting } from './SettingRow';
 import './beta.css';
 
@@ -37,6 +38,7 @@ export const ProgressFile = ({ onImported }: { onImported: () => void }) => {
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [error, setError] = useState('');
   const [asking, setAsking] = useState(false); // the server, about the file's account
+  const [taken, setTaken] = useState(false); // a file's account has just moved to this copy (ui/ImportedNote.tsx)
 
   const download = (): void => {
     recordPress('export');
@@ -46,6 +48,9 @@ export const ProgressFile = ({ onImported }: { onImported: () => void }) => {
     link.download = exportFileName();
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    // From now on this copy asks, each time it opens, whether the file has been imported somewhere else (accountCheck.ts).
+    const beta = loadBeta();
+    if (beta?.key && !beta.exported) saveBeta({ ...beta, exported: true });
     setSaid({ row: 'export', text: 'Progress exported.' });
   };
 
@@ -65,12 +70,18 @@ export const ProgressFile = ({ onImported }: { onImported: () => void }) => {
     setMessage(`Progress imported.${note}`);
   };
 
-  /** The file's progress over this device's, which keeps its own account. */
-  const bringIn = async (text: string): Promise<void> => {
+  /**
+   * The file's progress over this device's, which keeps its own account. `own`: the file is for that same account, so
+   * the progress now here is what is played from now on, and this copy takes the account (one copy plays,
+   * beta/moved.ts): another copy of it then says to play here. Phones that had two copies before 27 Dec 2026, when an
+   * import left both playing, are put right by this. Like the check it stands in for, it is tried once: with no
+   * connection the import still stands and nothing else changes.
+   */
+  const bringIn = async (text: string, own = false): Promise<void> => {
     const result = importProgress(text, 'device');
     if (!result.ok) return setMessage(result.error);
     imported();
-    void checkMembership();
+    void (own ? playHere() : checkMembership()).catch(() => undefined);
   };
 
   /** Runs `step`, showing why if it fails (nothing has changed then). */
@@ -103,8 +114,9 @@ export const ProgressFile = ({ onImported }: { onImported: () => void }) => {
     const file = parsed.store.beta;
     const fileKey = file?.key;
     if (!device?.key || !file || !fileKey || fileKey === device.key) {
-      if (less) return setConfirm({ lines: [less], run: () => bringIn(text) });
-      return bringIn(text);
+      const own = Boolean(device?.key) && fileKey === device?.key;
+      if (less) return setConfirm({ lines: [less], run: () => bringIn(text, own) });
+      return bringIn(text, own);
     }
     // Another account's file: what happens depends on whether the server still has that account.
     setMessage('Checking the file…');
@@ -135,6 +147,7 @@ export const ProgressFile = ({ onImported }: { onImported: () => void }) => {
           ? ` These leagues couldn’t be joined: ${missed.join(', ')}.`
           : '';
       imported(`${name}${leagues}`);
+      setTaken(true);
     };
     const lines = [
       // The same name: one player to anyone who looks, so there's nothing to ask (WM, 18 Dec 2026).
@@ -240,6 +253,7 @@ export const ProgressFile = ({ onImported }: { onImported: () => void }) => {
           ask who you are or keep a copy of your progress, so export one now and then to be safe.
         </p>
       </div>
+      <ImportedNote open={taken} onClose={() => setTaken(false)} />
       <BetaSheet open={confirm !== null} title="Import this file?" onClose={cancel} noClose role="alertdialog" required={asking}>
         {confirm?.lines.map((line) => <p key={line}>{line}</p>)}
         {failed}

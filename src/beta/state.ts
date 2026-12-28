@@ -15,11 +15,14 @@ export const betaStatus = (beta: BetaState | undefined, current = BETA_TERMS_VER
   return 'unasked';
 };
 
-/** A joined tester on the current text: the only case in which anything is sent. */
+/**
+ * A joined tester on the current text, in the copy of EarthQuiz that holds their account: the only case in which
+ * anything is sent. Not a copy the account has moved away from (beta/moved.ts), which shows where to play and no more.
+ */
 export type ActiveBeta = BetaState & { key: string; playerId: string };
 
 export const activeBeta = (beta: BetaState | undefined = loadBeta()): ActiveBeta | null =>
-  betaStatus(beta) === 'joined' ? (beta as ActiveBeta) : null;
+  betaStatus(beta) === 'joined' && !beta?.moved ? (beta as ActiveBeta) : null;
 
 /** The beta state, kept current when it changes in this tab or another. */
 export const useBeta = (): BetaState | undefined => {
@@ -69,7 +72,7 @@ export const changesSince = (accepted: number, current = BETA_TERMS_VERSION): st
 export const LATER_KEY = 'geofusion-beta-later';
 
 /** When the data policy was last changed, shown on its page. (BETA_TERMS_VERSION goes up, and testers are asked again, only when what's recorded changes.) */
-export const TERMS_DATE = '26 December 2026';
+export const TERMS_DATE = '28 December 2026';
 
 // ---- Leaving: everything on this device goes -----------------------------------------------------
 
