@@ -43,7 +43,8 @@ import { answersXpNote, type LevelInfo } from '../engine/levels';
 import { hasShape, prefetchOutlines, shapeOf, useOutlines, usePlaces } from '../app/useOutlines';
 import { distanceText, roughDistanceText } from '../lib/measure';
 import { shortChineseName, shortEnglishName } from '../lib/strings';
-import { loadCards, loadSettings, recordScoredRound, recordBest, saveSettings } from '../store/progress';
+import { outlineLevel } from '../store/difficulty';
+import { loadCards, recordScoredRound, recordBest, saveSettings } from '../store/progress';
 import { answerCount, holdAnswer } from '../beta/answers';
 import { medalsWon, recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
@@ -175,7 +176,8 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   };
 
   /** The level last played, where the game starts again. */
-  const lastLevel = (): OutlineLevel => loadSettings().outlineLevel ?? 'upright';
+  /** This map's difficulty, where it starts again: each map keeps its own (WM, 28 Dec 2026). */
+  const lastLevel = (): OutlineLevel => outlineLevel(scope);
 
   // Opened from Games: a round left under way carries on; otherwise a new one is drawn at once, behind the window
   // that says how to play and asks the level (unless that's skipped, or a link asked to start straight away).
@@ -230,7 +232,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   /** The round's level; with none on screen, the next one's. */
   const level = round ? levelOf(round) : lastLevel();
   const playFromIntro = (): void => {
-    saveSettings({ outlineLevel: level }); // it starts at this level next time
+    saveSettings({ outlineLevels: { [scope]: level } }); // it starts at this difficulty next time, and Games says so
     setIntro(false);
   };
   /** The window put away without Play, or Quit round: nothing is kept. */
@@ -499,7 +501,6 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
           skip="silhouette"
           setup={
             <LevelChoice
-              label="Which outlines?"
               value={level}
               options={OUTLINE_LEVELS.map((option) => [option, OUTLINE_LEVEL_LABEL[option], OUTLINE_LEVEL_LINE[option]])}
               // Five other outlines: the one behind the window has been seen as the other level shows it.
@@ -535,7 +536,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
             <SummaryMedals medals={round.items.map((it) => scoreBand(itemScore(it)))}>
               <GameScoringHelp lines={silhouetteScoring(scope)} />
             </SummaryMedals>
-            <BestLine best={best} setup />
+            <BestLine best={best} difficulty />
             {xp ? <LevelProgress info={xp.after} gained={xp.gained} note={answersXpNote(round.items.map(itemScore), xp.gained)} levelledUp={xp.after.level > xp.before.level} /> : null}
                 {xp?.newStamps?.length && registry ? (
                   <NewStamps scope={scope} names={xp.newStamps.map((id) => shortEnglishName(registry.units.find((u) => u.id === id)?.name ?? id))} />
@@ -578,7 +579,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                   setIntro(true);
                 }}
               >
-                Change setup
+                Change difficulty
               </button>
               {(() => {
                 const id = placeToStudy(round.items, (it) => it.unitId, itemScore);

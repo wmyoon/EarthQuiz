@@ -1,9 +1,7 @@
 import { TERRITORIES } from '../engine/flight';
-import { pinpointPool, Tier, TIER_CHOICE, TIER_LABEL, tierLine, tiersFor } from '../engine/pinpoint';
-import { areaLimit, inMeasure } from '../lib/measure';
+import { pinpointPool, Tier, TIER_LABEL, tierLine, tiersFor } from '../engine/pinpoint';
 import type { GeoScope, GeoUnitRecord } from '../types';
 import { LevelChoice } from '../ui/LevelChoice';
-import { useMeasure } from '../ui/measure';
 import type { Route } from './router';
 
 type Props = {
@@ -15,7 +13,7 @@ type Props = {
   onNavigate: (route: Route) => void;
 };
 
-/** A change of setup opens the new round's own screen: its window stays up, even with "Skip this screen next time" ticked. */
+/** A change of difficulty opens the new round's own screen: its window stays up, even with "Skip this screen next time" ticked. */
 let changing = false;
 export const setupChanging = (): boolean => changing;
 export const setupChanged = (): void => {
@@ -23,20 +21,18 @@ export const setupChanged = (): void => {
 };
 
 /**
- * Pinpoint's levels, in the window before a round (WM, 13 Dec 2026): which countries, or how China's places are named.
- * A change navigates, so the round drawn behind the window is always the one Play begins.
+ * Pinpoint's difficulties, in the window before a round (WM, 13 Dec 2026): which countries, or how China's places are
+ * named. A change navigates, so the round drawn behind the window is always the one Play begins.
  */
 export const PinpointSetup = ({ scope, units, tier, region, onNavigate }: Props) => {
-  const measure = useMeasure();
   const territories = scope === 'world' && pinpointPool(scope, units, 'hard', region).some((unit) => TERRITORIES.has(unit.id));
   return (
     <LevelChoice
-      label={TIER_CHOICE[scope]}
       value={tier}
       options={tiersFor(scope, units, region).map((option) => [
         option,
         TIER_LABEL[scope][option],
-        inMeasure(tierLine(scope, option, (counted) => pinpointPool(scope, units, counted, region).length, territories), measure, areaLimit),
+        tierLine(scope, option, (counted) => pinpointPool(scope, units, counted, region).length, territories),
       ])}
       onChange={(next) => {
         if (next === tier) return;

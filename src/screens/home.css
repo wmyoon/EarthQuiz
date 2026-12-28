@@ -836,7 +836,9 @@
    stands out (WM, 25 Dec 2026: layout B). Its rows are 64 px tall where the page has the room (--rows: how many; the
    card's own padding and edges are 6 px), and share what there is where it hasn't, down to 40 px each. Both heights
    are written out: left to work the least one out from the rows, Safari kept every row at 64 px and the games
-   scrolled (seen in Playwright's WebKit, 25 Dec 2026). */
+   scrolled (seen in Playwright's WebKit, 25 Dec 2026).
+   A row holds two buttons (WM, 28 Dec 2026): the game's name, which plays and is stretched over the whole row, and,
+   where the game has difficulties, the one it is at, over the row's end. Neither changes a row's height. */
 .mode-tiles {
   flex: 0 1000 calc(var(--rows, 6) * 64px + 6px);
   min-height: calc(var(--rows, 6) * 40px + 6px);
@@ -873,21 +875,38 @@
   gap: var(--space-3);
   min-width: 0;
   padding: 2px 0;
+  /* What the play button's stretched part and the difficulty's are measured from. */
+  position: relative;
   text-align: left;
-  font: inherit;
   color: var(--color-ink);
-  background: none;
-  border: 0;
-  border-radius: 0;
-  cursor: pointer;
 }
 /* A rule between two games, as wide as the list, and none over the first or under the last. */
 .mode-tile + .mode-tile {
   border-top: var(--line-w) solid var(--color-line);
 }
+/* The game's name is the button that plays, and the whole row is its to press. */
+.mode-tile-play {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.mode-tile-play::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
 /* With a mouse only: on a phone the last row touched would stay underlined (seen in the iPhone Simulator, 22 Dec 2026). */
 @media (hover: hover) {
-  .mode-tile:hover .mode-tile-title {
+  .mode-tile-play:hover .mode-tile-title {
     text-decoration: underline;
   }
 }
@@ -895,10 +914,81 @@
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
-/* Inside the row, so the list's own edge never cuts it off. */
-.mode-tile:focus-visible {
+/* Round the row, and inside it, so the list's own edge never cuts it off. */
+.mode-tile-play:focus-visible {
+  outline: none;
+}
+.mode-tile-play:focus-visible::after {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
+}
+/* The name's line: the name, and at its end the difficulty. */
+.mode-tile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+/* The difficulty the game is at, on a small button (WM, 28 Dec 2026). Every one is as wide as "Normal" makes it, so
+   the buttons stand in a column down the card. 20 px tall on a line of 21.6 or 18.4: its margins take up the rest, so
+   a row with one is exactly as tall as a row without. */
+.mode-tile-difficulty {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  box-sizing: border-box;
+  min-width: 67px;
+  height: 20px;
+  margin: -2px 0;
+  padding: 0 6px 0 8px;
+  border: var(--line-w) solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+  font-weight: var(--weight-strong);
+  line-height: 1;
+  letter-spacing: 0.01em;
+  color: var(--color-ink);
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.mode-tile-difficulty-mark {
+  font-size: 0.72em;
+  transform: translateY(0.5px);
+}
+/* What a press on the difficulty takes of the row: its whole height, from 8 px before the button to the row's end
+   (75 px; a finger needs 44). Measured from the row, and over the play button's stretched part, which comes before it. */
+.mode-tile-difficulty::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: calc(67px + var(--space-2));
+}
+@media (hover: hover) {
+  .mode-tile-difficulty:hover {
+    border-color: var(--color-ink-soft);
+  }
+}
+.mode-tile-difficulty:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+/* A round left under way is at the difficulty it was begun at: plain words, where the button would be. */
+.mode-tile-at {
+  flex: none;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  color: var(--color-ink-soft);
+  white-space: nowrap;
 }
 .mode-tile-slot {
   position: relative;

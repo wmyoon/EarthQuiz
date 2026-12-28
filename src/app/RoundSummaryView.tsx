@@ -31,7 +31,7 @@ type Props = {
   modeTitle: string;
   scope: GeoScope;
   summary: RoundSummary;
-  /** Classic, Pinpoint and the Daily: the best in marks (Pinpoint's is for this setup), and whether this round set it. */
+  /** Classic, Pinpoint and the Daily: the best in marks (Pinpoint's is for this difficulty and region), and whether this round set it. */
   pinBest: { best: number | null; isNew: boolean };
   /** XP the round earned (null before the first scored round on this screen). */
   xpResult: XpResult | null;
@@ -101,7 +101,7 @@ export const RoundSummaryView = ({
       <SummaryMedals medals={scores.map(scoreBand)}>{summary.placesChanged ? null : <ScoringHelp scope={scope} daily={isDaily} />}</SummaryMedals>
       {/* The Daily has a best of its own (22 Dec 2026; it was once compared with Free Practice's). Its result says so only
           when the day beat it: the best itself is for its record page, and this page has no line to spare. */}
-      {(isPinpoint || mode === 'classic' || (isDaily && pinBest.isNew)) && !summary.isRetry ? <BestLine best={pinBest} setup={isPinpoint} /> : null}
+      {(isPinpoint || mode === 'classic' || (isDaily && pinBest.isNew)) && !summary.isRetry ? <BestLine best={pinBest} difficulty={isPinpoint} /> : null}
       {!summary.isRetry ? (
         xpResult ? (
           <LevelProgress
@@ -180,7 +180,7 @@ export const RoundSummaryView = ({
               Play again
             </button>
             <button type="button" className="button secondary" onClick={onChangeSetup}>
-              Change setup
+              Change difficulty
             </button>
           </>
         ) : (

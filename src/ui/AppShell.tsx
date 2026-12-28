@@ -17,7 +17,7 @@ import { holdRound } from '../app/appUpdate';
 import { dailyInScope } from '../app/dailyLink';
 import { screenTitle } from '../app/pageTitle';
 import { utcDay } from '../engine/daily';
-import { tierIn } from '../engine/pinpoint';
+import { pinpointTier } from '../store/difficulty';
 import { loadDaily, loadSettings, loadStore } from '../store/progress';
 import logoUrl from './logo.webp';
 import { untilReloaded } from './Recovery';
@@ -82,7 +82,7 @@ export const inScope = (route: Route, scope: GeoScope): Route => {
       // The other region's summary if it's finished there, else its Games: never a Daily intro (WM, 10 Dec 2026).
       return dailyInScope(scope, route.day);
     case 'pinpoint':
-      return { name: 'pinpoint', scope, tier: tierIn(scope, route.tier), region: 'all' };
+      return { name: 'pinpoint', scope, tier: pinpointTier(scope), region: 'all' }; // each map keeps its own difficulty
     case 'choice':
       return { name: 'choice', scope, region: 'all' };
     case 'characters':
