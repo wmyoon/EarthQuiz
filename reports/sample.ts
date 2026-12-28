@@ -108,7 +108,7 @@ export const sampleDb = (now: number): NodeD1 => {
         }
       } else streak = 0;
     }
-    run('INSERT INTO players VALUES (?,?,?,?,?,?,?,?,?,?,?)', id, `hash${i}`, name, i === 3 ? 'own' : 'madeup', 2, `${joined}T00:30:00.000Z`, `${joined}T00:30:00.000Z`, null, i === 3 ? 1 : 0, last, i === 0 ? 1 : 0);
+    run('INSERT INTO players VALUES (?,?,?,?,?,?,?,?,?,?,?,0,NULL,0)', id, `hash${i}`, name, i === 3 ? 'own' : 'madeup', 2, `${joined}T00:30:00.000Z`, `${joined}T00:30:00.000Z`, null, i === 3 ? 1 : 0, last, i === 0 ? 1 : 0);
     if (joined >= COUNTING_SINCE) run('INSERT INTO daily_counts VALUES (?,?,1) ON CONFLICT DO UPDATE SET count = count + 1', joined, 'joined');
     run('INSERT INTO opens (player_id, at, received_at, what, screen, before_joining, device, app_version) VALUES (?,?,?,?,?,?,?,?)', id, `${joined}T00:30:00.000Z`, `${joined}T00:30:00.000Z`, 'policy', 'welcome', 1, deviceOf(i), 'abc1234');
     PRESSES.forEach((what, n) => {
@@ -138,7 +138,7 @@ export const sampleDb = (now: number): NodeD1 => {
   // Two that can be deleted: one not seen for over a month, and a second Amber Heron 27 in the same league, left behind.
   const idle = (i: number, name: string, joined: number, seen: number): void => {
     const at = `${addDays(today, -joined)}T10:00:00.000Z`;
-    run('INSERT INTO players VALUES (?,?,?,?,?,?,?,?,?,?,?)', sampleId(i), `hash${i}`, name, 'own', 2, at, at, null, 0, addDays(today, -seen), 0);
+    run('INSERT INTO players VALUES (?,?,?,?,?,?,?,?,?,?,?,0,NULL,0)', sampleId(i), `hash${i}`, name, 'own', 2, at, at, null, 0, addDays(today, -seen), 0);
     run('INSERT INTO league_members VALUES (1, ?, ?)', sampleId(i), at);
   };
   idle(8, 'Old <u>Kestrel</u>', 60, 45);

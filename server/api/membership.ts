@@ -1,12 +1,12 @@
 // The beta API: joining and leaving the beta, the welcome text, names, and visit counts.
 // Split out of server/routes.ts by topic, which keeps the routing (audit A-01, 13 Dec 2026).
-import { VISIT_COUNT_MAX, type VisitCount } from '../../src/api/contract';
+import { VISIT_COUNT_MAX, type ClaimResponse, type MeResponse, type VisitCount } from '../../src/api/contract';
 import { deletePlayer } from '../deletePlayer';
 import { fail, json, readJson } from '../http';
 import { checkPlayerName } from '../names';
 import { utcDay } from '../time';
-import { oneOf, onlyKeys, string } from '../validate';
-import { randomHex, keyHashOf, findPlayer, playerOf, meOf, limit, iso, touch, countToday, bestEffort, termsVersionOf, type Ctx } from './context';
+import { boolean, oneOf, onlyKeys, string } from '../validate';
+import { randomHex, keyHashOf, findPlayer, playerOf, meOf, movedOf, refuseMoved, limit, iso, touch, countToday, bestEffort, termsVersionOf, type Ctx } from './context';
 
 // ---- Beta membership -----------------------------------------------------------------------------
 
@@ -44,7 +44,40 @@ export const join = async (ctx: Ctx): Promise<Response> => {
   return json(meOf({ id, name, name_kind: kind, terms_version: termsVersion }));
 };
 
-export const me = async (ctx: Ctx): Promise<Response> => json(meOf(await playerOf(ctx, false)));
+/** Also how a copy finds out, as it opens, that its account has moved (one copy plays): said in the answer, never a refusal. */
+export const me = async (ctx: Ctx): Promise<Response> => {
+  const player = await playerOf(ctx, false);
+  const moved = movedOf(ctx.request, player);
+  return json({ ...meOf(player), ...(moved ? { moved } : {}) } satisfies MeResponse);
+};
+
+/**
+ * One copy plays (WM, 27 Dec 2026): the copy that asks takes the account. Made by a copy that has just imported it, and
+ * by one left behind whose player chose to play there instead. One more move is counted and the copy holds the new
+ * count; every other copy still sends an older one, and is told the account has moved. Like leaving, it needs only the
+ * key: a file's account may have an older text to accept, which the welcome asks about next.
+ */
+export const claim = async (ctx: Ctx): Promise<Response> => {
+  const player = await playerOf(ctx, false);
+  await limit(ctx, 'claim', player.keyHash);
+  const body = await readJson(ctx.request);
+  onlyKeys(body, ['home'], 'the request');
+  const home = boolean(body.home, 'home');
+  let moves = 0;
+  try {
+    const row = await ctx.db
+      .prepare('UPDATE players SET moves = moves + 1, moved_at = ?, moved_home = ? WHERE id = ? RETURNING moves')
+      .bind(iso(ctx.now), home ? 1 : 0, player.id)
+      .first<{ moves: number }>();
+    if (!row) fail('not_joined', "You're not in the beta.");
+    moves = Number(row!.moves);
+  } catch (error) {
+    // A preview ahead of its database, which previews share with staging and which gets these columns when the change
+    // is merged there: nothing is counted, so no copy is ever behind, and the import itself still works.
+    if (!/no such column/i.test(error instanceof Error ? error.message : String(error))) throw error;
+  }
+  return json({ ...meOf(player), moves } satisfies ClaimResponse);
+};
 
 export const accept = async (ctx: Ctx): Promise<Response> => {
   const player = await playerOf(ctx, false);
@@ -66,7 +99,10 @@ export const accept = async (ctx: Ctx): Promise<Response> => {
 const FREE = ' (free)';
 
 export const rename = async (ctx: Ctx): Promise<Response> => {
-  const player = await playerOf(ctx);
+  // A copy left behind may give a first name, which a league's invitation asks for there (leagues.ts, joinLeague). It
+  // can't change one: that is for the copy that holds the account.
+  const player = await playerOf(ctx, true, 'allowed');
+  if (player.name) refuseMoved(ctx, player);
   const body = await readJson(ctx.request);
   onlyKeys(body, ['name', 'nameKind'], 'the request');
   const { name, kind } = checkPlayerName(string(body.name, 'name', 100), oneOf(body.nameKind, ['madeup', 'own'] as const, 'nameKind'));

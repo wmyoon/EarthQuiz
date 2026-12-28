@@ -189,12 +189,16 @@ const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => 
     }
     if (method === 'POST' && path === '/api/beta/accept') return json(route, 200, { playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: (body as { termsVersion: number }).termsVersion });
     if (method === 'POST' && /^\/api\/(count\/policy|early-error)$/.test(path)) return json(route, 200, { counted: true });
-    if (method === 'GET' && path === '/api/beta/me' && request.headers().authorization === `Device ${OLD_KEY}`) {
+    // The backup's account: asked about (me), or taken by the copy that imports it (claim; one copy plays, 27 Dec 2026).
+    const taking = method === 'POST' && path === '/api/beta/claim';
+    if (((method === 'GET' && path === '/api/beta/me') || taking) && request.headers().authorization === `Device ${OLD_KEY}`) {
       if (options.oldAccount === 'offline') return route.abort('internetdisconnected');
       if (!options.oldAccount || options.oldAccount === 'gone') return json(route, 401, { error: 'not_joined', message: 'You’re not in the beta.' });
-      return json(route, 200, { playerId: '9', name: options.oldAccount.name, nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION });
+      return json(route, 200, { playerId: '9', name: options.oldAccount.name, nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION, ...(taking ? { moves: 1 } : {}) });
     }
     if (method === 'GET' && path === '/api/beta/me') return json(route, 200, { playerId: '42', name: options.name ?? 'Amber Heron 27', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION });
+    // The tester's own account, taken by this copy: Settings' Import of a file for it.
+    if (taking) return json(route, 200, { playerId: '42', name: options.name ?? 'Amber Heron 27', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION, moves: 1 });
     if (method === 'PATCH' && path === '/api/player') {
       const rename = body as { name: string; nameKind: string };
       if (rename.name.toLowerCase().includes('rude')) return json(route, 400, { error: 'name_rejected', message: 'That name can’t be used. Try another.' });
@@ -294,6 +298,18 @@ const expectAbout = async (page: Page): Promise<void> => {
 
 const prompt = (page: Page) => page.getByRole('dialog', { name: 'Welcome to EarthQuiz! beta' });
 const nameStep = (page: Page) => page.getByRole('dialog', { name: 'Choose your player name' });
+
+/**
+ * The window once a file's account has moved to this copy (one copy plays, 27 Dec 2026): it's played here from now on,
+ * and the copy it came from will say so. OK closes it.
+ */
+const closeImported = async (page: Page): Promise<void> => {
+  const note = page.getByRole('dialog', { name: 'Progress imported' });
+  await expect(note).toHaveText('Progress importedFrom now on, play EarthQuiz here.Where you played before, EarthQuiz will now say to play here.OK');
+  await expect(note.getByRole('button', { name: 'OK' })).toBeFocused();
+  await note.getByRole('button', { name: 'OK' }).click();
+  await expect(note).toHaveCount(0);
+};
 
 /** Join the beta from the prompt: one button, and no name is asked for (WM, 20 Dec 2026: that waits for a league). */
 const joinFromPrompt = async (page: Page): Promise<void> => {
@@ -3016,6 +3032,10 @@ test.describe('beta', () => {
     expect(await xpOnResults()).not.toBe('4,321');
     await choose(JSON.stringify({ ...saved, xp: 4321, settings: { ...saved.settings, measure: 'imperial', sound: 'off' } }));
     await expect(card.getByRole('status')).toHaveText('Progress imported.');
+    // The file is for this copy's own account: the copy takes it (one copy plays, 27 Dec 2026), so that another copy of
+    // the account says to play here. Nothing is said about it here, where nothing has changed for the player.
+    await expect.poll(async () => (await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta.moves)) ?? null).toBe(1);
+    await expect(page.getByRole('dialog', { name: 'Progress imported' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Imperial', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByRole('switch', { name: 'Sound' })).toHaveAttribute('aria-checked', 'false');
     expect(await xpOnResults()).toBe('4,321');
@@ -3047,6 +3067,14 @@ test.describe('beta', () => {
     await choose(older(6666));
     await ask.getByRole('button', { name: 'Import', exact: true }).click();
     await expect(card.getByRole('status')).toHaveText('Progress imported. Your name is now Old Name 10. These leagues couldn’t be joined: Too Many.');
+    // The file's account is taken by this copy in the one step, and it says where to play from now on. Cancel took nothing.
+    // (The first: the import of this copy's own file, above, which took its own account and said nothing.)
+    expect(api.calls.filter((c) => c.path === '/api/beta/claim').map((c) => [c.auth, c.body])).toEqual([
+      [`Device ${KEY}`, { home: false }],
+      [`Device ${OLD_KEY}`, { home: false }],
+    ]);
+    expect(await axeViolations(page)).toEqual([]);
+    await closeImported(page);
     await expect(page.locator('.setting').filter({ hasText: 'Player name' })).toContainText('Old Name 10');
     expect(await account()).toEqual([OLD_KEY, 'Old Name 10']);
     expect(api.calls.filter((c) => c.path === '/api/league/join').map((c) => [c.auth, c.body])).toEqual([
@@ -3070,6 +3098,7 @@ test.describe('beta', () => {
     await choose(20000);
     await expect(card.getByRole('status')).toHaveText('Progress imported.');
     await expect(ask).toHaveCount(0);
+    await closeImported(page);
     expect(await now()).toEqual([OLD_KEY, 'Amber Heron 27', 20000]);
     expect(api.bodies('POST', '/api/league/join')).toEqual([{ code: 'FRND42' }]);
     expect(api.calls.filter((c) => c.method === 'DELETE' && c.path === '/api/player').map((c) => c.auth)).toEqual([`Device ${KEY}`]);
@@ -3095,6 +3124,7 @@ test.describe('beta', () => {
     await card.locator('input[type="file"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(text) });
     // The connection goes as the old account is being deleted: the device has moved, and says the rest will follow.
     await expect(card.getByRole('status')).toHaveText('Progress imported. The leagues of this device’s old account will be added the next time EarthQuiz opens with a connection.');
+    await closeImported(page);
     const beta = () => page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta);
     expect(await beta()).toMatchObject({ key: OLD_KEY, leftBehind: KEY });
     // An export made meanwhile doesn't hold the old account's key.
@@ -3135,6 +3165,11 @@ test.describe('beta', () => {
     // The server has it: the welcome closes, they are who they were (by its name now), and no account was made.
     server.oldAccount = { name: 'Old Name 10' };
     await choose(file(3333));
+    await expect(prompt(page)).toHaveCount(0);
+    // Taken in the one step: the copy the file came from is left behind, and this one says it's played here now.
+    expect(api.calls.filter((c) => c.path === '/api/beta/claim').map((c) => [c.auth, c.body]).slice(-1)).toEqual([[`Device ${OLD_KEY}`, { home: false }]]);
+    expect(await axeViolations(page)).toEqual([]);
+    await closeImported(page);
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(await now()).toEqual([OLD_KEY, 'Old Name 10', 3333]);
     expect(api.count('POST', '/api/beta/join')).toBe(0);
@@ -3157,6 +3192,8 @@ test.describe('beta', () => {
     expect(await page.evaluate(() => { const { beta, xp } = JSON.parse(localStorage.getItem('geofusion-v3')!); return [beta.key.length, beta.playerId, beta.name, xp]; })).toEqual([43, '42', 'Old Name 10', 4444]);
     expect(await page.evaluate((old) => JSON.parse(localStorage.getItem('geofusion-v3')!).beta.key !== old, OLD_KEY)).toBe(true);
     await expect(page.getByRole('button', { name: /^Review\s*1 place due/ })).toBeVisible();
+    // A new account: no copy has been left behind, so nothing is said about where to play.
+    await expect(page.getByRole('dialog', { name: 'Progress imported' })).toHaveCount(0);
   });
 
   test('a backup whose account has gone: its name can still be used, and nobody is asked to sign up again (WM, 17 Dec 2026)', async ({ page }) => {

@@ -26,6 +26,8 @@ export const LIMITS = {
     { who: 'ip', max: 100, per: 'hour' },
   ],
   join: [{ who: 'ip', max: 20, per: 'hour' }],
+  // Taking an account into a copy (api/membership.ts, claim): an import, or Play here. A handful in a lifetime.
+  claim: [{ who: 'key', max: 20, per: 'day' }],
   events: [
     // A round sends its start, how far it has got (at most every 10 s) and its end.
     { who: 'key', max: 240, per: 'hour' },

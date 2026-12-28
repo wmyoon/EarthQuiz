@@ -47,6 +47,18 @@ export const DRAW_HEADER = 'X-EarthQuiz-Draw';
  * WM's words (23 Dec 2026).
  */
 export const APP_OUTDATED_MESSAGE = 'EarthQuiz needs updating.';
+/**
+ * One copy plays (WM, 27 Dec 2026). An account is played in one copy of EarthQuiz at a time: the browser, or the app on
+ * a Home Screen, that last imported it (until one does, wherever it was made). An iPhone keeps Safari's storage apart
+ * from a Home Screen app's, so after an import the same player was in two places that couldn't be told apart, each with
+ * its own progress. The server counts an account's moves, and a copy sends the count it holds with every call made with
+ * its own key. A copy that is behind is told the account has moved (`moved`, and `MeResponse`), and says where to play.
+ */
+export const MOVE_HEADER = 'X-EarthQuiz-Move';
+/** Where an account went, as the copy left behind is told: when, and whether into an app on a Home Screen. */
+export type Moved = { at: string; home: boolean };
+/** What `moved` says to a copy from before it knew the code, which shows the words as they come. */
+export const MOVED_MESSAGE = 'Your progress has moved to another copy of EarthQuiz.';
 /** The longest typed answer kept and accepted, on the device and the server alike (audit C-04, 13 Dec 2026). */
 export const ANSWER_TEXT_MAX = 200;
 
@@ -69,6 +81,7 @@ export type ApiErrorCode =
   | 'not_joined' // key unknown: the app should treat the player as not in the beta
   | 'terms_outdated' // accepted terms version is older than BETA_TERMS_VERSION
   | 'app_outdated' // this copy of the app is older than the server can work with: it should update
+  | 'moved' // the account is now played in another copy of EarthQuiz; the answer carries `moved: Moved`
   | 'wrong_day' // not today's Daily (UTC, 1 hour grace)
   | 'stale_data' // registry version differs from the deployed one: reload
   | 'already_posted'
@@ -95,8 +108,19 @@ export type JoinRequest = { name?: string; nameKind?: NameKind; termsVersion: nu
 export type Me = { playerId: string; name: string; nameKind: NameKind; termsVersion: number };
 export type JoinResponse = Me;
 
-/** GET /api/beta/me [key] → Me, or 401 not_joined (e.g. after importing an old backup). */
-export type MeResponse = Me;
+/**
+ * GET /api/beta/me [key] → Me, or 401 not_joined (e.g. after importing an old backup). With `moved` when the copy that
+ * asks is behind (MOVE_HEADER): this is how a copy finds out as it opens, so it is an answer here, never a refusal.
+ */
+export type MeResponse = Me & { moved?: Moved };
+
+/**
+ * POST /api/beta/claim [key]: the copy that asks takes the account, and every other copy of it is left behind. Made by
+ * a copy that has just imported the account, and by one left behind whose player chose to play there instead.
+ * `home`: the copy is an app on a Home Screen. `moves`: the count this copy now holds, and sends (MOVE_HEADER).
+ */
+export type ClaimRequest = { home: boolean };
+export type ClaimResponse = Me & { moves: number };
 
 /** POST /api/beta/accept [key] */
 export type AcceptRequest = { termsVersion: number };

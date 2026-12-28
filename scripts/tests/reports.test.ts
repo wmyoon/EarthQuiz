@@ -43,7 +43,7 @@ const UNFINISHED = '(player_id, round_id, mode, scope, questions, answered, star
 /** A small database, every figure known. */
 const small = (): { db: NodeD1; reader: Reader } => {
   const db = NodeD1.migrated();
-  const player = (id: string, name: string): void => void db.sqlite.prepare('INSERT INTO players VALUES (?,?,?,?,2,?,?,NULL,0,?,?)').run(id, id, name, 'madeup', '2027-01-01T00:00:00.000Z', '2027-01-01T00:00:00.000Z', '2027-01-20', name === 'Mine' ? 1 : 0);
+  const player = (id: string, name: string): void => void db.sqlite.prepare('INSERT INTO players VALUES (?,?,?,?,2,?,?,NULL,0,?,?,0,NULL,0)').run(id, id, name, 'madeup', '2027-01-01T00:00:00.000Z', '2027-01-01T00:00:00.000Z', '2027-01-20', name === 'Mine' ? 1 : 0);
   for (const [id, name] of [['a', 'Ann'], ['b', 'Bob'], ['m', 'Mine']]) player(id.repeat(16), name);
   const event = (id: string, at: string, kind: string, data: unknown, received = at): void => void db.sqlite.prepare('INSERT INTO events (player_id, at, received_at, kind, app_version, data) VALUES (?,?,?,?,?,?)').run(id.repeat(16), at, received, kind, 'v1', JSON.stringify(data));
   const round = { mode: 'classic', scope: 'world', score: 10, max: 50, questions: 5, seconds: 9, device: 'phone' };
@@ -758,7 +758,7 @@ export const reportsTests = [
       // Seven accounts that each played on three days and then stopped: the first on 13 January, each of the others a day earlier.
       for (let i = 0; i < 7; i += 1) {
         const id = String(i).repeat(16);
-        db.sqlite.prepare('INSERT INTO players VALUES (?,?,?,?,2,?,?,NULL,0,?,0)').run(id, id, `Stopped ${i}`, 'madeup', '2027-01-01T00:00:00.000Z', '2027-01-01T00:00:00.000Z', day(13 - i));
+        db.sqlite.prepare('INSERT INTO players VALUES (?,?,?,?,2,?,?,NULL,0,?,0,0,NULL,0)').run(id, id, `Stopped ${i}`, 'madeup', '2027-01-01T00:00:00.000Z', '2027-01-01T00:00:00.000Z', day(13 - i));
         for (const back of [0, 1, 2]) db.sqlite.prepare("INSERT INTO events (player_id, at, received_at, kind, app_version, data) VALUES (?,?,?,'round','v1','{}')").run(id, `${day(13 - i - back)}T08:00:00.000Z`, `${day(13 - i - back)}T08:00:00.000Z`);
       }
       db.sqlite.exec("UPDATE players SET reported = 1 WHERE name = 'Bob'");
@@ -824,7 +824,7 @@ export const reportsTests = [
       const { db, reader } = small();
       const run = (sql: string, ...values: Array<string | number>): void => void db.sqlite.prepare(sql).run(...values);
       // Created today, on a device whose clock is two days behind: its rounds are on days before it existed.
-      run('INSERT INTO players VALUES (?,?,?,?,2,?,?,NULL,0,?,0)', 'c'.repeat(16), 'hash-c', 'Cy', 'madeup', '2027-01-20T07:00:00.000Z', '2027-01-20T07:00:00.000Z', '2027-01-20');
+      run('INSERT INTO players VALUES (?,?,?,?,2,?,?,NULL,0,?,0,0,NULL,0)', 'c'.repeat(16), 'hash-c', 'Cy', 'madeup', '2027-01-20T07:00:00.000Z', '2027-01-20T07:00:00.000Z', '2027-01-20');
       for (const day of ['18', '19']) run("INSERT INTO events (player_id, at, received_at, kind, app_version, data) VALUES (?,?,?,'round','v1','{}')", 'c'.repeat(16), `2027-01-${day}T08:00:00.000Z`, '2027-01-20T08:00:00.000Z');
       equal((await accounts(reader, 28)).map((a) => [a.name, a.activeDays, a.possibleDays]), [['Ann', 2, 20], ['Bob', 3, 20], ['Mine', 1, 20], ['Cy', 2, 2]], 'days played, of the days each account has existed: never more than there were');
 

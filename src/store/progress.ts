@@ -5,7 +5,7 @@ import { mergeForward, SavedRound } from './round';
 import { applyRoundToCards, StoredCard } from '../engine/srs';
 import { applyRoundToPassport, Passport, sanitizePassport } from '../engine/passport';
 import { answersXp, convertOldXp, coveredDays, currentDayStreak, dailyXp, DayStreak, levelFromXp, LevelInfo, practiceXp, replayStreak, xpForScore } from '../engine/levels';
-import { ANSWER_TEXT_MAX, type DailyAnswer, type DailyPostResponse, type NameKind } from '../api/contract';
+import { ANSWER_TEXT_MAX, type DailyAnswer, type DailyPostResponse, type Moved, type NameKind } from '../api/contract';
 
 const LEGACY_STORAGE_KEY = 'geo-fusion-progress-v1';
 const storageKey = (scope: GeoScope): string => `geo-fusion-progress-v2-${scope}`;
@@ -157,6 +157,21 @@ export type BetaState = {
    * file, and never taken from one: a file can't name an account to delete.
    */
   leftBehind?: string;
+  /**
+   * One copy plays (beta/moved.ts): the count of the account's moves that this copy holds, sent with every call made
+   * with its key. Absent: 0. Never in an exported file: the copy that imports one is given a count of its own.
+   */
+  moves?: number;
+  /**
+   * The server has said the account is now played in another copy: when it moved, and whether into an app on a Home
+   * Screen. Root then shows where to play, and nothing else, until this copy takes the account back. Never in a file.
+   */
+  moved?: Moved;
+  /**
+   * This copy has exported its progress, so the account can move to whichever copy imports the file: it asks the server
+   * each time it opens (beta/accountCheck.ts). Never in a file.
+   */
+  exported?: true;
 };
 
 // One streak for the player (not per scope), counted in UTC days like the Daily, with freezes.
@@ -349,6 +364,11 @@ export const sanitizeBeta = (input: unknown): BetaState | undefined => {
     if (raw.nameUnchosen === true) beta.nameUnchosen = true;
     if (raw.inLeague === true) beta.inLeague = true;
     if (typeof raw.leftBehind === 'string' && /^[A-Za-z0-9_-]{43}$/.test(raw.leftBehind) && raw.leftBehind !== raw.key) beta.leftBehind = raw.leftBehind;
+    if (Number.isInteger(raw.moves) && (raw.moves as number) > 0) beta.moves = raw.moves;
+    if (raw.moved && typeof raw.moved === 'object' && typeof raw.moved.at === 'string' && typeof raw.moved.home === 'boolean') {
+      beta.moved = { at: raw.moved.at.slice(0, 40), home: raw.moved.home };
+    }
+    if (raw.exported === true) beta.exported = true;
     return beta;
   }
   return undefined; // not joined, or a "declined" from before 10 Dec 2026, which let people play without joining
@@ -1118,7 +1138,11 @@ export const EXPORT_APP_ID = 'earthquiz';
 const EXPORT_APP_IDS: readonly unknown[] = [EXPORT_APP_ID, 'geofusion'];
 
 export const exportProgress = (store: ProgressStore = loadStore()): string =>
-  JSON.stringify({ app: EXPORT_APP_ID, ...store, beta: store.beta && { ...store.beta, leftBehind: undefined }, exportedAt: new Date().toISOString() }, null, 2);
+  JSON.stringify(
+    { app: EXPORT_APP_ID, ...store, beta: store.beta && { ...store.beta, leftBehind: undefined, moves: undefined, moved: undefined, exported: undefined }, exportedAt: new Date().toISOString() },
+    null,
+    2,
+  );
 
 export const exportFileName = (date = new Date()): string => `earthquiz-progress-${date.toISOString().slice(0, 10)}.json`;
 
@@ -1138,7 +1162,13 @@ export const parseProgressFile = (text: string): { ok: true; store: ProgressStor
     return { ok: false, error: `This file is from a different version (${String(record.version)}).` };
   }
   const store = parseStore(parsed);
-  if (store?.beta) delete store.beta.leftBehind;
+  if (store?.beta) {
+    delete store.beta.leftBehind;
+    // What a copy knows of its account's moves is the copy's own (beta/moved.ts): a file can't bring it.
+    delete store.beta.moves;
+    delete store.beta.moved;
+    delete store.beta.exported;
+  }
   return store ? { ok: true, store } : { ok: false, error: 'The file is missing its progress data.' };
 };
 
