@@ -2,7 +2,7 @@
 // same sentences. `toHome`: the account went into an app on a Home Screen, and this copy is a browser on a phone or
 // tablet, so "your Home Screen" is this device's. Anything else (a computer, another device's app) is "there".
 //
-// Drafts by Claude, 27 Dec 2026: WM chose the layout that day; each sentence still needs WM's own yes.
+// WM chose the layout on 27 Dec 2026 and approved every sentence on 28 Dec 2026.
 import type { ProgressStore } from '../store/progress';
 
 /** "27 December", with the year when it isn't this one. Null for a time that can't be read. */
