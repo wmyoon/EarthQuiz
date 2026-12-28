@@ -55,7 +55,8 @@ export const resultsTests: TestCase[] = [
       awardPracticeXp(10, { scope: 'china', mode: 'flight', score: 2900, max: 5000, marks: 58, outOf: 100 }, at);
       awardPracticeXp(10, { scope: 'world', mode: 'flight', score: 0, max: 5000, marks: 0, outOf: 100 }, at);
       awardPracticeXp(28, { scope: 'world', mode: 'bigger', score: 7, note: '7 in a row' }, at);
-      assertEqual(loadHistory().map(historyScore).join(' | '), '12,000 / 25,000 | 23 out of 50 | 64 out of 100 | 7 of 10 right | 58 out of 100 | 0 out of 100 | 7 in a row', 'each row');
+      // (A Quick Pick round from before the marks was saved as "7 of 10 right": the list says "correct", as its result does now.)
+      assertEqual(loadHistory().map(historyScore).join(' | '), '12,000 / 25,000 | 23 out of 50 | 64 out of 100 | 7 of 10 correct | 58 out of 100 | 0 out of 100 | 7 in a row', 'each row');
       // What is kept is checked on the way back in: marks are whole, never over what they are out of, and never without it.
       const clean = sanitizeHistory([
         { at: at.toISOString(), scope: 'world', mode: 'classic', score: 12_300, max: 25_000, marks: 23, outOf: 50, xp: 1 },

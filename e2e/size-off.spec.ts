@@ -100,7 +100,7 @@ test('the answer: the larger place in the maps’ claret, both to one scale, its
   await expect(page.locator('.pair-window.miss .pair-said strong')).toHaveText('Incorrect');
   await expect(page.locator('.quiz-card > [role="status"]')).toHaveText(/^Incorrect\. The chain ends at 5\. Italy has more people\. Chad [\d,]+\speople, Italy [\d,]+\speople\.$/);
   await expect(page.locator('.pair-option').nth(0)).toHaveAccessibleName(/^Chad [\d,]+ people your pick$/);
-  await expect(page.locator('.pair-option').nth(1)).toHaveAccessibleName(/^Italy [\d,]+ people the right answer$/);
+  await expect(page.locator('.pair-option').nth(1)).toHaveAccessibleName(/^Italy [\d,]+ people the correct answer$/);
   // Chad filled its half and still does; Italy, the smaller in area, is drawn to Chad's scale.
   expect(Math.abs((await height(0)) - chad)).toBeLessThan(1);
   expect(await height(1)).toBeLessThan(italy * 0.95);
@@ -202,7 +202,7 @@ test('results: the chain’s length, then the pair that ended it, where the chai
   await end(5);
   await expect(caption).toHaveText('The Central African Republic is 12× the size of Bosnia and Herzegovina');
   await expect(caption).toBeVisible();
-  await expect(sea).toHaveText(/^Central African Republic622,980 km² ✓the right answerBosnia and Herzegovina51,210 km² ✕your pick$/);
+  await expect(sea).toHaveText(/^Central African Republic622,980 km² ✓the correct answerBosnia and Herzegovina51,210 km² ✕your pick$/);
   const [[pair], [again]] = [await boxes(page, '.last-pair-sea'), await boxes(page, '.actions-row .button')];
   expect(pair.bottom).toBeLessThanOrEqual(again.top);
   // A small iPhone has no room for the sentence too, and a long chain leaves none for the pair.

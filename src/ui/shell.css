@@ -1335,7 +1335,7 @@ html[data-keyboard] .learn-results {
   font-size: 1.35rem;
   white-space: nowrap;
 }
-/* The other games' far end: how many were right, set quietly ("7 of 10 right"). It shares the score's line, so it
+/* The other games' far end: how many were correct, set quietly ("7 of 10 correct"). It shares the score's line, so it
    costs no line of its own, on the smallest phone either. */
 .round-summary .summary-count {
   margin-left: auto;

@@ -12,7 +12,7 @@ type HeadProps = Of & {
   /** "Round complete" (the default) or "Practice complete": said first to a screen reader. */
   done?: string;
   marks: number;
-  /** At the far end of the line, in words: "Explorer", "7 of 10 right". */
+  /** At the far end of the line, in words: "Explorer", "7 of 10 correct". */
   end?: string | null;
   /** How the far end is set: a Daily's name large, a count small. */
   endClass?: 'summary-name' | 'summary-count';
