@@ -1,13 +1,13 @@
 // The difficulty each game is at on each map, as this device keeps it (WM, 28 Dec 2026): what the Games page shows
 // on a game's row, what its button there changes, and where a game starts. Each map keeps its own. A game's window sets
 // it too, when Play is pressed there. The codes are each game's own (engine/difficulty.ts).
-import type { CharacterLevel } from '../engine/characters';
+import type { CharacterLevel } from '../engine/characterLevels';
 import type { ChoiceLevel } from '../engine/choice';
 import { type DifficultyGame, difficultiesOf } from '../engine/difficulty';
 import { flightBestKeyBefore, type FlightLevel, flightLevelIn, FLIGHT_LEVELS } from '../engine/flight';
 import { ALL_REGIONS, type Tier, tierIn } from '../engine/pinpoint';
 import { marksBestKey } from '../engine/scoring';
-import type { OutlineLevel } from '../engine/silhouette';
+import type { OutlineLevel } from '../engine/outlineLevels';
 import type { GeoScope } from '../types';
 import { loadBest, loadSettings, saveSettings } from './progress';
 

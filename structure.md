@@ -119,6 +119,7 @@ src/
     dailyRecord.json       the days the Daily has already asked (made by scripts/build-daily-record.ts; never by hand)
     pinpoint.ts, choice.ts, silhouette.ts, flight.ts, bigger.ts, characters.ts   one per mode
     difficulty.ts          each game's difficulties side by side: Easy, Normal and Hard, with the line that says what each asks
+    outlineLevels.ts, characterLevels.ts   Silhouette's and Characters' two levels by name, apart from their rules so that Games needn't load those
     srs.ts                 spaced repetition (FSRS) for Review
     passport.ts            stamps and medals
     levels.ts, results.ts  XP, levels and streaks; Results figures

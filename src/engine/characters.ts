@@ -14,6 +14,7 @@
 import { CHINA_ABBREVIATIONS } from '../data/china-abbreviations';
 import { mulberry32 } from '../lib/random';
 import { GeoUnitRecord } from '../types';
+import type { CharacterLevel } from './characterLevels';
 import { shuffled } from './picker';
 import { ROUND_MAX } from './scoring';
 
@@ -22,11 +23,9 @@ export const MAP_TRIES = 2;
 /** Places smaller than this can't be clicked fairly on the whole-China map. */
 export const MIN_CHARACTERS_AREA_KM2 = 1_000;
 
-export type CharacterLevel = 'easy' | 'advanced';
-export const CHARACTER_LEVELS: CharacterLevel[] = ['easy', 'advanced'];
-export const CHARACTER_LEVEL_LABEL: Record<CharacterLevel, string> = { easy: 'Normal', advanced: 'Hard' };
-/** What each asks, on one line under its name. */
-export const CHARACTER_LEVEL_LINE: Record<CharacterLevel, string> = { easy: 'In full: 吉林省.', advanced: 'One character: 吉.' };
+// The two levels' codes, names and lines are written in engine/characterLevels.ts, a file of its own, so that the
+// Games page can name them without loading these rules, and the list of short names, with the first page.
+export { CHARACTER_LEVEL_LABEL, CHARACTER_LEVEL_LINE, CHARACTER_LEVELS, type CharacterLevel } from './characterLevels';
 
 export type CharacterQuestion = {
   unitId: string;

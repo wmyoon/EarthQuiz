@@ -5,12 +5,15 @@
 // A game's own rules (engine/pinpoint.ts, choice.ts, flight.ts, silhouette.ts, characters.ts) say what its
 // difficulties are, by their codes, and what each is called; this file only puts them side by side. Free Practice,
 // Review and Size Off have none; nor has Quick Pick in 中国, which has its clock and no choice.
+//
+// Silhouette's and Characters' are read from outlineLevels.ts and characterLevels.ts, not from those games' rules:
+// this file is loaded with the first page, and their rules (some 2 kB compressed) needn't be.
 import { GeoScope } from '../types';
-import { CHARACTER_LEVEL_LABEL, CHARACTER_LEVEL_LINE, CHARACTER_LEVELS } from './characters';
+import { CHARACTER_LEVEL_LABEL, CHARACTER_LEVEL_LINE, CHARACTER_LEVELS } from './characterLevels';
 import { CHOICE_LEVEL_LABEL, CHOICE_LEVELS, choiceLevelLine, choiceTier } from './choice';
 import { FLIGHT_LEVEL_LABEL, FLIGHT_LEVEL_LINE, FLIGHT_LEVELS } from './flight';
 import { TIER_LABEL, tierLine, TIERS, WORLD_TIER_COUNT } from './pinpoint';
-import { OUTLINE_LEVEL_LABEL, OUTLINE_LEVEL_LINE, OUTLINE_LEVELS } from './silhouette';
+import { OUTLINE_LEVEL_LABEL, OUTLINE_LEVEL_LINE, OUTLINE_LEVELS } from './outlineLevels';
 
 /** The word over every list of them, and in "Change difficulty". */
 export const DIFFICULTY = 'Difficulty';
