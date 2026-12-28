@@ -161,6 +161,26 @@ export const pagesTests: TestCase[] = [
     },
   },
   {
+    name: 'Public pages: How to play says Quick Pick’s clock is Normal’s and Hard’s, and that Capital Flight’s globe is hidden, with nothing on what it costs (WM, 28 Dec 2026)',
+    run: async () => {
+      const { files } = await drawn();
+      const html = files.get('how-to-play.html') ?? '';
+      // The windows in the app are drawn from the same steps (src/app/howToPlay.tsx).
+      const said = (id: string): string => wordsOf(`<body>${new RegExp(`<section id="${id}"[\\s\\S]*?</section>`).exec(html)?.[0] ?? ''}`);
+      assertEqual(
+        said('name-it'),
+        'Quick Pick Name countries on the map. Ten countries a round. One country is filled in on the map Pick its name from four choices Normal and Hard are against the clock 10 seconds a question. The clock starts when you press Play. If you leave during a round, the question you were on counts as a miss. Play Quick Pick',
+        'Quick Pick, the whole World: WM’s words',
+      );
+      const flight = said('capital-flight');
+      assert(flight.includes('Pick the one furthest away Distances are as the crow flies, over the globe. The globe is hidden until you ask for it If you leave'), 'Capital Flight: the new step, a heading alone, after the two there were');
+      assert(flight.includes('A round is played at one difficulty: Easy, Normal or Hard. China has Easy and Normal.'), 'Capital Flight: its difficulties, on each map');
+      // What a game scores is said with a result, never here: the globe's cost is in "How scoring works".
+      for (const id of ['name-it', 'capital-flight']) assert(!/\bmarks?\b|scores?\b|costs?\b|−/i.test(said(id)), `${id}: nothing on scoring`);
+      assert(!/\blevels?\b/i.test(wordsOf(html).replace(/XP level|level up/gi, '')), 'a game has a difficulty; a level is the player’s own');
+    },
+  },
+  {
     name: 'Public pages: How to improve is on About and at the foot of How to play, in the same words, with no figures or marks, and leads into Learn',
     run: async () => {
       const { files } = await drawn();
@@ -214,15 +234,25 @@ export const pagesTests: TestCase[] = [
 
         // Its buttons open that region's games, at a level that has enough places to play.
         const easy = regionOptions('world', WORLD, 'easy').find((region) => region.id === id);
-        assert(easy?.playable, `${label}: Well-known can be played`);
-        says(`Choose Well-known (${inWords(easy.count)} countries${easy.count < 5 ? `, so a round is ${inWords(easy.count)}` : ''}), All but the smallest (`);
+        assert(easy?.playable, `${label}: Easy can be played`);
+        // Pinpoint's difficulties by their names, with what each asks there (WM's sentence of 28 Dec 2026).
+        const first = `Choose Easy (${inWords(easy.count)} countries${easy.count < 5 ? `, so a round is ${inWords(easy.count)}` : ''})`;
         const places = WORLD.filter((unit) => inRegion(unit, 'world', id));
         const joined = places.filter((unit) => inTier(unit, 'world', 'borderless')).length;
         // Oceania has only one, Papua New Guinea: too few for a round.
-        says(id === 'oceania' ? `) or All (${places.length}).` : `), All (${places.length}) or Borders hidden (${joined}, each joined to another).`);
+        says(id === 'oceania' ? `${first} or Normal (${places.length}).` : `${first}, Normal (${places.length}) or Hard (${joined}, each joined to another, with no borders).`);
+        assert(!/Well-known|All but the smallest|Borders hidden/.test(words), `${label}: no difficulty under an old name`);
         says(`a round is ${inWords(choiceRoundSize('world', WORLD, id))} questions.`);
         for (const game of [`/#/choice/world/${id}`, `/#/pinpoint/world/easy/${id}`]) assert(html.includes(`href="${game}"`), `${label}: a button to ${game}`);
       }
+      // The whole World: Pinpoint's three, as WM wrote them, and Quick Pick's, of which only two are against the clock.
+      const world = wordsOf(files.get('world.html') ?? '');
+      assert(world.includes('Choose Easy (125 countries), Normal (212) or Hard (159, each joined to another, with no borders).'), 'World: Pinpoint’s difficulties');
+      assert(
+        world.includes('A round is 10 questions. Choose Easy (125 countries, untimed), Normal (125 countries, 10 seconds each) or Hard (175 countries, 10 seconds each).'),
+        'World: Quick Pick’s difficulties',
+      );
+      assert(!/Well-known|All but the smallest|Borders hidden/.test(world), 'World: no difficulty under an old name');
       assertEqual(lines(rowsUnder(files.get('china.html') ?? '', 'places').map((row) => row.join(' | '))), lines(realChina.units.map(rowOf)), 'China: its table');
     },
   },

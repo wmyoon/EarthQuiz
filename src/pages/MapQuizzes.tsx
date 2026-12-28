@@ -2,7 +2,7 @@
 // places to learn, with their capitals and figures. The games' rules and the regions are the app's own (engine).
 import type { ReactNode } from 'react';
 import { routeHash } from '../app/router';
-import { SPOT_SECONDS, choiceRoundSize } from '../engine/choice';
+import { CHOICE_LEVEL_LABEL, CHOICE_LEVELS, SPOT_SECONDS, choicePool, choiceRoundSize, isTimed } from '../engine/choice';
 import { ALL_REGIONS, PINPOINT_ROUND, TIER_LABEL, inRegion, inTier, regionOptions, tiersFor } from '../engine/pinpoint';
 import { GeoScope, GeoUnitRecord } from '../types';
 import { inWords, listed, nameOf, top, type ScopeData, type SiteData } from './data';
@@ -58,22 +58,37 @@ const HowItPlays = ({ scope, units, region, levels }: { scope: GeoScope; units: 
       <strong>Pinpoint</strong> gives you a name, and you drop a pin where you think the place is. The closer you land, the more you score.
       A round is {inWords(PINPOINT_ROUND)} places. {levels}
     </p>
-    <p>
-      <strong>Quick Pick</strong> fills in one place on the map, and you pick its name from four. You have {SPOT_SECONDS} seconds for each, and
-      a round is {inWords(choiceRoundSize(scope, units, region))} questions.
-      {scope === 'world' && region === ALL_REGIONS ? ` Choose ${TIER_LABEL.world.easy} or ${TIER_LABEL.world.medium}.` : ''}
-    </p>
+    {scope === 'world' && region === ALL_REGIONS ? (
+      // The whole World has three difficulties, and only two are against the clock (WM, 28 Dec 2026).
+      <p>
+        <strong>Quick Pick</strong> fills in one place on the map, and you pick its name from four. A round is{' '}
+        {inWords(choiceRoundSize(scope, units, region))} questions. Choose{' '}
+        {listed(
+          CHOICE_LEVELS.map((level) => {
+            const count = choicePool('world', units, level).length;
+            return `${CHOICE_LEVEL_LABEL[level]} (${count} countries, ${isTimed(level) ? `${SPOT_SECONDS} seconds each` : 'untimed'})`;
+          }),
+          'or',
+        )}
+        .
+      </p>
+    ) : (
+      <p>
+        <strong>Quick Pick</strong> fills in one place on the map, and you pick its name from four. You have {SPOT_SECONDS} seconds for each, and
+        a round is {inWords(choiceRoundSize(scope, units, region))} questions.
+      </p>
+    )}
   </>
 );
 
-/** How many places each of Pinpoint's World levels asks about: "Well-known (28 countries), All but the smallest (40), All (46) or Borders hidden (42, …)". */
+/** How many places each of Pinpoint's World difficulties asks about: "Easy (125 countries), Normal (212) or Hard (159, each joined to another, with no borders)". */
 const worldLevels = (places: GeoUnitRecord[]): string => {
   const levels = tiersFor('world', places, ALL_REGIONS).map((tier) => {
     const count = places.filter((unit) => inTier(unit, 'world', tier)).length;
     let about = inWords(count);
     // Oceania: too few well-known ones for a whole round.
     if (tier === 'easy') about += ` countries${count < PINPOINT_ROUND ? `, so a round is ${about}` : ''}`;
-    if (tier === 'borderless') about += ', each joined to another';
+    if (tier === 'borderless') about += ', each joined to another, with no borders';
     return `${TIER_LABEL.world[tier]} (${about})`;
   });
   return `Choose ${listed(levels, 'or')}.`;

@@ -3,6 +3,8 @@
 import { addDays, mondayOf } from '../../server/time';
 import { DAY_EDGES, GAME_NAMES, TIME_EDGES, type DeviceClass, type GameMode, type HelpPage, type LoadName, type NextStep, type Press, type ScreenName, type SystemKind, type WayIn } from '../../src/api/contract';
 import type { Problem } from '../../src/beta/noticed';
+import { CHARACTER_LEVEL_LABEL } from '../../src/engine/characters';
+import { CHOICE_LEVEL_LABEL } from '../../src/engine/choice';
 import { FLIGHT_LEVEL_LABEL } from '../../src/engine/flight';
 import { regionLabel, TIER_LABEL } from '../../src/engine/pinpoint';
 import { MARK_MAX } from '../../src/engine/scoring';
@@ -59,15 +61,30 @@ const languageName = (code: string): string => {
     return code;
   }
 };
-/** Characters' levels, as its start window has them (screens/Characters.tsx, which a Worker can't import). */
-const CHARACTER_LEVELS: Record<string, string> = { easy: 'Full names', advanced: 'Short names' };
-/** How a round was set up, in the words the player chose from: 'medium:europe' is "All but the smallest, Europe".
+/**
+ * A game's difficulties by their codes, as the player sees them named today: Easy, Normal and Hard in every game
+ * (28 Dec 2026). The codes are older than the names, and a code may be called differently from one game to the next:
+ * Pinpoint's `hard` in the World is Normal, Quick Pick's `easy` is Normal. A round recorded under an earlier name is
+ * shown by today's.
+ */
+const levelNames = (mode: string, map: 'world' | 'china'): Record<string, string> =>
+  mode === 'characters'
+    ? CHARACTER_LEVEL_LABEL
+    : mode === 'silhouette'
+      ? OUTLINE_LEVEL_LABEL
+      : mode === 'flight'
+        ? FLIGHT_LEVEL_LABEL[map]
+        : mode === 'pinpoint'
+          ? TIER_LABEL[map]
+          : mode === 'nameit' && map === 'world'
+            ? CHOICE_LEVEL_LABEL
+            : {};
+/** How a round was set up, in the words the player chose from: 'easy:europe' is "Easy, Europe".
  * One not known here is shown as it came. */
 const setupWords = (mode: string, scope: string, setup: string | undefined): string => {
   if (!setup) return '';
   const map = scope === 'china' ? 'china' : 'world';
-  const levels: Record<string, string> =
-    mode === 'characters' ? CHARACTER_LEVELS : mode === 'silhouette' ? OUTLINE_LEVEL_LABEL : mode === 'flight' ? FLIGHT_LEVEL_LABEL : mode === 'pinpoint' || mode === 'nameit' ? TIER_LABEL[map] : {};
+  const levels = levelNames(mode, map);
   const [first, region] = setup.split(':');
   // Quick Pick asked about one region has no level: the region is all there is.
   const level = Object.hasOwn(levels, first) ? levels[first] : mode === 'nameit' ? regionLabel(first, map) : first;
@@ -692,11 +709,7 @@ ${more(MISTAKES_LISTED, f.reported.length, 'mistakes', 'reported questions')}` :
  * 2026); until then a question's level was told by its marks ("Worth 10"), which no longer differ.
  */
 const levelWord = (mode: string, scope: string, level: string): string => {
-  const map = scope === 'china' ? 'china' : 'world';
-  return label(
-    mode === 'characters' ? CHARACTER_LEVELS : mode === 'silhouette' ? OUTLINE_LEVEL_LABEL : mode === 'flight' ? FLIGHT_LEVEL_LABEL : mode === 'pinpoint' || mode === 'nameit' ? TIER_LABEL[map] : {},
-    level,
-  );
+  return label(levelNames(mode, scope === 'china' ? 'china' : 'world'), level);
 };
 
 const LAST_EDGE = TIME_EDGES[TIME_EDGES.length - 1];

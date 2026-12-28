@@ -457,10 +457,15 @@ export const reportsTests = [
       const next: Record<string, string> = { again: 'then played again', practised: 'then practised the misses', shared: 'then shared', learn: 'then opened Learn' };
       for (const what of NEXT_STEPS) equal(await detail({ [what]: true }), next[what], what);
       for (const [mode, scope, setup, words] of [
-        ['pinpoint', 'world', 'easy', 'Well-known · World'], ['pinpoint', 'china', 'hard', 'Short names · 中国'], ['pinpoint', 'china', 'easy:hk-macau-taiwan', 'English, Hong Kong, Macau and Taiwan · 中国'],
-        ['nameit', 'world', 'medium', 'All but the smallest · World'], ['nameit', 'world', 'north-america', 'North America · World'],
-        ['pinpoint', 'world', 'borderless', 'Borders hidden · World'], ['silhouette', 'world', 'rotated', 'Rotated · World'], ['silhouette', 'china', 'upright', 'Upright · 中国'],
-        ['characters', 'china', 'advanced', 'Short names · 中国'], ['characters', 'china', 'easy', 'Full names · 中国'], ['tomorrow', 'world', 'constructor', 'constructor · World'],
+        // Easy, Normal and Hard in every game (28 Dec 2026), by each game's own codes: a code is not called the same
+        // from one game to the next, nor from one map to the other.
+        ['pinpoint', 'world', 'easy', 'Easy · World'], ['pinpoint', 'world', 'hard', 'Normal · World'], ['pinpoint', 'world', 'borderless', 'Hard · World'],
+        ['pinpoint', 'world', 'medium', 'All but the smallest · World'], // no longer one of Pinpoint's: by the last name it had
+        ['pinpoint', 'china', 'hard', 'Hard · 中国'], ['pinpoint', 'china', 'easy:hk-macau-taiwan', 'Easy, Hong Kong, Macau and Taiwan · 中国'],
+        ['nameit', 'world', 'untimed', 'Easy · World'], ['nameit', 'world', 'easy', 'Normal · World'], ['nameit', 'world', 'medium', 'Hard · World'], ['nameit', 'world', 'north-america', 'North America · World'],
+        ['flight', 'world', 'medium', 'Normal · World'], ['flight', 'china', 'medium', 'Easy · 中国'], ['flight', 'china', 'hard', 'Normal · 中国'],
+        ['silhouette', 'world', 'rotated', 'Hard · World'], ['silhouette', 'china', 'upright', 'Normal · 中国'],
+        ['characters', 'china', 'advanced', 'Hard · 中国'], ['characters', 'china', 'easy', 'Normal · 中国'], ['tomorrow', 'world', 'constructor', 'constructor · World'],
       ]) check((await played('round', { ...round, mode, scope, setup })).startsWith(`<strong>${mode in GAME_NAMES ? GAME_NAMES[mode as keyof typeof GAME_NAMES] : mode}</strong> · ${words}: `), `${mode}, ${setup}`);
 
       // An error: in which game, on what, and where in the code.
@@ -980,9 +985,9 @@ export const reportsTests = [
         '13 answers timed, 1 not.',
         'aria-label="Seconds to answer: Under 3 s, 4; 3 to 5 s, 4; 5 to 10 s, 0; 10 to 20 s, 2; 20 to 30 s, 0; 30 to 60 s, 0; 60 s or more, 3."',
         // The levels, in the words Pinpoint's start window uses.
-        '<option value="easy">Well-known</option><option value="hard">All</option>',
-        '>Well-known</a></th><td class="n">7</td>',
-        '>All</a></th><td class="n">7</td>',
+        '<option value="easy">Easy</option><option value="hard">Normal</option>',
+        '>Easy</a></th><td class="n">7</td>',
+        '>Normal</a></th><td class="n">7</td>',
         // Peru, by name, with what was given instead of it most often. Laos only where a wrong place is listed.
         '<th scope="row">Peru</th><td class="n">10</td>',
         'Bolivia <span class="meta">6</span>',
@@ -993,7 +998,7 @@ export const reportsTests = [
       for (const absent of ['Ecuador', 'Chile', 'Sichuan', 'id="kinds"', 'id="estimates"', 'id="review"', 'Show all', 'Read at']) check(!text.includes(absent), `no ${absent}`);
       equal(text.match(/<th scope="row">Laos<\/th>/g)?.length, 1, 'Laos isn’t among the places');
       const atHard = await (await get('/questions?game=pinpoint&level=hard', s)).text();
-      for (const shown of ['<strong>4</strong> of 7 answers had full marks', '<option value="hard" selected>All</option>', 'Pinpoint, World, All: every answer', 'No place has 5 answers yet.', '2 more have fewer.', 'the wrong place given most often, over every level.', 'id="mixed"']) check(atHard.includes(shown), shown);
+      for (const shown of ['<strong>4</strong> of 7 answers had full marks', '<option value="hard" selected>Normal</option>', 'Pinpoint, World, Normal: every answer', 'No place has 5 answers yet.', '2 more have fewer.', 'the wrong place given most often, over every level.', 'id="mixed"']) check(atHard.includes(shown), shown);
       check(!atHard.includes('id="levels"'), 'one level has no table of levels');
       equal([placeName('PER'), placeName('CN-SC'), placeName('XX-NEW')], ['Peru', 'Sichuan', 'XX-NEW'], 'a place by its name; one not known here by its id');
     },
@@ -1061,7 +1066,8 @@ export const reportsTests = [
       const ofCapital = await (await get('/questions?game=review&kind=capital', fresh)).text();
       check(!ofCapital.includes('The same day') && ofCapital.includes('2 to 3 days'), 'Review, one kind');
       const flight = await (await get('/questions?game=flight&scope=china', fresh)).text();
-      for (const shown of ['<option value="china" selected>中国</option>', '>Normal</a>', '>Hard</a>', '>later</a>']) check(flight.includes(shown), shown);
+      // 中国's two levels, `medium` and `hard`, are its Easy and Normal (28 Dec 2026).
+      for (const shown of ['<option value="china" selected>中国</option>', '>Easy</a>', '>Normal</a>', '>later</a>']) check(flight.includes(shown), shown);
       // Characters is played on 中国 only; a game with nothing counted says so, and so does a game this site doesn't know.
       check((await (await get('/questions?game=characters&scope=world', fresh)).text()).includes('No answers have been counted for Characters, 中国 yet.'), 'Characters');
       check((await (await get('/questions?game=bigger', fresh)).text()).includes('No answers have been counted for Size Off, World yet.'), 'nothing yet');
@@ -1113,7 +1119,7 @@ export const reportsTests = [
       pick('silhouette', 'world', '<b>X</b>', 'outline', '<img src=x>', 9);
       const text = await (await get(`/questions?${new URLSearchParams({ game: 'silhouette', sort: '"><script>y', level: '"><script>z' })}`, site(odd))).text();
       for (const bad of ['<b>X', '<i>new', '<u>kind', '<img src=x', '<script>y', '<script>z']) check(!text.includes(bad), `${bad} is escaped`);
-      for (const shown of ['&lt;b&gt;X&lt;/b&gt;', '&lt;i&gt;new&lt;/i&gt;', '&lt;u&gt;kind&lt;/u&gt;', '&lt;img src=x&gt;', '>Rotated</a>']) check(text.includes(shown), shown);
+      for (const shown of ['&lt;b&gt;X&lt;/b&gt;', '&lt;i&gt;new&lt;/i&gt;', '&lt;u&gt;kind&lt;/u&gt;', '&lt;img src=x&gt;', '>Hard</a>']) check(text.includes(shown), shown);
     },
   },
   {
