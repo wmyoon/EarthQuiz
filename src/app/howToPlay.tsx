@@ -76,19 +76,28 @@ export const howReview = (): HowTo => ({
   note: leaving('question'),
 });
 
-/** `questions`: how many the round asks (a region has fewer than the whole map's). */
-export const howNameIt = (scope: GeoScope, region: string = ALL_REGIONS, questions: number = CHOICE_SIZE[scope]): HowTo => ({
-  game: 'Quick Pick',
-  title: nameItAim(scope, region),
-  lead: `${countOf(questions, scope, region)} a round, against the clock.`,
-  steps: [
-    { title: `One ${placeWord(scope, region)} is filled in on the map` },
-    // 中国's four names are in Chinese alone (WM, 26 Dec 2026): the window says so before the clock starts.
-    { title: scope === 'china' ? 'Pick its name, in Chinese, from four choices' : 'Pick its name from four choices' },
-    { title: `Be quick: ${SPOT_SECONDS} seconds a question`, body: 'The clock starts when you press Play.' },
-  ],
-  note: leaving('question', 'counts as time’s up'),
-});
+/**
+ * `questions`: how many the round asks (a region has fewer than the whole map's). The whole World has three
+ * difficulties, and its Easy has no clock (WM, 28 Dec 2026): its window says which have one, and a question left
+ * counts as a miss, which is true of all three. China, and a round of one region, are always against the clock.
+ */
+export const howNameIt = (scope: GeoScope, region: string = ALL_REGIONS, questions: number = CHOICE_SIZE[scope]): HowTo => {
+  const difficulties = scope === 'world' && region === ALL_REGIONS;
+  return {
+    game: 'Quick Pick',
+    title: nameItAim(scope, region),
+    lead: `${countOf(questions, scope, region)} a round${difficulties ? '' : ', against the clock'}.`,
+    steps: [
+      { title: `One ${placeWord(scope, region)} is filled in on the map` },
+      // 中国's four names are in Chinese alone (WM, 26 Dec 2026): the window says so before the clock starts.
+      { title: scope === 'china' ? 'Pick its name, in Chinese, from four choices' : 'Pick its name from four choices' },
+      difficulties
+        ? { title: 'Normal and Hard are against the clock', body: `${SPOT_SECONDS} seconds a question. The clock starts when you press Play.` }
+        : { title: `Be quick: ${SPOT_SECONDS} seconds a question`, body: 'The clock starts when you press Play.' },
+    ],
+    note: leaving('question', difficulties ? 'counts as a miss' : 'counts as time’s up'),
+  };
+};
 
 export const howSizeOff = (scope: GeoScope): HowTo => ({
   game: 'Size Off',
@@ -136,6 +145,8 @@ export const howCapitalFlight = (scope: GeoScope): HowTo => ({
           ? 'Distances are as the crow flies, over the globe.'
           : 'Distances are as the crow flies, between provincial capitals; Hong Kong, Macau and Taipei count as capitals too.',
     },
+    // What asking costs is told with a result, in "How scoring works", as every game's scoring is (WM, 28 Dec 2026).
+    { title: 'The globe is hidden until you ask for it' },
   ],
   note: leaving('question'),
 });
