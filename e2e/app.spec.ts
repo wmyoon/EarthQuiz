@@ -2506,9 +2506,13 @@ test.describe('phase 3c: play', () => {
   test('globe: the small places’ circles lie over the land in a round: Liechtenstein, the answer, has its circle in the answer’s colour (WM, 28 Dec 2026)', async ({ page }) => {
     test.setTimeout(180_000); // the 3D globe renders in software here: slow under parallel load
     await pinpointOn(page, 'LIE', 'Liechtenstein');
+    // Without Map options, whose letters Linux draws with red and blue edges (23 such pixels on GitHub, none on a Mac).
+    await page.addStyleTag({ content: '.map-options { visibility: hidden !important; }' });
     /** The pixels of the globe that are the answer's colour: red far above green, as nothing else on it is. */
-    const inAnswerColour = async (): Promise<number> => (await colourIn(page, '.globe-canvas', 0, 1, 60))?.n ?? 0;
-    expect(await inAnswerColour(), 'nothing marks the answer before it is given').toBe(0);
+    const answerColour = (): Promise<Found> => colourIn(page, '.globe-canvas', 0, 1, 60);
+    const inAnswerColour = async (): Promise<number> => (await answerColour())?.n ?? 0;
+    const before = await answerColour();
+    expect(before, `nothing marks the answer before it is given: ${JSON.stringify(before)}`).toBeNull();
     expect(await answerByKeyboard(page)).toBe('Location');
     // Its circle has no sea in it. Under the land, as the circles lay, there was nothing to show where the answer was:
     // the country itself is under a pixel wide from as far back as the globe stands to show the pin too.
