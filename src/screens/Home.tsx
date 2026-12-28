@@ -267,8 +267,11 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
             </span>
             <span className="mode-tile-text">
               <span className="mode-tile-head">
-                <button type="button" className="mode-tile-play" aria-describedby={`${ids}-${tile.id}`} onClick={tile.go}>
-                  <span className="mode-tile-title">{tile.title}</span>
+                {/* Named by its title and its line, as the row was when the whole of it was the button. */}
+                <button type="button" className="mode-tile-play" aria-labelledby={`${ids}-${tile.id}-name ${ids}-${tile.id}`} onClick={tile.go}>
+                  <span className="mode-tile-title" id={`${ids}-${tile.id}-name`}>
+                    {tile.title}
+                  </span>
                 </button>
                 {hasDifficulty(tile.id) && difficulty[tile.id] ? (
                   tile.paused ? (
@@ -284,8 +287,10 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
                       aria-haspopup="dialog"
                       onClick={() => setChoosing(tile.id as DifficultyGame)}
                     >
-                      <span className="sr-only">{tile.title} difficulty: </span>
+                      {/* Named from what it shows, so that voice control's "tap Easy" finds it, and "tap Pinpoint"
+                          finds only the button that plays. */}
                       {difficulty[tile.id]!.name}
+                      <span className="sr-only">, {tile.title} difficulty</span>
                       <span className="mode-tile-difficulty-mark" aria-hidden="true">
                         ▾
                       </span>
