@@ -1579,8 +1579,8 @@ test.describe('passport', () => {
           const width = (selector: string): number => document.querySelector(selector)!.getBoundingClientRect().width;
           return {
             pageScrolls: document.documentElement.scrollHeight > innerHeight,
-            // The latest stamps as postmarks, in the stamp rule's place once there is a stamp (WM, 21 Dec 2026); a small
-            // phone keeps the rule, on one line, so that every region stays in view.
+            // The stamps as postmarks, in the stamp rule's place once there is a stamp (WM, 21 and 28 Dec 2026); where they
+            // would push a region out of view, the rule stays, on one line.
             postmarks: [...document.querySelectorAll('.passport-latest .postmark')].filter((el) => el.getClientRects().length).length,
             ruleLines: Math.round(height('.passport-next-rule') / (parseFloat(getComputedStyle(document.querySelector('.passport-next-rule')!).lineHeight) || 1)),
             globe: height('.passport-surface') >= 120,
@@ -1589,7 +1589,7 @@ test.describe('passport', () => {
           };
         });
         // Every region in view at once (WM, 7 Dec 2026); on the shortest phone the rows scroll inside themselves.
-        const roomy = width === 390 && scope === 'world'; // the small-phone rule in shell.css, and China's, which has a region more
+        const roomy = width === 390 || (height === 629 && scope === 'world'); // shell.css: China has a region more, and longer names
         expect(fit, at).toEqual({ pageScrolls: false, postmarks: roomy ? 1 : 0, ruleLines: roomy ? 0 : 1, globe: true, fullWidth: true, allRows: height > 548 });
         await expect(page.locator('.passport-next'), at).toBeVisible({ visible: !roomy });
       }
@@ -1624,7 +1624,7 @@ test.describe('passport', () => {
     // Started places count too, and the stamp rule is on the screen (WM, 15 Dec 2026).
     await expect(page.locator('.passport-head .meta')).toContainText('1 started');
     // The stamp, as a postmark with the day it was earned (WM, 21 Dec 2026); the stamp rule is on the screen until the first one.
-    await expect(page.getByRole('list', { name: 'Latest stamps' }).getByRole('img')).toHaveAccessibleName('France, stamped 2 Dec');
+    await expect(page.getByRole('group', { name: 'Stamps, newest first' }).getByRole('img')).toHaveAccessibleName('France, stamped 2 Dec');
     // Every region is a row: stamps as "1/46", the last 10 answers as a medal and a share of full marks
     // (WM, 7 Dec 2026), and the whole row is read out as one sentence.
     const europe = page.getByRole('button', { name: /^Europe:/ });

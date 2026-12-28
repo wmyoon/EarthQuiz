@@ -107,40 +107,13 @@
   font-size: var(--text-sm);
   text-wrap: balance;
 }
-.stamp-row {
-  --stamp: calc((100cqw - 52px) / 3.6);
-  margin-inline: calc(1px - 1rem); /* a pixel short of the edge: on an iPhone 393 px wide it showed beside the tab bar */
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
+.results-card .stamp-row {
+  --stamp: calc((100cqw - 52px) / 3.6); /* three whole, the fourth cut */
+  --edge: 1rem;
 }
-.stamp-row ul {
-  display: flex;
+.results-card .stamp-row ul {
   gap: var(--space-3);
-  width: max-content;
-  min-height: calc(var(--stamp) + 2 * var(--space-1)); /* kept while the names load */
-  margin: 0;
-  padding: var(--space-1) calc(1rem - 1px);
-  list-style: none;
-}
-.stamp-row li {
-  display: flex;
-}
-.stamp-row .postmark {
-  width: var(--stamp);
-  height: var(--stamp);
-}
-.stamp-row:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: -2px;
-}
-/* A finger needs no scroll bar; a mouse does. */
-@media (pointer: coarse) {
-  .stamp-row {
-    scrollbar-width: none;
-  }
-  .stamp-row::-webkit-scrollbar {
-    display: none;
-  }
+  margin: 0; /* from the left, under the heading */
 }
 .results-card .level-line strong {
   font-family: var(--font-display);

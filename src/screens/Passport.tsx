@@ -13,6 +13,7 @@ import { MEDAL_PERCENT, MEDAL_WINDOW, MEDALS, nextMedal, percentOfFull, RegionSt
 import { loadRegistry } from '../lib/registry';
 import { shortEnglishName } from '../lib/strings';
 import { Postmark, tiltOf } from '../ui/Postmark';
+import { StampRow } from '../ui/StampRow';
 import { hasWebGL, isLowPower, prefersReducedMotion } from '../surfaces/capability';
 import { loadPassport } from '../store/progress';
 import { GeoRegistryBundle, GeoScope } from '../types';
@@ -217,17 +218,12 @@ export const Passport = ({ scope, onNavigate }: Props) => {
             )}
           </div>
 
-          {/* Once there is a stamp: the latest five, as postmarks (WM, 21 Dec 2026), in place of the stamp rule and the
+          {/* Once there is a stamp: every one, as postmarks in a row that scrolls sideways (WM, 28 Dec 2026; the latest five
+              until then), in place of the stamp rule and the
               places it would stamp next (WM, 15 Dec 2026), which are also in each region's sheet and in How it works. A
               small phone has no room for the postmarks with every region in view, so it keeps the rule (shell.css). */}
           {stamped.size ? (
-            <ul className={scope === 'china' ? 'passport-latest passport-latest-china' : 'passport-latest'} aria-label="Latest stamps">
-              {stamps.slice(0, 5).map((s, i) => (
-                <li key={s.id}>
-                  <Postmark name={s.name} day={s.day} tilt={tiltOf(i)} />
-                </li>
-              ))}
-            </ul>
+            <StampRow stamps={stamps} className={scope === 'china' ? 'passport-latest passport-latest-china' : 'passport-latest'} />
           ) : null}
           <div className="passport-next">
             {started.length ? (

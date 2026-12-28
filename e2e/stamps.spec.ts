@@ -1,6 +1,7 @@
-// Every Passport stamp as a drawing (WM, 28 Dec 2026): Results has them in one row that scrolls sideways, and a region's
-// window has every place in the region, with its name, Close, the count, the bar and Play always in view.
+// Every Passport stamp as a drawing (WM, 28 Dec 2026): Results and the Passport have them in one row that scrolls sideways,
+// and only sideways, and a region's window has every place in the region, with its name, Close, the count, the bar and Play always in view.
 import AxeBuilder from '@axe-core/playwright';
+import type { Locator } from '@playwright/test';
 import { expect, Page, test } from './fixtures';
 
 const stampedOn = (day: string) => ({ strong: { location: ['2026-11-20'], capital: [day] }, recent: [[Date.parse(`${day}T09:00:00Z`), 4800]], stamped: day });
@@ -34,6 +35,16 @@ const expectNoAxeViolations = async (page: Page, what: string): Promise<void> =>
   await page.emulateMedia({ colorScheme: 'light' });
 };
 
+/** The row moves sideways alone: nothing in it is taller than it is, so a finger can't pull it up or down (WM, 28 Dec 2026). */
+const expectSidewaysOnly = async (row: Locator, what: string): Promise<void> => {
+  expect(await row.evaluate((el) => {
+    el.scrollTo(30, 30);
+    const at = { down: el.scrollTop, along: el.scrollLeft > 0, taller: el.scrollHeight - el.clientHeight, up: getComputedStyle(el).overflowY };
+    el.scrollTo(0, 0);
+    return at;
+  }), what).toEqual({ down: 0, along: true, taller: 0, up: 'hidden' });
+};
+
 const names = (page: Page, list: string): Promise<Array<string | null>> => page.locator(`${list} [role="img"]`).evaluateAll((all) => all.map((el) => el.getAttribute('aria-label')));
 
 test('Results: every stamp in one row, the newest first, that scrolls sideways on its own', async ({ page }) => {
@@ -55,12 +66,13 @@ test('Results: every stamp in one row, the newest first, that scrolls sideways o
     const seen = (end - stamps[3].left) / (stamps[3].right - stamps[3].left);
     expect(seen, `${width}: the fourth is in view`).toBeGreaterThan(0.4);
     expect(seen, `${width}: and cut`).toBeLessThan(0.8);
+    await expectSidewaysOnly(row, `${width}: sideways only`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${width}: the page itself doesn’t scroll sideways`).toBe(0);
   }
   await page.setViewportSize({ width: 375, height: 548 });
   await row.scrollIntoViewIfNeeded();
   await row.evaluate((el) => el.scrollTo(el.scrollWidth, 0));
-  await expect(row.getByRole('img', { name: /^Peru/ })).toBeInViewport({ ratio: 0.99 });
+  await expect(row.getByRole('listitem').filter({ has: page.getByRole('img', { name: /^Peru/ }) })).toBeInViewport({ ratio: 0.99 }); // its own square: a tilted one's corners are empty
   await expectNoAxeViolations(page, 'Results with stamps');
   // The other map has its own.
   await page.goto('/#/results/china');
@@ -92,6 +104,55 @@ test('Results: with no stamp yet its part says what one takes; nothing under the
   await expect(part.getByRole('img', { name: 'Kenya, stamped 5 Dec' })).toBeAttached();
   await expect(part.locator('.stamps-count')).toHaveText(/^1 of \d{3}$/);
   expect(await under()).toBe(before);
+});
+
+test('Passport: every stamp in a row that scrolls sideways, with every region still in view', async ({ page }) => {
+  const days = Object.fromEntries(['EGY', 'KEN', 'PER', 'DEU', 'JPN', 'CHL', 'FJI', 'CAN'].map((id, i) => [`world:${id}`, stampedOn(`2026-12-0${8 - i}`)]));
+  const china = Object.fromEntries(['SC', 'GZ', 'YN', 'GD', 'HI', 'BJ', 'SH'].map((id, i) => [`china:CN-${id}`, stampedOn(`2026-12-0${8 - i}`)]));
+  await seed(page, { ...days, ...china, 'world:FRA': STARTED });
+  await page.emulateMedia({ reducedMotion: 'reduce' }); // the World's globe is then a drawing, not 3D: quicker here
+  // As Safari shows them: an iPhone 13 mini, 13, 16, 17 Pro and 17 Pro Max; an Android phone; a computer.
+  for (const [width, height] of [[375, 629], [390, 664], [393, 660], [402, 682], [440, 764], [360, 660], [1280, 720]]) {
+    await page.setViewportSize({ width, height });
+    for (const scope of ['world', 'china']) {
+      const at = `${scope} at ${width}×${height}`;
+      await page.goto(`/#/passport/${scope}`);
+      const row = page.getByRole('group', { name: 'Stamps, newest first' });
+      await expect(page.locator('.stamp-row [role="img"]'), at).toHaveCount(scope === 'world' ? 8 : 7);
+      // China has a region more and longer names: on a small phone in Safari the rule stays there instead.
+      if (scope === 'china' && width < 390) {
+        await expect(row, at).toBeHidden();
+        await expect(page.locator('.passport-next-rule'), at).toBeVisible();
+        continue;
+      }
+      const seen = await row.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const stamps = [...el.querySelectorAll('li')].map((li) => li.getBoundingClientRect());
+        const regions = document.querySelector('.passport-regions')!;
+        return {
+          whole: stamps.filter(({ right }) => right <= box.right).length,
+          cut: (box.right - stamps[5].left) / stamps[5].width,
+          regionsCut: regions.scrollHeight - regions.clientHeight,
+          map: document.querySelector('.passport-surface')!.getBoundingClientRect().height,
+          pageScrolls: document.documentElement.scrollHeight > window.innerHeight || document.documentElement.scrollWidth > window.innerWidth,
+        };
+      });
+      expect(seen.whole, `${at}: whole`).toBe(5);
+      expect(seen.cut, `${at}: the sixth is in view`).toBeGreaterThan(0.4);
+      expect(seen.cut, `${at}: and cut`).toBeLessThan(0.8);
+      expect(seen.regionsCut, `${at}: every region in view`).toBe(0);
+      expect(seen.map, `${at}: the map`).toBeGreaterThanOrEqual(120);
+      expect(seen.pageScrolls, `${at}: the page stays`).toBe(false);
+      await expectSidewaysOnly(row, `${at}: sideways only`);
+    }
+  }
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto('/#/passport/world');
+  const row = page.getByRole('group', { name: 'Stamps, newest first' });
+  expect((await names(page, '.stamp-row')).at(0)).toBe('Egypt, stamped 8 Dec');
+  await row.evaluate((el) => el.scrollTo(el.scrollWidth, 0));
+  await expect(row.getByRole('listitem').filter({ has: page.getByRole('img', { name: 'Canada, stamped 1 Dec' }) })).toBeInViewport({ ratio: 0.99 });
+  await expectNoAxeViolations(page, 'the Passport with stamps');
 });
 
 test('Passport: a region’s window has every place as a stamp, and its top and Play stay in view', async ({ page }) => {

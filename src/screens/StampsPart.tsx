@@ -1,5 +1,4 @@
-// Every stamp of the map on show, on Results (WM, 28 Dec 2026: version A of the mock-ups): one row, the newest first, that
-// scrolls sideways under the finger. The last one in view is cut off, on every phone's width, to say that the row goes on.
+// Every stamp of the map on show, on Results (WM, 28 Dec 2026: version A of the mock-ups), in a row (ui/StampRow.tsx).
 // Their names come with the map's list of places, which the app has already asked for: until it is here the row's room is
 // kept, so nothing under it moves.
 import { useEffect, useMemo, useState } from 'react';
@@ -7,7 +6,7 @@ import { type Passport, stampedIds, stampsNewestFirst } from '../engine/passport
 import { loadRegistry } from '../lib/registry';
 import { shortEnglishName } from '../lib/strings';
 import type { GeoRegistryBundle, GeoScope } from '../types';
-import { Postmark, tiltOf } from '../ui/Postmark';
+import { StampRow } from '../ui/StampRow';
 
 export const StampsPart = ({ title, scope, passport }: { title: string; scope: GeoScope; passport: Passport }) => {
   const [registry, setRegistry] = useState<GeoRegistryBundle | null>(null);
@@ -38,15 +37,7 @@ export const StampsPart = ({ title, scope, passport }: { title: string; scope: G
       ) : failed ? (
         <p className="meta">Couldn’t load the maps. Check the connection and reload.</p>
       ) : (
-        <div className="stamp-row" role="group" aria-label="Stamps, newest first" tabIndex={0}>
-          <ul>
-            {stamps.map((s, i) => (
-              <li key={s.id}>
-                <Postmark name={s.name} day={s.day} tilt={tiltOf(i)} />
-              </li>
-            ))}
-          </ul>
-        </div>
+        <StampRow stamps={stamps} />
       )}
     </section>
   );

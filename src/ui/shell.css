@@ -1093,35 +1093,75 @@ html[data-keyboard] .learn-results {
     font-size: 0.9375rem;
   }
 }
-/* What to do next, between the picture and the rows: the started places on one line, then the rule. */
-/* The latest stamps, as postmarks, in the line's place once there is one (WM, 21 Dec 2026). */
-.passport-latest {
-  flex: none;
+/* A row of stamps (ui/StampRow.tsx), as wide as the screen. It moves sideways alone: a tilted stamp's corners made it a
+   pixel taller than its box, so an iPhone let it be pulled up and down, and a swipe on it could leave the page still. The
+   page gives --stamp, a stamp's size, and --edge, its own margin. */
+.stamp-row {
+  margin-inline: calc(1px - var(--edge)); /* a pixel short of the edge: on an iPhone 393 px wide it showed beside the tab bar */
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+}
+.stamp-row ul {
   display: flex;
-  justify-content: center;
-  gap: 2.5vw;
-  margin: 0;
-  padding: 0;
+  gap: var(--space-2);
+  width: max-content;
+  min-height: calc(var(--stamp) + 2 * var(--space-1)); /* kept while the names load */
+  margin: 0 auto;
+  padding: var(--space-1) calc(var(--edge) - 1px);
   list-style: none;
 }
-.passport-latest li {
+.stamp-row li {
   display: flex;
+  overflow: clip;
+}
+.stamp-row .postmark {
+  width: var(--stamp);
+  height: var(--stamp);
+}
+.stamp-row:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+/* A finger needs no scroll bar; a mouse does. */
+@media (pointer: coarse) {
+  .stamp-row {
+    scrollbar-width: none;
+  }
+  .stamp-row::-webkit-scrollbar {
+    display: none;
+  }
+}
+/* What to do next, between the picture and the rows: the started places on one line, then the rule. */
+/* The stamps, in the line's place once there is one (WM, 21 Dec 2026): five whole and the sixth cut; a few are centred. */
+.passport-latest {
+  --stamp: calc((100cqw - 52px) / 5.6);
+  --edge: var(--space-3);
+  flex: none;
+}
+.passport-latest ul {
+  min-height: 0;
+  padding-block: 0; /* the screen's own gaps are room enough, and the map needs the height */
 }
 .passport-latest + .passport-next {
   display: none;
 }
-/* China's postmarks need a taller screen to leave every region in view. */
-@media (max-height: 700px) {
+/* Where the row would push a region out of view, the rule stays instead (WM, 7 Dec 2026: every region in view at once):
+   an iPhone SE in Safari, and for China, which has a region more and long names that wrap, any small phone there. */
+@media (max-height: 625px) {
+  .passport-latest {
+    display: none;
+  }
+  .passport-latest + .passport-next {
+    display: block;
+  }
+}
+@media (max-height: 650px), (max-width: 389px) and (max-height: 695px) {
   .passport-latest-china {
     display: none;
   }
   .passport-latest-china + .passport-next {
     display: block;
   }
-}
-.passport-latest .postmark {
-  width: 58px;
-  height: 58px;
 }
 .passport-next {
   flex: none;
@@ -1141,7 +1181,7 @@ html[data-keyboard] .learn-results {
   color: var(--color-ink-soft);
 }
 /* The region rows (WM, 7 Dec 2026): all in view under labelled columns, in place of the swipe cards.
-   On a short screen the rows scroll inside themselves and the globe keeps at least 140px. */
+   On a short screen the rows scroll inside themselves and the globe keeps at least 120px. */
 .passport-regions-wrap {
   flex: 0 1 auto;
   min-height: 0;
@@ -1149,18 +1189,14 @@ html[data-keyboard] .learn-results {
   flex-direction: column;
 }
 .passport-screen .passport-surface {
-  min-height: 140px;
+  min-height: 120px;
 }
-/* A small phone (an iPhone SE or mini): the rule alone, in smaller type, and 20px less for the globe at the least,
-   which is what the rule takes, so the rows have the room they had without it (WM, 7 Dec 2026: every region in
-   view at once). The regions' sheets still name every started place. The narrow ones need more height: China's
-   longest region names wrap there. */
+/* A small phone (an iPhone SE or mini): the rule alone, in smaller type, so the rows have the room they had without it
+   (WM, 7 Dec 2026: every region in view at once). The regions' sheets still show every started place. The narrow ones
+   need more height: China's longest region names wrap there. */
 @media (max-height: 650px), (max-width: 389px) and (max-height: 675px) {
   .passport-latest {
-    display: none;
-  }
-  .passport-latest + .passport-next {
-    display: block;
+    margin-block: -2px;
   }
   .passport-next {
     margin-top: calc(-1 * var(--space-1));
@@ -1171,9 +1207,6 @@ html[data-keyboard] .learn-results {
   }
   .passport-next-places {
     display: none;
-  }
-  .passport-screen .passport-surface {
-    min-height: 120px;
   }
 }
 .passport-screen .passport-regions {

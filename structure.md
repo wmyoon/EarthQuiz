@@ -174,6 +174,7 @@ src/
     RoundBar.tsx, LeaveRound.tsx   a round's bar, and the way out of a round
     AwayNote.tsx           the line that says why a question was replaced
     JumpBar.tsx            the row of buttons that go to each part of Results
+    StampRow.tsx           every stamp in a row that scrolls sideways, on Results and the Passport
     LetterRow.tsx          the letters A to Z under a list of names (NamePicker.tsx)
     ScoreChip.tsx, ScoreLegend.tsx, BestLine.tsx   an answer's mark in its medal's colour, the key to the medals, and the best to beat
     LevelProgress.tsx, NewStamps.tsx, Postmark.tsx, Confetti.tsx, Trophy.tsx   XP and level, stamps won and how one is drawn, confetti for a league just joined (Size Off's is in Bigger.tsx), and a cup
