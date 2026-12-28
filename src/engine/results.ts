@@ -5,6 +5,7 @@ import { formatNumber } from '../lib/strings';
 import { GeoScope } from '../types';
 import { DAILY_EPOCH } from './daily';
 import { DayStreak, extendStreak, FREEZE_EVERY, LevelInfo, MAX_FREEZES, xpForScore } from './levels';
+import { isTier, TIER_LABEL, type Tier } from './pinpoint';
 import { dailyLabel } from './share';
 import type { DailyRecord, HistoryEntry, PlayMode } from '../store/progress';
 
@@ -55,8 +56,32 @@ export const historyScore = (h: HistoryEntry): string => {
   return h.max ? `${formatNumber(h.score)} / ${formatNumber(h.max)}` : formatNumber(h.score);
 };
 
-/** A round's note in the list of rounds. A Daily from before #1 is named by its date, as everywhere else ("Daily preview 28 Nov"). */
+/**
+ * Pinpoint's difficulties under the names rounds were recorded with before 28 Dec 2026, when a round's note held the
+ * name of its day: by what they asked (from 23 Dec), two of the World's under earlier names (until 26 Dec), and before
+ * all that Easy, Normal and Hard, where the World's Hard was every country, which is Normal now. The World's middle one
+ * (Normal, then Most, then All but the smallest) is no longer a difficulty: such a round keeps the last name it had.
+ */
+const PINPOINT_NAMED: Record<GeoScope, Record<string, Tier>> = {
+  world: { 'Well-known': 'easy', Easy: 'easy', 'All but the smallest': 'medium', Most: 'medium', Normal: 'medium', All: 'hard', Hard: 'hard', 'Borders hidden': 'borderless', 'No borders': 'borderless' },
+  china: { English: 'easy', Easy: 'easy', Chinese: 'medium', Normal: 'medium', 'Short names': 'hard', Hard: 'hard' },
+};
+
+/** A Pinpoint round's note: its difficulty as it is called today, then its region if it had one ("Easy · Africa"). */
+const pinpointNote = (h: HistoryEntry): string => {
+  // Since 28 Dec 2026 a round has its difficulty's code, and its note is the region alone.
+  if (h.level) return [isTier(h.level) ? TIER_LABEL[h.scope][h.level] : '', h.note ?? ''].filter(Boolean).join(' · ');
+  const [named, ...rest] = (h.note ?? '').split(' · ');
+  const was = Object.prototype.hasOwnProperty.call(PINPOINT_NAMED[h.scope], named) ? PINPOINT_NAMED[h.scope][named] : undefined;
+  return [was ? TIER_LABEL[h.scope][was] : named, ...rest].filter(Boolean).join(' · ');
+};
+
+/**
+ * A round's note in the list of rounds. A Daily from before #1 is named by its date, as everywhere else ("Daily preview
+ * 28 Nov"); a Pinpoint round by its difficulty as it is called today.
+ */
 export const historyNote = (h: HistoryEntry): string => {
+  if (h.mode === 'pinpoint') return pinpointNote(h);
   const before = h.mode === 'daily' ? /^Daily #(0|-\d+)$/.exec(h.note ?? '') : null;
   return before ? `Daily ${dailyLabel(Number(before[1]), shiftDay(DAILY_EPOCH, Number(before[1]) - 1))}` : h.note ?? '';
 };

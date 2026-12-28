@@ -1,24 +1,29 @@
 // Games (#/ and #/china; called Play until 22 Dec 2026). One phone screen, no scrolling to reach anything (WM #1, #3):
 //   today's Daily, as the page's headline · the list of games, each with one line that asks a real question from the
 //   game (WM, 22 Dec 2026).
+// A game with difficulties says the one it is at, at the end of its name's line, on a small button that opens the list
+// of them (WM, 28 Dec 2026: DifficultyDialog.tsx); a press anywhere else on the row plays.
 // The games are on a card, narrower than the page, so that the Daily stands out; and the white space under the Daily
 // is the white space over Home's globe, held to the banner's own height (WM, 25 Dec 2026: layout B with a ceiling).
 // The Daily is where Home, the screen with the globe, has it, so it stays still when the Games tab goes from one to the
 // other (WM, 24 Dec 2026). The level and the streak were over it here until then; both are on Results.
 // No globe and no regions here any more: a game that can be narrowed to a region asks on its own start screen.
 // Loads nothing but the page: a game's maps load when it opens.
-import { CSSProperties, ReactNode, useEffect, useMemo, useRef } from 'react';
+import { CSSProperties, ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Route } from '../app/router';
 import { utcDay } from '../engine/daily';
-import { ALL_REGIONS, isTier } from '../engine/pinpoint';
+import { DIFFICULTY_GAMES, type DifficultyGame, difficultiesOf, difficultyName } from '../engine/difficulty';
+import { ALL_REGIONS, isTier, TIERS } from '../engine/pinpoint';
 import { duePlaceCount, REVIEW_SIZE } from '../engine/srs';
-import { flightBestKey, FLIGHT_LEVELS } from '../engine/flight';
-import { loadBest, loadCards, loadDaily, loadDailyProgress, loadSettings, pendingYesterdayDaily } from '../store/progress';
-import { hasSavedRun, savedChoiceRegion } from '../store/savedRuns';
+import { flightBestKey, flightBestKeyBefore, FLIGHT_LEVELS } from '../engine/flight';
+import { difficultyOf, pinpointTier, setDifficulty } from '../store/difficulty';
+import { loadBest, loadCards, loadDaily, loadDailyProgress, pendingYesterdayDaily } from '../store/progress';
+import { hasSavedRun, savedChoiceRegion, savedRunLevel } from '../store/savedRuns';
 import { readSavedRound } from '../store/round';
 import { GeoScope } from '../types';
 import { DailyBanner, useFresh } from './DailyBanner';
 import { DailyLinkDialog } from './DailyLinkDialog';
+import { DifficultyDialog } from './DifficultyDialog';
 import { UpdateNotice } from './UpdateNotice';
 import tileBigger from '../assets/tiles/bigger-192.webp';
 import tileCharacters from '../assets/tiles/characters-192.webp';
@@ -35,7 +40,8 @@ import tileSilhouette from '../assets/tiles/silhouette-192.webp';
  * Every pair or place named is one the game does ask: Quick Pick offers Chad with Mali and Hubei with Hunan among its
  * four; Italy is a quarter larger than Romania, Guangdong a seventh than Shandong; Characters asks by Chinese name.
  * Free Practice's line says what it is for; "With hints." is WM's of 23 Dec 2026, when the Daily lost its clock and its hints.
- * The same line is read to screen readers.
+ * The same line is read to screen readers. Quick Pick's in the World loses its ten seconds at Easy, which has no clock
+ * (WM, 28 Dec 2026: UNTIMED_LINE).
  */
 const LINES: Record<GeoScope, Record<string, string>> = {
   world: {
@@ -56,6 +62,10 @@ const LINES: Record<GeoScope, Record<string, string>> = {
     silhouette: 'Would you know Anhui by its outline alone?',
   },
 };
+
+/** Quick Pick's line in the World while it is at Easy. */
+const UNTIMED_LINE = 'Can you tell Chad from Mali?';
+const hasDifficulty = (id: string): id is DifficultyGame => (DIFFICULTY_GAMES as readonly string[]).includes(id);
 
 /** A line of more than one sentence breaks between them, never inside one: each stays whole on a narrow phone. */
 const sentences = (line: string): ReactNode => {
@@ -105,6 +115,9 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
   }, [focusOnMount]);
 
   const closeDailyLink = (): void => window.location.replace(scope === 'world' ? '#/' : `#/${scope}`);
+  const ids = useId();
+  // The game whose difficulties are listed over the page.
+  const [choosing, setChoosing] = useState<DifficultyGame | null>(null);
 
   // The games, as a list (WM, 22 Dec 2026; a row of picture tiles that scrolled sideways from 21 Dec). Each has its
   // name and one line. Order (WM, 21 Dec 2026; Size Off before Quick Pick since 26 Dec 2026): Review when due, Free Practice,
@@ -116,7 +129,8 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
     () =>
       new Set<string>([
         ...(resumable ? ['classic'] : []),
-        ...(inScope && inScope.mode === 'pinpoint' ? ['pinpoint'] : []),
+        // (A Pinpoint round left at a difficulty the map no longer has isn't offered by its screen, so not here either.)
+        ...(inScope && inScope.mode === 'pinpoint' && TIERS[scope].some((tier) => inScope.setup?.startsWith(`${tier}:`)) ? ['pinpoint'] : []),
         ...(inScope && inScope.mode === 'review' ? ['review'] : []),
         ...(['choice', 'bigger', 'silhouette', 'flight', 'characters'] as const).filter((game) => hasSavedRun(game, scope)),
       ]),
@@ -124,12 +138,29 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
   );
   // Capital Flight is marked New until a game of it is finished here, as the Daily is until it's played (WM, 21 Dec 2026).
   // A finished game leaves a best: in points from before the marks, in marks since, at whichever level it was played
-  // (26 Dec 2026). Any of them says it has been played, so the mark doesn't come back for those who played it before.
+  // (26 Dec 2026), and under a new name since the globe was hidden (28 Dec 2026). Any of them says it has been played,
+  // so the mark doesn't come back for those who played it before.
   const flightNew = useMemo(
-    () => loadBest(`flight:${scope}`) === null && FLIGHT_LEVELS[scope].every((level) => loadBest(flightBestKey(scope, level)) === null),
+    () =>
+      loadBest(`flight:${scope}`) === null &&
+      FLIGHT_LEVELS[scope].every((level) => loadBest(flightBestKey(scope, level)) === null && loadBest(flightBestKeyBefore(scope, level)) === null),
     [scope, tick], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  const line = LINES[scope];
+  // Each game's difficulty, by its code: the one it is set to, or the one its round under way was begun at, which the
+  // row then says in plain words and doesn't offer to change. None for a game that has none here, or whose round has
+  // none (Quick Pick's of one region).
+  const difficulty = useMemo(() => {
+    const at: Partial<Record<DifficultyGame, { code: string; name: string }>> = {};
+    for (const game of DIFFICULTY_GAMES) {
+      if (!difficultiesOf(game, scope).length) continue;
+      const begun = game === 'pinpoint' ? inScope?.setup?.split(':')[0] : savedRunLevel(game, scope);
+      const code = underWay.has(game) ? begun : difficultyOf(game, scope);
+      const name = code ? difficultyName(game, scope, code) : undefined;
+      if (code && name) at[game] = { code, name };
+    }
+    return at;
+  }, [inScope, scope, underWay, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const line: Record<string, string> = scope === 'world' && difficulty.choice?.code === 'untimed' ? { ...LINES.world, choice: UNTIMED_LINE } : LINES[scope];
   const games: Tile[] = [
     // Review, there only when places are due, comes first.
     ...(due
@@ -159,7 +190,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
         onNavigate({
           name: 'pinpoint',
           scope,
-          tier: isTier(tier) ? tier : (loadSettings().pinTier?.[scope] ?? 'easy'),
+          tier: isTier(tier) && underWay.has('pinpoint') ? tier : pinpointTier(scope),
           region: region || ALL_REGIONS,
         });
       },
@@ -212,7 +243,9 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
         <h2 className="games-head">The games</h2>
       <nav className="mode-tiles" aria-label="Games" style={{ '--rows': tiles.length } as CSSProperties}>
         {tiles.map((tile) => (
-          <button key={tile.id} type="button" className={`mode-tile mode-${tile.id}`} onClick={tile.go}>
+          // The row is not itself the button: it holds two. The game's name is the one that plays, stretched over the
+          // whole row (home.css); the difficulty, where the game has any, is the other, over the row's end.
+          <div key={tile.id} className={`mode-tile mode-${tile.id}`}>
             {/* The slot is as tall as the row; the picture in it is as large as the row allows, so a short row has a smaller one. */}
             <span className="mode-tile-slot">
               <span className="mode-tile-art">
@@ -233,8 +266,39 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
               </span>
             </span>
             <span className="mode-tile-text">
-              <span className="mode-tile-title">{tile.title}</span>{' '}
-              <span className="mode-tile-line">
+              <span className="mode-tile-head">
+                {/* Named by its title and its line, as the row was when the whole of it was the button. */}
+                <button type="button" className="mode-tile-play" aria-labelledby={`${ids}-${tile.id}-name ${ids}-${tile.id}`} onClick={tile.go}>
+                  <span className="mode-tile-title" id={`${ids}-${tile.id}-name`}>
+                    {tile.title}
+                  </span>
+                </button>
+                {hasDifficulty(tile.id) && difficulty[tile.id] ? (
+                  tile.paused ? (
+                    // A round under way is at the difficulty it was begun at: said, and not to be pressed.
+                    <span className="mode-tile-at">
+                      <span className="sr-only">Difficulty: </span>
+                      {difficulty[tile.id]!.name}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="mode-tile-difficulty"
+                      // Named from what it shows, so that voice control's "tap Easy" finds it, and "tap Pinpoint"
+                      // finds only the button that plays.
+                      aria-label={`${difficulty[tile.id]!.name}, ${tile.title} difficulty`}
+                      aria-haspopup="dialog"
+                      onClick={() => setChoosing(tile.id as DifficultyGame)}
+                    >
+                      {difficulty[tile.id]!.name}
+                      <span className="mode-tile-difficulty-mark" aria-hidden="true">
+                        ▾
+                      </span>
+                    </button>
+                  )
+                ) : null}
+              </span>{' '}
+              <span className="mode-tile-line" id={`${ids}-${tile.id}`}>
                 {tile.paused || tile.isNew ? (
                   <span className="sr-only">
                     {tile.paused ? 'In progress. ' : 'New. '}
@@ -244,10 +308,24 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
                 {sentences(tile.detail)}
               </span>
             </span>
-          </button>
+          </div>
         ))}
       </nav>
       </div>
+
+      {choosing ? (
+        <DifficultyDialog
+          game={choosing}
+          name={tiles.find((tile) => tile.id === choosing)?.title ?? ''}
+          scope={scope}
+          value={difficultyOf(choosing, scope)}
+          onChange={(code) => {
+            setDifficulty(choosing, scope, code);
+            again();
+          }}
+          onClose={() => setChoosing(null)}
+        />
+      ) : null}
 
       {dailyLink ? <DailyLinkDialog scope={scope} day={dailyLink} onClose={closeDailyLink} onNavigate={onNavigate} /> : null}
     </main>

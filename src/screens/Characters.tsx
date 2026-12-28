@@ -11,7 +11,16 @@ import { Route } from '../app/router';
 import { placeToStudy } from '../engine/study';
 import { WorldMapPicker } from '../components/WorldMapPicker';
 import { describePosition } from '../surfaces/describe';
-import { abbreviationFor, buildCharacterRound, CharacterLevel, characterScore, MAP_TRIES } from '../engine/characters';
+import {
+  abbreviationFor,
+  buildCharacterRound,
+  CHARACTER_LEVEL_LABEL as LEVEL_LABEL,
+  CHARACTER_LEVEL_LINE as LEVEL_LINE,
+  CHARACTER_LEVELS as LEVELS,
+  CharacterLevel,
+  characterScore,
+  MAP_TRIES,
+} from '../engine/characters';
 import { CharacterItem, missCount, replaceCharacter } from '../engine/redeal';
 import { useBackAfterAway } from '../app/useBackAfterAway';
 import { answersXp, answersXpNote, type LevelInfo } from '../engine/levels';
@@ -20,7 +29,8 @@ import { MARK_MAX, markOf, marksBestKey, marksOf, ROUND_MAX, scoreBand } from '.
 import { chinaDockAtTop } from '../lib/geo';
 import { loadRegistry } from '../lib/registry';
 import { shortEnglishName } from '../lib/strings';
-import { awardPracticeXp, loadSettings, recordBest, saveSettings } from '../store/progress';
+import { characterLevel } from '../store/difficulty';
+import { awardPracticeXp, recordBest, saveSettings } from '../store/progress';
 import { answerCount, holdAnswer } from '../beta/answers';
 import { medalsWon, recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
@@ -73,10 +83,6 @@ const PROMPT_LINE = 29;
  * the finger. Taken for a press, it left the answer unseen. */
 const DOUBLE_TAP_MS = 350;
 const BEST_KEY = (level: CharacterLevel): string => `characters:china:${level}:10`;
-const LEVELS: CharacterLevel[] = ['easy', 'advanced'];
-/** What is asked, never how hard it is (WM, 23 Dec 2026; they were Easy and Advanced). */
-const LEVEL_LABEL: Record<CharacterLevel, string> = { easy: 'Full names', advanced: 'Short names' };
-const LEVEL_LINE: Record<CharacterLevel, string> = { easy: 'In full: 吉林省.', advanced: 'One character: 吉.' };
 
 type Props = { autoStart?: 'new' | 'resume'; onNavigate: (route: Route) => void };
 
@@ -84,7 +90,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   const [registry, setRegistry] = useState<GeoRegistryBundle | null>(null);
   const [failed, setFailed] = useState(false);
   const { intro, setIntro, opened, setOpened } = useIntroWindow('characters');
-  const [level, setLevel] = useState<CharacterLevel>(() => loadSettings().charLevel ?? 'easy');
+  const [level, setLevel] = useState<CharacterLevel>(characterLevel);
   const [round, setRound] = useState<Saved | null>(null);
   const [savedForResume, setSavedForResume] = useState<Saved | null>(() => readSaved());
   const [pin, setPin] = useState<Point | null>(null);
@@ -373,7 +379,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
           onPlay={playFromIntro}
           onLeave={leaveIntro}
           setup={
-            <LevelChoice label="Which names?" value={level} options={LEVELS.map((option) => [option, LEVEL_LABEL[option], LEVEL_LINE[option]])} onChange={setLevel} />
+            <LevelChoice value={level} options={LEVELS.map((option) => [option, LEVEL_LABEL[option], LEVEL_LINE[option]])} onChange={setLevel} />
           }
         />
       ) : null}
@@ -400,7 +406,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
             <SummaryMedals medals={round.items.map((it) => scoreBand(itemScore(it)))}>
               <GameScoringHelp lines={charactersScoring()} />
             </SummaryMedals>
-            <BestLine best={best} setup />
+            <BestLine best={best} difficulty />
             {xp ? <LevelProgress info={xp.after} gained={xp.gained} note={answersXpNote(round.items.map(itemScore), xp.gained)} levelledUp={xp.after.level > xp.before.level} /> : null}
             <AnswerRows
               scope="china"
@@ -453,8 +459,18 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
               <button type="button" className="button primary" onClick={() => start(round.level)}>
                 Play again
               </button>
-              <button type="button" className="button secondary" onClick={() => start(round.level === 'easy' ? 'advanced' : 'easy')}>
-                Try {LEVEL_LABEL[round.level === 'easy' ? 'advanced' : 'easy'].toLowerCase()}
+              {/* Back to the window, whether or not its box says to skip it: the way to the other difficulty, as in
+                  every game (WM, 28 Dec 2026; it began a round of the other one at once, "Try short names"). */}
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => {
+                  setLevel(round.level);
+                  start(round.level);
+                  setIntro(true);
+                }}
+              >
+                Change difficulty
               </button>
               {(() => {
                 const id = placeToStudy(round.items, (it) => it.unitId, itemScore);

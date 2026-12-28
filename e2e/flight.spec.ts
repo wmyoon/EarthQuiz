@@ -1,4 +1,5 @@
-// Capital Flight (21 Dec 2026): from its tile on Games to the summary, on the phone.
+// Capital Flight (21 Dec 2026): from its tile on Games to the summary, on the phone. Each question begins with the
+// globe hidden (WM, 28 Dec 2026): that, and what showing it costs, is in e2e/difficulty.spec.ts. Here it stays hidden.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, Page, test } from './fixtures';
 
@@ -32,17 +33,17 @@ test.describe('capital flight', () => {
     // The window asks how hard: all five questions are of the level chosen (WM, 26 Dec 2026). A new player starts at Easy.
     const window = page.getByRole('dialog', { name: /^Capital Flight / });
     await expect(window).toContainText('Five questions a round.');
-    // Two steps, and nothing about scoring (WM, 26 Dec 2026: "A near miss still scores" is out; at Easy the second
-    // furthest scores next to nothing).
-    await expect(window.locator('.how-steps li')).toHaveText(['You’re given a capital, and four others', 'Pick the one furthest awayDistances are as the crow flies, over the globe.']);
+    // Three steps, and nothing about scoring (WM, 26 Dec 2026: "A near miss still scores" is out; at Easy the second
+    // furthest scores next to nothing). The third says the globe is hidden, and not what showing it costs.
+    await expect(window.locator('.how-steps li')).toHaveText(['You’re given a capital, and four others', 'Pick the one furthest awayDistances are as the crow flies, over the globe.', 'The globe is hidden until you ask for it']);
     await expect(window).not.toContainText(/near miss|points|scores?\b|\bmarks?\b|medal/i);
-    const levelsOffered = window.getByRole('group', { name: 'How hard?' }).getByRole('button');
+    const levelsOffered = window.getByRole('group', { name: 'Difficulty' }).getByRole('button');
     // The middle level is Normal, and alone has no line under its name (WM, 26 Dec 2026).
     await expect(levelsOffered).toHaveText(['Easy', 'Normal', 'Hard']);
     await expect(levelsOffered.nth(0)).toHaveAccessibleDescription('One capital is furthest by a long way.');
     await expect(levelsOffered.nth(1)).toHaveAccessibleDescription('');
     await expect(levelsOffered.nth(2)).toHaveAccessibleDescription('One capital is only just furthest.');
-    await expect(window.getByRole('group', { name: 'How hard?' }).getByRole('button', { pressed: true })).toHaveText('Easy');
+    await expect(window.getByRole('group', { name: 'Difficulty' }).getByRole('button', { pressed: true })).toHaveText('Easy');
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(page.getByRole('heading', { name: /^Which city is furthest from / })).toBeVisible();
     // No level or points above the question (WM, 21 Dec 2026); the summary says the game's level.
@@ -105,8 +106,10 @@ test.describe('capital flight', () => {
     // The best is kept in marks, one for each level.
     const bestsNow = () => page.evaluate(() => (JSON.parse(localStorage.getItem('geofusion-v3')!) as { bests?: Record<string, number> }).bests ?? {});
     const bests = await bestsNow();
-    expect(bests['marks:flight:world:easy'], 'the best at Easy, in marks').toBe(total);
-    expect(bests['marks:flight:world'], 'none at Normal yet').toBeUndefined();
+    // (Under names of their own since the globe was hidden: bests began afresh then.)
+    expect(bests['marks:flight2:world:easy'], 'the best at Easy, in marks').toBe(total);
+    expect(bests['marks:flight2:world:medium'], 'none at Normal yet').toBeUndefined();
+    expect(bests['marks:flight:world:easy'], 'nothing is written where bests were kept with the globe in view').toBeUndefined();
     expect(bests['flight:world'], 'no best in points is written any more').toBeUndefined();
     await rows.first().click();
     // "Your pick" only when it wasn't the furthest; the furthest always.
@@ -115,10 +118,10 @@ test.describe('capital flight', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
     expect(await axeViolations(page), 'axe on the summary').toEqual([]);
 
-    // Another level: Change setup is the way back to the window. Choosing Hard draws five hard questions.
-    await expect(page.locator('.quiz-card > .actions-row').getByRole('button')).toHaveText(['Play again', 'Change setup']);
-    await page.getByRole('button', { name: 'Change setup' }).click();
-    await expect(window.getByRole('group', { name: 'How hard?' }).getByRole('button', { pressed: true })).toHaveText('Easy');
+    // Another level: Change difficulty is the way back to the window. Choosing Hard draws five hard questions.
+    await expect(page.locator('.quiz-card > .actions-row').getByRole('button')).toHaveText(['Play again', 'Change difficulty']);
+    await page.getByRole('button', { name: 'Change difficulty' }).click();
+    await expect(window.getByRole('group', { name: 'Difficulty' }).getByRole('button', { pressed: true })).toHaveText('Easy');
     await window.getByRole('button', { name: 'Hard', exact: true }).click();
     await expect(window.getByRole('button', { name: 'Hard', exact: true })).toHaveAttribute('aria-pressed', 'true');
     expect(await axeViolations(page), 'axe on the window').toEqual([]);
@@ -134,15 +137,15 @@ test.describe('capital flight', () => {
     await expect(page.locator('.quiz-card .eyebrow')).toHaveText('Capital Flight complete · Hard · World');
     const hardTotal = Number((await heading.getAttribute('aria-label'))!.match(/: (\d+) out of/)![1]);
     // A best of its own, beside Easy's: the first game at a level sets it quietly.
-    expect((await bestsNow())['marks:flight:world:hard'], 'the best at Hard').toBe(hardTotal);
-    expect((await bestsNow())['marks:flight:world:easy'], 'Easy’s is as it was').toBe(total);
+    expect((await bestsNow())['marks:flight2:world:hard'], 'the best at Hard').toBe(hardTotal);
+    expect((await bestsNow())['marks:flight2:world:easy'], 'Easy’s is as it was').toBe(total);
 
     // Played, at whichever level: no longer New. And the game starts at the level last played.
     await page.goto('/#/');
     await expect(page.getByRole('button', { name: /^Capital Flight Which is further from Manila/ })).toBeVisible();
     await expect(tile.locator('.mode-tile-new')).toHaveCount(0);
     await page.getByRole('button', { name: /^Capital Flight/ }).click();
-    await expect(window.getByRole('group', { name: 'How hard?' }).getByRole('button', { pressed: true })).toHaveText('Hard');
+    await expect(window.getByRole('group', { name: 'Difficulty' }).getByRole('button', { pressed: true })).toHaveText('Hard');
   });
 
   test('China: zooming in on an answer leaves the next question as it was (WM, 21 Dec 2026)', async ({ page }) => {
@@ -202,14 +205,15 @@ test.describe('capital flight', () => {
     await expect(page.locator('nav.mode-tiles .mode-flight .mode-tile-new')).toHaveText('New');
   });
 
-  test('China: Normal or Hard, with no easy level, out of 100 as in World', async ({ page }) => {
+  test('China: Easy or Normal, its two levels, out of 100 as in World', async ({ page }) => {
     await page.goto('/#/flight/china');
     const window = page.getByRole('dialog', { name: /^Capital Flight / });
     await expect(window).toContainText('Distances are as the crow flies, between provincial capitals; Hong Kong, Macau and Taipei count as capitals too.');
-    // No easy level in 中国, where an easy answer was nearly always Urumqi, Lhasa or Harbin (WM, 23 Dec 2026).
-    const offered = window.getByRole('group', { name: 'How hard?' });
-    await expect(offered.getByRole('button')).toHaveText(['Normal', 'Hard']);
-    await expect(offered.getByRole('button', { pressed: true })).toHaveText('Normal');
+    // 中国 has two: none where one capital is furthest by a long way, as the answer was nearly always Urumqi, Lhasa or
+    // Harbin (WM, 23 Dec 2026). They are its Easy and Normal (WM, 28 Dec 2026; Normal and Hard until then).
+    const offered = window.getByRole('group', { name: 'Difficulty' });
+    await expect(offered.getByRole('button')).toHaveText(['Easy', 'Normal']);
+    await expect(offered.getByRole('button', { pressed: true })).toHaveText('Easy');
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     const choices = page.getByRole('group', { name: 'Four capitals: pick the furthest' }).getByRole('button');
     for (let i = 0; i < 5; i += 1) {
@@ -220,7 +224,7 @@ test.describe('capital flight', () => {
     }
     const heading = page.getByRole('heading', { name: /^Round complete: \d+ out of 100\. \d of 5 correct$/ });
     await expect(heading).toBeVisible();
-    await expect(page.locator('.quiz-card .eyebrow')).toHaveText('Capital Flight complete · Normal · China');
+    await expect(page.locator('.quiz-card .eyebrow')).toHaveText('Capital Flight complete · Easy · China');
     const total = Number((await heading.getAttribute('aria-label'))!.match(/: (\d+) out of/)![1]);
     // Every question is worth 20, as in the World, and the answers add up to the total.
     const marks = await rowMarks(page);
@@ -239,7 +243,7 @@ test.describe('capital flight', () => {
     });
     await page.goto('/#/flight/world');
     const window = page.getByRole('dialog', { name: /^Capital Flight / });
-    await expect(window.getByRole('group', { name: 'How hard?' }).getByRole('button', { pressed: true })).toHaveText('Normal');
+    await expect(window.getByRole('group', { name: 'Difficulty' }).getByRole('button', { pressed: true })).toHaveText('Normal');
     await window.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(page.getByRole('heading', { name: /^Which city is furthest from / })).toBeVisible();
     // The game in progress, made as one saved before 26 Dec 2026 was: no level of its own, questions from easy to hard

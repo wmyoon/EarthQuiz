@@ -97,11 +97,12 @@ export const placesTests: TestCase[] = [
         assert(!bad, `/${path}: "${text.slice(Math.max(0, (bad?.index ?? 0) - 40), (bad?.index ?? 0) + 40)}"`);
       }
       (await opened('world/united-states')).says('Its capital is Washington D.C. Open the map');
-      (await opened('world/monaco')).says('In Pinpoint: asked when you choose All or Borders hidden');
-      (await opened('world/mauritius')).says('In Pinpoint: asked when you choose All but the smallest or All and play the whole world');
-      (await opened('world/cuba')).says('In Pinpoint: asked when you choose Well-known, All but the smallest or All');
-      (await opened('world/singapore')).says('In Pinpoint: asked when you choose All or Borders hidden');
-      (await opened('world/france')).says('In Pinpoint: asked at every level');
+      // By each difficulty's name (WM, 28 Dec 2026).
+      (await opened('world/monaco')).says('In Pinpoint: asked at Normal or Hard');
+      (await opened('world/mauritius')).says('In Pinpoint: asked at Normal when you play the whole world');
+      (await opened('world/cuba')).says('In Pinpoint: asked at Easy or Normal');
+      (await opened('world/singapore')).says('In Pinpoint: asked at Normal or Hard');
+      (await opened('world/france')).says('In Pinpoint: asked at every difficulty');
       (await opened('world/lesotho')).says('Landlocked: South Africa surrounds it');
       (await opened('china/guangdong')).says('Guangdong (广东省) is a province in the south of China. Its capital is Guangzhou (广州).');
     },

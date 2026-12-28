@@ -1,6 +1,7 @@
-// Characters (China only): ten places to find on the map (WM, 11 Dec 2026: back to ten from five). Two levels:
-//   easy      (Full names) each question gives the place's Chinese name (吉林省)
-//   advanced  (Short names) each gives a one-character short name alone (简称: "吉"), variants included (川 or 蜀)
+// Characters (China only): ten places to find on the map (WM, 11 Dec 2026: back to ten from five). Two levels, Normal
+// and Hard to a player (WM, 28 Dec 2026; they were Full names and Short names), by their codes:
+//   easy      (Normal) each question gives the place's Chinese name (吉林省)
+//   advanced  (Hard) each gives a one-character short name alone (简称: "吉"), variants included (川 or 蜀)
 //
 // Why no multiple choice (Gate 2, R5-2): any set of four choices leaked the answer to a player who knew
 // nothing about the places. Asked on the map, there is nothing to eliminate: you have to know which
@@ -13,6 +14,7 @@
 import { CHINA_ABBREVIATIONS } from '../data/china-abbreviations';
 import { mulberry32 } from '../lib/random';
 import { GeoUnitRecord } from '../types';
+import type { CharacterLevel } from './characterLevels';
 import { shuffled } from './picker';
 import { ROUND_MAX } from './scoring';
 
@@ -21,11 +23,13 @@ export const MAP_TRIES = 2;
 /** Places smaller than this can't be clicked fairly on the whole-China map. */
 export const MIN_CHARACTERS_AREA_KM2 = 1_000;
 
-export type CharacterLevel = 'easy' | 'advanced';
+// The two levels' codes, names and lines are written in engine/characterLevels.ts, a file of its own, so that the
+// Games page can name them without loading these rules, and the list of short names, with the first page.
+export { CHARACTER_LEVEL_LABEL, CHARACTER_LEVEL_LINE, CHARACTER_LEVELS, type CharacterLevel } from './characterLevels';
 
 export type CharacterQuestion = {
   unitId: string;
-  /** Short names: the one 简称 shown. Full names: absent, and the Chinese name is shown. */
+  /** Hard: the one 简称 shown. Normal: absent, and the Chinese name is shown. */
   char?: string;
 };
 

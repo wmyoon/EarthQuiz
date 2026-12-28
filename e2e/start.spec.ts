@@ -1,7 +1,8 @@
 // How a game starts (WM, 13 Dec 2026): its tile opens the game with the Daily's see-through "How to play" window
 // over it and one button, Play. Under Play, "Skip this screen next time", in every game (WM, 19 Dec 2026), and
 // for that game only. A ? in the game brings the window back. The window is named after the game and what it is
-// for, and lists every level with what it asks (WM, 26 Dec 2026).
+// for, and lists every difficulty with what it asks (WM, 26 Dec 2026): Easy, Normal and Hard in every game, under the
+// one word "Difficulty" (WM, 28 Dec 2026; e2e/difficulty.spec.ts has the Games page's own list of them).
 // A round left under way carries on from its tile, which says "Resume".
 //
 // Learn opens behind the same window (WM, 26 Dec 2026), shorter: what Learn is for and three things to do in it. It
@@ -9,8 +10,8 @@
 // opened from an answer or a link. The other specs have a tester with it switched off (fixtures.ts).
 import { expect, Page, test } from './fixtures';
 
-/** A game's button on Games: its tile. */
-const tile = (page: Page, name: string) => page.locator('main').getByRole('button', { name: new RegExp(`^${name}`) }).first();
+/** A game's row on Games: its tile. A press on it plays (all but its end, where a game's difficulty is). */
+const tile = (page: Page, name: string) => page.locator('nav.mode-tiles .mode-tile').filter({ has: page.locator('.mode-tile-title', { hasText: new RegExp(`^${name}$`) }) });
 // A game's window is named after the game, then what the game is for; the Daily's is "How to play".
 const intro = (page: Page) => page.getByRole('dialog', { name: /^(How to play$|(Free Practice|Pinpoint|Quick Pick|Size Off|Silhouette|Capital Flight|Characters|Review) )/ });
 const play = (page: Page) => intro(page).getByRole('button', { name: 'Play', exact: true });
@@ -18,7 +19,7 @@ const skipBox = (page: Page) => intro(page).getByRole('checkbox', { name: 'Skip 
 const roundBar = (page: Page) => page.locator('.round-bar');
 const help = (page: Page) => roundBar(page).getByRole('button', { name: 'How to play' });
 /** What a game's window has to choose from, where it asks. */
-const LEVELS: Record<string, string[]> = { Pinpoint: ['Well-known', 'All but the smallest', 'All', 'Borders hidden'], 'Quick Pick': ['Well-known', 'All but the smallest'], Silhouette: ['Upright', 'Rotated'] };
+const LEVELS: Record<string, string[]> = { Pinpoint: ['Easy', 'Normal', 'Hard'], 'Quick Pick': ['Easy', 'Normal', 'Hard'], Silhouette: ['Normal', 'Hard'] };
 /** A window's buttons: one for each level, which says the level's name and no more, then Play. */
 const expectLevels = (page: Page, levels: string[]): Promise<void> => expect(intro(page).getByRole('button')).toHaveText([...levels, 'Play']);
 
@@ -30,7 +31,7 @@ test.describe('how a game starts', () => {
     for (const [name, aim, round, says] of [
       ['Free Practice', 'Practise the Daily', 'five questions, each about a different country.', ''],
       ['Pinpoint', 'Find countries on the globe', 'Five countries, one at a time.', 'You’re given the name of a country'],
-      ['Quick Pick', 'Name countries on the map', 'Ten countries a round, against the clock.', ''],
+      ['Quick Pick', 'Name countries on the map', 'Ten countries a round.', 'Normal and Hard are against the clock'],
       ['Size Off', 'Pick the bigger country', 'A round lasts until your first wrong answer.', 'Each correct answer builds your chain'],
       ['Silhouette', 'Name countries by outline', 'Five outlines, six guesses for each.', 'Each wrong guess gives a clue'],
     ]) {
@@ -61,21 +62,21 @@ test.describe('how a game starts', () => {
     await tile(page, 'Characters').click();
     await expect(intro(page).locator('.glass-body > h2')).toHaveText('Characters Read place names in Chinese');
     await expect(intro(page)).toContainText('You get two tries.');
-    await expectLevels(page, ['Full names', 'Short names']);
+    await expectLevels(page, ['Normal', 'Hard']);
     await expect(skipBox(page)).not.toBeChecked();
   });
 
-  test('a game with a setup can be skipped too: it starts at the level last played, and the setup stays up while it is changed', async ({ page }) => {
+  test('a game with difficulties can be skipped too: it starts at the one last played, and the list stays up while it is changed', async ({ page }) => {
     await page.goto('/#/china');
     await tile(page, 'Characters').click();
-    await intro(page).getByRole('button', { name: 'Short names', exact: true }).click();
+    await intro(page).getByRole('button', { name: 'Hard', exact: true }).click();
     await skipBox(page).check();
     await play(page).click();
     await page.evaluate(() => sessionStorage.clear());
     await page.goto('/#/');
     await page.goto('/#/china');
     await tile(page, 'Characters').click();
-    await expect(roundBar(page)).toContainText('Short names');
+    await expect(roundBar(page)).toContainText('Characters · Hard');
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
     await page.evaluate(() => sessionStorage.clear());
@@ -83,9 +84,9 @@ test.describe('how a game starts', () => {
     await tile(page, 'Pinpoint').click();
     await skipBox(page).check();
     // Ticked, then another level: it draws a new round, and the window is still there for Play.
-    await intro(page).getByRole('button', { name: 'All', exact: true }).click();
+    await intro(page).getByRole('button', { name: 'Normal', exact: true }).click();
     await expect(page).toHaveURL(/#\/pinpoint\/world\/hard\//);
-    await expect(intro(page).getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(intro(page).getByRole('button', { name: 'Normal', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(skipBox(page)).toBeChecked();
     await play(page).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -98,7 +99,7 @@ test.describe('how a game starts', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
-  test('on the smallest iPhone, Play and the box under it are in view in a window with a setup', async ({ page }) => {
+  test('on the smallest iPhone, Play and the box under it are in view in a window that lists difficulties', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 548 });
     for (const [home, name] of [['/#/', 'Pinpoint'], ['/#/', 'Quick Pick'], ['/#/', 'Silhouette'], ['/#/china', 'Silhouette'], ['/#/china', 'Characters']]) {
       await page.goto(home);
@@ -114,28 +115,31 @@ test.describe('how a game starts', () => {
   for (const [width, height] of [[390, 664], [375, 548], [320, 568]]) {
     test(`what a round asks is chosen the same way in every game: every level is listed with what it asks, each on one line, and choosing one moves nothing, at ${width} × ${height}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
-      for (const [hash, label, asks, press] of [
-        ['#/pinpoint/world/easy/all', 'Which countries?', ['125 countries, each over 3 million people.', '175 countries, each over 1,000 km².', 'All 212 countries and territories.', 'The 159 countries joined to another.']],
-        // One region: its own counts; territories are named only where there are some; and the longest title over four levels,
-        // which takes two lines on the smaller phones. (Its window as it opens: each level pressed is one more globe to draw.)
-        ['#/pinpoint/world/easy/north-america', 'Which countries?', ['10 countries, each over 3 million people.', '18 countries, each over 1,000 km².', 'All 34 countries and territories.', 'The 14 countries joined to another.'], 'first'],
-        ['#/pinpoint/world/easy/south-america', 'Which countries?', ['10 countries, each over 3 million people.', '12 countries, each over 1,000 km².', 'All 12 countries.', 'The 12 countries joined to another.'], 'first'],
-        ['#/pinpoint/china/easy/all', 'Which names?', ['In English: Jilin.', 'In Chinese, in full: 吉林省.', 'In Chinese, in full (吉林省) or short (吉).']],
-        ['#/choice/world/all', 'Which countries?', ['125 countries, each over 3 million people.', '175 countries, each over 1,000 km².']],
-        ['#/characters', 'Which names?', ['In full: 吉林省.', 'One character: 吉.']],
-        ['#/silhouette/world', 'Which outlines?', ['North is at the top.', 'Each is rotated by a random amount.']],
-        ['#/silhouette/china', 'Which outlines?', ['North is at the top.', 'Each is rotated by a random amount.']],
-        // Capital Flight's levels are how hard its five questions are (WM, 26 Dec 2026). 中国 has no easy one. Normal
-        // has no line under its name, and its row is as tall as the others.
-        ['#/flight/world', 'How hard?', ['One capital is furthest by a long way.', '', 'One capital is only just furthest.']],
-        ['#/flight/china', 'How hard?', ['', 'One capital is only just furthest.']],
-      ] as ReadonlyArray<readonly [string, string, readonly string[], 'first'?]>) {
+      for (const [hash, asks, press] of [
+        ['#/pinpoint/world/easy/all', ['125 countries, each over 3 million people.', 'All 212 countries and territories.', 'No borders: the 159 joined to another.']],
+        // One region: its own counts; territories are named only where there are some; and the longest title, which
+        // takes two lines on the smaller phones. (Its window as it opens: each level pressed is one more globe to draw.)
+        ['#/pinpoint/world/easy/north-america', ['10 countries, each over 3 million people.', 'All 34 countries and territories.', 'No borders: the 14 joined to another.'], 'first'],
+        ['#/pinpoint/world/easy/south-america', ['10 countries, each over 3 million people.', 'All 12 countries.', 'No borders: the 12 joined to another.'], 'first'],
+        ['#/pinpoint/china/easy/all', ['In English: Jilin.', 'In Chinese, in full: 吉林省.', 'In Chinese, in full (吉林省) or short (吉).']],
+        // Quick Pick's Easy has no clock; its Hard asks more countries (WM, 28 Dec 2026).
+        ['#/choice/world/all', ['125 countries. Untimed.', '125 countries. 10 seconds each.', '175 countries. 10 seconds each.']],
+        ['#/characters', ['In full: 吉林省.', 'One character: 吉.']],
+        ['#/silhouette/world', ['North is at the top.', 'Rotated by a random amount.']],
+        ['#/silhouette/china', ['North is at the top.', 'Rotated by a random amount.']],
+        // Capital Flight's levels are how hard its five questions are (WM, 26 Dec 2026). 中国 has two: its Easy has no
+        // line under its name, as the World's Normal has none, and its row is as tall as the others.
+        ['#/flight/world', ['One capital is furthest by a long way.', '', 'One capital is only just furthest.']],
+        ['#/flight/china', ['', 'One capital is only just furthest.']],
+      ] as ReadonlyArray<readonly [string, readonly string[], 'first'?]>) {
         // (A Characters round behind its window carries on after a reload: start each one afresh.)
         await page.goto('/#/');
         await page.evaluate(() => sessionStorage.clear());
         await page.goto(`/${hash}`);
-        // The heading asks; each level under it is a button that says its name, and is described by what it asks.
-        const choice = intro(page).getByRole('group', { name: label });
+        // One word over them in every game; each level under it is a button that says its name, and is described by
+        // what it asks.
+        await expect(intro(page).locator('.intro-setup .results-label')).toHaveText(['Difficulty']);
+        const choice = intro(page).getByRole('group', { name: 'Difficulty' });
         await expect(choice.getByRole('button')).toHaveCount(asks.length);
         await expect(choice.locator('.level-asks')).toHaveText(asks.filter(Boolean));
         const seen: string[] = [];
@@ -203,16 +207,19 @@ test.describe('how a game starts', () => {
     await expect(drop(page)).toHaveText(onMap('province'));
   });
 
-  test('Pinpoint says what leaving means, before a round and in its ?; where four levels leave no room for it, in the ? alone', async ({ page }) => {
+  test('Pinpoint says what leaving means, before a round and in its ?, on every phone', async ({ page }) => {
     const leaving = (page: Page) => intro(page).getByText('If you leave during a round, the place you were on is replaced by a new one.');
     const scrolls = (page: Page) => intro(page).locator('.glass-body').evaluate((el) => el.scrollHeight - el.clientHeight);
-    // China's three levels leave room for it on every phone. The World's four don't on the smallest.
-    for (const [width, height, world] of [[390, 664, true], [375, 548, false], [320, 568, false]] as const) {
+    // Three levels leave room for it on every phone, on both maps. (The World had four until 28 Dec 2026, and on the
+    // smallest phones the line gave way to them.)
+    for (const [width, height] of [[390, 664], [375, 548], [320, 568]] as const) {
       await page.setViewportSize({ width, height });
-      for (const [scope, shown] of [['china', true], ['world', world]] as const) {
+      for (const scope of ['china', 'world'] as const) {
         await page.goto(`/#/pinpoint/${scope}/easy/all`);
         await expect(intro(page).locator('.level-row').first()).toBeVisible();
-        await expect(leaving(page), `${scope} at ${width} × ${height}`).toBeVisible({ visible: shown });
+        await expect(leaving(page), `${scope} at ${width} × ${height}`).toBeInViewport({ ratio: 1 });
+        await expect(play(page), `${scope} at ${width} × ${height}: Play`).toBeInViewport({ ratio: 1 });
+        expect(await scrolls(page), `${scope} at ${width} × ${height}: scrolls`).toBeLessThanOrEqual(1);
       }
       await play(page).click();
       await help(page).click();
@@ -230,6 +237,12 @@ test.describe('how a game starts', () => {
     await page.goto('/#/');
     await tile(page, 'Quick Pick').click();
     await expect(play(page)).toBeVisible();
+    // A new player is at Easy, which has no clock: the map is covered and the names hidden all the same.
+    await expect(page.locator('.spot-ready')).toBeVisible();
+    await expect(page.locator('.choice-option').first()).toHaveCSS('color', 'rgba(0, 0, 0, 0)');
+    await expect(page.locator('.spot-timer')).toHaveCount(0);
+    // Normal has the clock, which waits for Play.
+    await intro(page).getByRole('button', { name: 'Normal', exact: true }).click();
     await expect(page.locator('.spot-ready')).toBeVisible();
     await expect(page.locator('.choice-option').first()).toHaveCSS('color', 'rgba(0, 0, 0, 0)');
     await page.waitForTimeout(1500);
@@ -240,12 +253,25 @@ test.describe('how a game starts', () => {
     await expect(page.locator('.spot-timer-seconds')).toHaveText(/^(10|9)/);
   });
 
-  test('the box skips that game only, and Quick Pick then starts with a Ready beat', async ({ page }) => {
+  test('the box skips that game only, and Quick Pick against the clock then starts with a Ready beat', async ({ page }) => {
     await page.goto('/#/');
     await tile(page, 'Quick Pick').click();
     await skipBox(page).check();
     await page.keyboard.press('Escape');
     await expect(page).toHaveURL(/#\/$/);
+
+    // At Easy there is no clock to get ready for: straight in, and a name can be picked.
+    await tile(page, 'Quick Pick').click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.choice-option').first()).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(page.locator('.spot-ready, .spot-timer')).toHaveCount(0);
+    await page.locator('.round-bar .home-link').click();
+    await page.getByRole('button', { name: 'Quit round' }).click();
+    await expect(page).toHaveURL(/#\/$/);
+    // Normal, chosen on its row, as the window is no longer there to choose it in.
+    await page.getByRole('button', { name: 'Easy, Quick Pick difficulty', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Quick Pick Difficulty' }).getByRole('button', { name: 'Normal', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Quick Pick Difficulty' }).getByRole('button', { name: 'Done' }).click();
 
     await tile(page, 'Quick Pick').click();
     // Straight in: no clock runs behind "Ready", and no name can be picked yet.
@@ -330,11 +356,11 @@ test.describe('how a game starts', () => {
     await expect(page).toHaveURL(/#\/$/);
   });
 
-  test('Pinpoint’s window holds its setup, and opens at the level last played', async ({ page }) => {
+  test('Pinpoint’s window holds its difficulties, and opens at the one last played', async ({ page }) => {
     await page.goto('/#/');
     await tile(page, 'Pinpoint').click();
-    await intro(page).getByRole('button', { name: 'All', exact: true }).click();
-    await expect(intro(page).getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await intro(page).getByRole('button', { name: 'Normal', exact: true }).click();
+    await expect(intro(page).getByRole('button', { name: 'Normal', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await play(page).click();
     await expect(page).toHaveURL(/#\/pinpoint\/world\/hard\//);
     // The ← asks first, the same in every game; nothing under the question quits.
@@ -347,28 +373,33 @@ test.describe('how a game starts', () => {
     await page.getByRole('button', { name: 'Quit round' }).click();
     await expect(page).toHaveURL(/#\/$/);
     await expect(page.locator('.mode-tile-paused')).toHaveCount(0);
+    // Its row on Games says so, and the window opens there.
+    await expect(page.getByRole('button', { name: 'Normal, Pinpoint difficulty', exact: true })).toBeVisible();
     await tile(page, 'Pinpoint').click();
-    await expect(intro(page).getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(intro(page).getByRole('button', { name: 'Normal', exact: true })).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('Characters asks its level in the window, starts on its first question, and remembers it', async ({ page }) => {
     await page.goto('/#/characters');
-    await intro(page).getByRole('button', { name: 'Short names', exact: true }).click();
+    await intro(page).getByRole('button', { name: 'Hard', exact: true }).click();
     await play(page).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.locator('.characters-prompt')).toBeFocused();
     await expect(roundBar(page)).toBeVisible();
     await page.evaluate(() => sessionStorage.clear());
     await page.goto('/#/china');
+    await expect(page.getByRole('button', { name: 'Hard, Characters difficulty', exact: true })).toBeVisible();
     await tile(page, 'Characters').click();
-    await expect(intro(page).getByRole('button', { name: 'Short names', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(intro(page).getByRole('button', { name: 'Hard', exact: true })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  test('Quick Pick keeps a round left under way, and a question left counts as time’s up', async ({ page }) => {
+  test('Quick Pick keeps a round left under way, and a question left against the clock counts as time’s up', async ({ page }) => {
     for (const home of ['/#/', '/#/china']) {
       await page.goto(home);
       await expect(page.locator('.mode-tile-paused')).toHaveCount(0);
       await tile(page, 'Quick Pick').click();
+      // The World's Easy has no clock (e2e/difficulty.spec.ts has what leaving means there); 中国 has one always.
+      if (home === '/#/') await intro(page).getByRole('button', { name: 'Normal', exact: true }).click();
       await play(page).click();
       await expect(page.locator('.choice-option')).toHaveCount(4);
       await page.waitForTimeout(450);

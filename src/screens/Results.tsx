@@ -331,7 +331,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
                   <li key={h.at + h.mode}>
                     <span className="history-mode">
                       {MODE_LABEL[h.mode]}
-                      {h.note && h.mode !== 'bigger' && h.mode !== 'choice' ? <span className="meta"> · {historyNote(h)}</span> : null}
+                      {historyNote(h) && h.mode !== 'bigger' && h.mode !== 'choice' ? <span className="meta"> · {historyNote(h)}</span> : null}
                     </span>
                     <span className="history-score">{historyScore(h)}</span>
                     <span className="history-xp meta">+{formatNumber(h.xp)} XP</span>

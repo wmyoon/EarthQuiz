@@ -16,8 +16,11 @@ import {
   FLIGHT_MARKS,
   FLIGHT_QUESTIONS,
   flightBestKey,
+  flightBestKeyBefore,
   FlightLevel,
   flightLevelIn,
+  flightPickPoints,
+  GLOBE_MARKS,
   LEVEL_MARKS,
   QUESTION_MARKS,
   questionMarks,
@@ -31,6 +34,7 @@ import {
   HARD_MIN_TURN,
   HARD_MIN_SPREAD,
 } from '../../src/engine/flight.ts';
+import { scoreBand } from '../../src/engine/scoring.ts';
 import { lightUnitsFromFacts } from '../../src/lib/registry.ts';
 import { haversineDistanceKm } from '../../src/lib/geo.ts';
 import { TestCase, assertEqual, assert, factsFile } from './harness.ts';
@@ -119,8 +123,16 @@ export const flightTests: TestCase[] = [
       assertEqual(FLIGHT_LEVELS.world.join(), 'easy,medium,hard', 'World: the levels to choose from');
       // China: no easy level, where the answer was nearly always Urumqi, Lhasa or Harbin (WM, 23 Dec 2026).
       assertEqual(FLIGHT_LEVELS.china.join(), 'medium,hard', 'China: the levels to choose from');
-      // The middle level is Normal to a player, `medium` in the code and the records; it alone has no line (WM, 26 Dec 2026).
-      assertEqual(Object.values(FLIGHT_LEVEL_LABEL).join(), 'Easy,Normal,Hard', 'their names');
+      // Easy, Normal and Hard to a player, as in every game; `medium` in the code and the records is the World's
+      // Normal, and it alone has no line (WM, 26 Dec 2026). China's two are its Easy and Normal (WM, 28 Dec 2026),
+      // so "only just furthest" is Normal there and Hard in the World.
+      assertEqual(FLIGHT_LEVELS.world.map((level) => FLIGHT_LEVEL_LABEL.world[level]).join(), 'Easy,Normal,Hard', 'their names, in the World');
+      assertEqual(FLIGHT_LEVELS.china.map((level) => FLIGHT_LEVEL_LABEL.china[level]).join(), 'Easy,Normal', 'and in China');
+      assertEqual(
+        FLIGHT_LEVELS.china.map((level) => FLIGHT_LEVEL_LINE[level] ?? '(none)').join(' | '),
+        '(none) | One capital is only just furthest.',
+        'China’s lines go with their questions',
+      );
       assertEqual(
         FLIGHT_LEVELS.world.map((level) => FLIGHT_LEVEL_LINE[level] ?? '(none)').join(' | '),
         'One capital is furthest by a long way. | (none) | One capital is only just furthest.',
@@ -132,10 +144,16 @@ export const flightTests: TestCase[] = [
       assertEqual(flightLevelIn('china', 'easy'), 'medium', 'China has no easy level');
       assertEqual(flightLevelIn('world', undefined), 'easy', 'the World starts at Easy');
       assertEqual(flightLevelIn('world', 'hard'), 'hard', 'a level it has is kept');
-      // A best for each level. Normal's is where the best was kept before there were levels to choose, and goes on.
-      assertEqual(flightBestKey('world', 'medium'), 'marks:flight:world', 'Normal: the old best goes on');
-      assertEqual(flightBestKey('world', 'easy'), 'marks:flight:world:easy', 'Easy');
-      assertEqual(flightBestKey('china', 'hard'), 'marks:flight:china:hard', 'Hard, in China');
+      // A best for each level, afresh since the globe was hidden (WM, 28 Dec 2026): under a new name, and the ones
+      // made with the globe in view stay where they were, read only to tell whether the game has been played.
+      assertEqual(flightBestKey('world', 'medium'), 'marks:flight2:world:medium', 'the World’s Normal');
+      assertEqual(flightBestKey('world', 'easy'), 'marks:flight2:world:easy', 'Easy');
+      assertEqual(flightBestKey('china', 'hard'), 'marks:flight2:china:hard', 'China’s Normal');
+      assertEqual(flightBestKeyBefore('world', 'medium'), 'marks:flight:world', 'before: the middle one’s was the game’s first');
+      assertEqual(flightBestKeyBefore('china', 'hard'), 'marks:flight:china:hard', 'before, in China');
+      for (const scope of ['world', 'china'] as const) {
+        for (const level of FLIGHT_LEVELS[scope]) assert(flightBestKey(scope, level) !== flightBestKeyBefore(scope, level), `${scope} ${level}: never the old best’s name`);
+      }
       for (const scope of ['world', 'china'] as const) {
         for (const level of FLIGHT_LEVELS[scope]) {
           const game = buildFlightGame(scope, pools[scope], 1, level);
@@ -159,6 +177,33 @@ export const flightTests: TestCase[] = [
       assertEqual(scoreFlight('china', berlin, 'Madrid'), 1000, 'right, in China as in the World');
       assertEqual(scoreFlight('world', berlin, 'Paris'), 150, 'Paris');
       assertEqual(scoreFlight('world', berlin, 'Warsaw'), 0, 'the nearest earns nothing');
+    },
+  },
+  {
+    name: 'Capital Flight: showing the globe takes 10 marks off what the pick earns, and never below nothing (WM, 28 Dec 2026)',
+    run: () => {
+      assertEqual(GLOBE_MARKS, 10, 'what the button says');
+      const berlin = sampleQuestion('medium', [['Madrid', 1868], ['Paris', 877], ['Stockholm', 811], ['Warsaw', 517]], QUESTION_MARKS);
+      assertEqual(scoreFlight('world', berlin, 'Madrid', true) / FLIGHT_MARK_POINTS, 10, 'a correct answer: 10 of 20');
+      assertEqual(scoreFlight('world', berlin, 'Madrid', false) / FLIGHT_MARK_POINTS, 20, 'with the globe hidden: all 20');
+      // A wrong pick earns half the marks at most, so with the globe it earns none.
+      const wellington = sampleQuestion('hard', [['Madrid', 19855], ['London', 18813], ['Cairo', 16504], ['Tokyo', 9257]], QUESTION_MARKS);
+      assertEqual(flightPickPoints('world', wellington, 'London') / FLIGHT_MARK_POINTS, 9, 'a near miss earns 9');
+      assertEqual(scoreFlight('world', wellington, 'London', true), 0, 'and nothing with the globe shown');
+      for (const scope of ['world', 'china'] as const) {
+        for (const level of FLIGHT_LEVELS[scope]) {
+          for (const question of buildFlightGame(scope, pools[scope], 7, level)) {
+            for (const choice of question.choices) {
+              const shown = scoreFlight(scope, question, choice.id, true);
+              assertEqual(shown, choice.id === question.answerId ? (QUESTION_MARKS - GLOBE_MARKS) * FLIGHT_MARK_POINTS : 0, `${scope} ${level}: ${choice.capital} with the globe`);
+              assertEqual(scoreFlight(scope, question, choice.id), flightPickPoints(scope, question, choice.id), `${scope} ${level}: ${choice.capital} without it`);
+            }
+          }
+        }
+      }
+      // A correct answer with the globe is half the question's marks: silver, where one without is gold.
+      assertEqual(scoreBand(flightAnswerScore('world', berlin, scoreFlight('world', berlin, 'Madrid', true))), 'good', 'silver');
+      assertEqual(scoreBand(flightAnswerScore('world', berlin, scoreFlight('world', berlin, 'Madrid'))), 'great', 'gold');
     },
   },
   {

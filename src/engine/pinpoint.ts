@@ -1,32 +1,53 @@
-// Pinpoint: drop a pin on the named place, scored by distance. The World's difficulty tiers come from
-// familiarity and size; China's from how the place is named (English, Chinese, Chinese or 简称: WM,
-// 11 Dec 2026). Region filters narrow the pool. Rounds are five places, or fewer when a region is small.
+// Pinpoint: drop a pin on the named place, scored by distance. Three difficulties on each map, Easy, Normal and Hard
+// (WM, 28 Dec 2026). The World's are which countries are asked, and whether the map shows borders; China's are how the
+// place is named (English, Chinese, Chinese or 简称: WM, 11 Dec 2026). Region filters narrow the pool. Rounds are five
+// places, or fewer when a region is small.
 import { CHINA_ABBREVIATIONS } from '../data/china-abbreviations';
 import { mulberry32 } from '../lib/random';
 import { GeoScope, GeoUnitRecord, QuizDimension, UnitProgress } from '../types';
 import { buildRoundQuestions, RepetitionWeight, RoundQuestion } from './picker';
 
+/**
+ * A difficulty's code, as it is in addresses, saved rounds, bests and the records. The codes are older than the names
+ * Easy, Normal and Hard (WM, 28 Dec 2026) and were not changed with them: in the World `hard` is Normal and
+ * `borderless` is Hard (TIER_LABEL).
+ */
 export type Tier = 'easy' | 'medium' | 'hard' | 'borderless';
-/** Each map's levels, in their order. The World has one more: the countries joined to another, on a map that shows no borders (WM, 24 Dec 2026). */
-export const TIERS: Record<GeoScope, Tier[]> = { world: ['easy', 'medium', 'hard', 'borderless'], china: ['easy', 'medium', 'hard'] };
-/** The level, or this map's first if it hasn't got it: Borders hidden is the World's alone. */
-export const tierIn = (scope: GeoScope, tier: Tier): Tier => (TIERS[scope].includes(tier) ? tier : TIERS[scope][0]);
+const ALL_TIERS: readonly Tier[] = ['easy', 'medium', 'hard', 'borderless'];
+/**
+ * Each map's difficulties, in their order: Easy, Normal, Hard. The World's are the well-known countries, every country
+ * and territory, and the countries joined to another on a map that shows no borders (WM, 28 Dec 2026). The World's
+ * `medium`, all but the smallest, was one of Pinpoint's until then; Quick Pick's Hard and Capital Flight still draw
+ * their countries by it (inTier).
+ */
+export const TIERS: Record<GeoScope, Tier[]> = { world: ['easy', 'hard', 'borderless'], china: ['easy', 'medium', 'hard'] };
+/**
+ * The difficulty, or one this map has in its place. The World's `medium` is no longer Pinpoint's: its players go on at
+ * Normal (`hard`), the next one up (WM, 28 Dec 2026). `borderless` is the World's alone: China opens at its first.
+ */
+export const tierIn = (scope: GeoScope, tier: Tier): Tier => (TIERS[scope].includes(tier) ? tier : scope === 'world' && tier === 'medium' ? 'hard' : TIERS[scope][0]);
 export const PINPOINT_ROUND = 5;
 /** A region needs at least this many places to make a round. */
 export const MIN_POOL = 3;
 
 /**
- * The tiers in the player's words: what is asked, never how hard it is (WM, 23 Dec 2026: none of the games is easy; they
- * were Easy, Normal and Hard). Rounds already in the list on Results keep the words they were recorded with.
- * Two of the World's say what they hold wherever the name stands (WM, 26 Dec 2026): "Most" left "most of what?" open,
- * and "No borders" read as the countries that have none.
+ * The difficulties in the player's words: Easy, Normal and Hard in every game (WM, 28 Dec 2026). From 23 Dec 2026 until
+ * then they were named by what they ask (the World's: Well-known, All but the smallest, All, Borders hidden; China's:
+ * English, Chinese, Short names); what each asks is now its line, where it is chosen (tierLine). A round in the list
+ * on Results that was recorded under an older name is read as today's (engine/results.ts).
  */
 export const TIER_LABEL: Record<GeoScope, Record<Tier, string>> = {
-  world: { easy: 'Well-known', medium: 'All but the smallest', hard: 'All', borderless: 'Borders hidden' },
-  china: { easy: 'English', medium: 'Chinese', hard: 'Short names', borderless: 'English' }, // (it hasn't got the last: tierIn)
+  // (`medium` is not one of Pinpoint's any more: tierIn. Rounds played at it are still in the list on Results and in
+  // the reports, under the last name it had.)
+  world: { easy: 'Easy', medium: 'All but the smallest', hard: 'Normal', borderless: 'Hard' },
+  china: { easy: 'Easy', medium: 'Normal', hard: 'Hard', borderless: 'Easy' }, // (it hasn't got the last: tierIn)
 };
-/** What the tiers choose between, asked of the player over the list of them (WM, 26 Dec 2026; it was "Countries" and "Names"). */
-export const TIER_CHOICE: Record<GeoScope, string> = { world: 'Which countries?', china: 'Which names?' };
+/**
+ * How many countries each of the World's tiers holds, in the whole World, and the last is of countries and territories.
+ * For the Games page, which lists a game's difficulties without loading the map's places; a game's own window counts
+ * them (and counts a region's). A test holds these to the map's facts.
+ */
+export const WORLD_TIER_COUNT: Record<Tier, number> = { easy: 125, medium: 175, hard: 212, borderless: 159 };
 
 /**
  * What a tier holds, on one line under its name. `count`: how many places it has, in the region played. `territories`:
@@ -39,15 +60,14 @@ export const tierLine = (scope: GeoScope, tier: Tier, count: (tier: Tier) => num
   }
   const places = count(tier);
   if (tier === 'easy') return `${places} countries, each over 3 million people.`;
-  if (tier === 'medium') return `${places} countries, each over 1,000 km².`;
-  // The level's name says what happens to the map; its line, which countries: the islands on their own are left out.
-  if (tier === 'borderless') return `The ${places} countries joined to another.`;
+  // What happens to the map, then which countries: the islands on their own are left out (WM's line, 28 Dec 2026).
+  if (tier === 'borderless') return `No borders: the ${places} joined to another.`;
   return `All ${places} countries${territories ? ' and territories' : ''}.`;
 };
 
 /**
  * The 53 not joined to another of the 212 by land, a bridge or a tunnel. A map without borders makes them no harder to find,
- * so Borders hidden asks only the other 159 (WM, 24 Dec 2026). Singapore and Bahrain have a bridge; Cuba and Cyprus
+ * so the World's Hard, with no borders, asks only the other 159 (WM, 24 Dec 2026). Singapore and Bahrain have a bridge; Cuba and Cyprus
  * border only bases and a buffer zone. A test holds this list to the map's facts.
  */
 const NOT_JOINED = new Set(
@@ -173,16 +193,16 @@ export const pinpointPool = (scope: GeoScope, units: GeoUnitRecord[], tier: Tier
   );
 
 /**
- * The levels with enough places for a round here. In Oceania only Papua New Guinea is joined to another, so it has no
- * Borders hidden.
+ * The difficulties with enough places for a round here. In Oceania only Papua New Guinea is joined to another, so it
+ * has no Hard.
  */
 export const tiersFor = (scope: GeoScope, units: GeoUnitRecord[], region: RegionId): Tier[] =>
   TIERS[scope].filter((tier) => pinpointPool(scope, units, tier, region).length >= MIN_POOL);
 
-/** True if the tier names places in Chinese (China's Chinese and Short names). */
+/** True if the tier names places in Chinese (China's Normal and Hard). */
 export const asksInChinese = (scope: GeoScope, tier: Tier): boolean => scope === 'china' && tier !== 'easy';
 
-/** What a China place is asked by: Chinese, its full Chinese name; Short names, half the time that, otherwise one of its 简称. */
+/** What a China place is asked by: at Normal, its full Chinese name; at Hard, half the time that, otherwise one of its 简称. */
 export const chineseAsk = (unit: GeoUnitRecord, tier: Tier, rng: () => number): string => {
   if (tier === 'medium' && unit.nameLocal) return unit.nameLocal;
   const names = CHINA_ABBREVIATIONS[unit.id]?.names ?? [];
@@ -221,4 +241,4 @@ export const buildPinpointRound = (
   return questions.map((question) => ({ ...question, askedAs: chineseAsk(question.unit, tier, rng) }));
 };
 
-export const isTier = (value: string | undefined): value is Tier => TIERS.world.includes(value as Tier);
+export const isTier = (value: string | undefined): value is Tier => ALL_TIERS.includes(value as Tier);
