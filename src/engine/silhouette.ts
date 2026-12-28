@@ -131,9 +131,12 @@ export const silhouetteScore = (guessesUsed: number, solved: boolean, borderedOn
 
 export type OutlineLevel = 'upright' | 'rotated';
 export const OUTLINE_LEVELS: OutlineLevel[] = ['upright', 'rotated'];
-/** What is asked, never how hard it is (WM, 23 Dec 2026). */
-export const OUTLINE_LEVEL_LABEL: Record<OutlineLevel, string> = { upright: 'Upright', rotated: 'Rotated' };
-export const OUTLINE_LEVEL_LINE: Record<OutlineLevel, string> = { upright: 'North is at the top.', rotated: 'Each is rotated by a random amount.' };
+/**
+ * The two in the player's words: Normal and Hard (WM, 28 Dec 2026; they were Upright and Rotated, by what they ask,
+ * which is now each one's line). The codes are as they were.
+ */
+export const OUTLINE_LEVEL_LABEL: Record<OutlineLevel, string> = { upright: 'Normal', rotated: 'Hard' };
+export const OUTLINE_LEVEL_LINE: Record<OutlineLevel, string> = { upright: 'North is at the top.', rotated: 'Rotated by a random amount.' };
 
 /** The least an outline is turned, either way (degrees): any less, and it could pass for one that wasn't. */
 export const LEAST_TURN = 45;

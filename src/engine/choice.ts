@@ -1,5 +1,6 @@
 // Quick Pick (Phase 3g, WM #10): a map highlights one place; pick its name from four. 10 questions (World)
-// or 8 (China), up to 5,000 for the right name, less as time passes (timedPoints), 0 otherwise.
+// or 8 (China), up to 5,000 for the right name, less as time passes (timedPoints), 0 otherwise. The whole World has
+// three difficulties, and its Easy has no clock (WM, 28 Dec 2026): there the right name scores 5,000 however long it takes.
 //
 // Fairness by construction (PHASE3-PLAN decision 11, simulated in the unit tests): nothing visible
 // before the pick may point to the answer more often than 1 in 4.
@@ -39,18 +40,31 @@ const WINDOW = 8;
 export type ChoiceQuestion = { unitId: string; options: string[] };
 
 /**
- * What a round of the whole World asks (WM, 23 Dec 2026): two of Pinpoint's tiers, under the same names. Pinpoint's third,
- * every country, isn't here: a micro-state would be a dot on the map. China, and a round of one region, have one level.
+ * The whole World's difficulties (WM, 28 Dec 2026), by their codes, in their order: Easy is the well-known countries
+ * with no clock (`untimed`), Normal the same countries against the clock (`easy`), Hard all but the smallest against
+ * the clock (`medium`). The last two were the game's two levels from 23 Dec 2026, called by what they ask, and keep the
+ * codes they had: those are the names of the tiers they draw their countries from (inTier, engine/pinpoint.ts), and
+ * what settings, rounds left under way, bests and the records know them by. Every country isn't here: a micro-state
+ * would be a dot on the map. China, and a round of one region, have the clock and no choice.
  */
-export type ChoiceLevel = 'easy' | 'medium';
-export const CHOICE_LEVELS: ChoiceLevel[] = ['easy', 'medium'];
+export type ChoiceLevel = 'untimed' | 'easy' | 'medium';
+export const CHOICE_LEVELS: ChoiceLevel[] = ['untimed', 'easy', 'medium'];
+export const CHOICE_LEVEL_LABEL: Record<ChoiceLevel, string> = { untimed: 'Easy', easy: 'Normal', medium: 'Hard' };
+/** The tier a difficulty draws its countries from. */
+export const choiceTier = (level: ChoiceLevel): 'easy' | 'medium' => (level === 'medium' ? 'medium' : 'easy');
+/** True if a round at this difficulty is against the clock. A round with no difficulty (China, one region) always is. */
+export const isTimed = (level: ChoiceLevel | undefined): boolean => level !== 'untimed';
+/** What a difficulty asks, on one line under its name: how many countries (`count`), and the clock (WM's lines, 28 Dec 2026). */
+export const choiceLevelLine = (level: ChoiceLevel, count: number): string => `${count} countries. ${isTimed(level) ? `${SPOT_SECONDS} seconds each.` : 'Untimed.'}`;
+/** A right pick's points: by the clock, or all of them where there is none. */
+export const choicePoints = (level: ChoiceLevel | undefined, ms: number): number => (isTimed(level) ? timedPoints(ms) : CHOICE_POINTS);
 
 /** Too small to make out on the map of China without zooming (WM, 11 Dec 2026): never asked, nor one of the four names. */
 const TOO_SMALL = new Set(['CN-HK', 'CN-MO']);
 
-/** World: the level's countries, never a micro-state (it'd be a dot on the map); China: every division but Hong Kong and Macau. */
+/** World: the difficulty's countries, never a micro-state (it'd be a dot on the map); China: every division but Hong Kong and Macau. */
 export const choicePool = (scope: GeoScope, units: GeoUnitRecord[], level: ChoiceLevel = 'medium'): GeoUnitRecord[] =>
-  units.filter((u) => (scope === 'world' ? inTier(u, scope, level) : !TOO_SMALL.has(u.id)));
+  units.filter((u) => (scope === 'world' ? inTier(u, scope, choiceTier(level)) : !TOO_SMALL.has(u.id)));
 
 /**
  * The region a country's four names come from when the whole World is played. A region with fewer than four countries at
@@ -60,7 +74,7 @@ export const choicePool = (scope: GeoScope, units: GeoUnitRecord[], level: Choic
 const homeOf = (unit: GeoUnitRecord, level: ChoiceLevel): string => {
   const region = regionOf(unit, 'world');
   if (region === OPEN_OCEAN) return 'africa';
-  return level === 'easy' && region === 'oceania' ? 'asia' : region;
+  return choiceTier(level) === 'easy' && region === 'oceania' ? 'asia' : region;
 };
 
 const shuffle = <T,>(items: T[], rng: () => number): T[] => {
@@ -150,8 +164,8 @@ export const choiceRoundSize = (scope: GeoScope, units: GeoUnitRecord[], region:
 };
 
 /**
- * One round. `region`: one region's, from a public page's link (a smaller region gives a shorter round); `level`: which
- * countries, for the whole World.
+ * One round. `region`: one region's, from a public page's link (a smaller region gives a shorter round); `level`: the
+ * difficulty, for the whole World: it says which countries (Easy and Normal draw the same ones).
  */
 export const buildChoiceRound = (
   scope: GeoScope,

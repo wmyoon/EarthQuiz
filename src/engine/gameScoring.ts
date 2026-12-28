@@ -4,18 +4,21 @@
 import { GeoScope } from '../types';
 import { MAP_TRIES, characterScore } from './characters';
 import { SPOT_FULL_SECONDS, SPOT_SECONDS, timedPoints } from './choice';
-import { FLIGHT_MARK_POINTS, flightMax, FlightLevel, FlightQuestion, questionMarks } from './flight';
+import { FLIGHT_MARK_POINTS, flightMax, FlightLevel, FlightQuestion, GLOBE_MARKS, questionMarks } from './flight';
 import { GUESS_SCORES, MARK_MAX, markOf } from './scoring';
 import { NEAR_MISS_SCORE } from './silhouette';
 
 /** "10, 9, 7, 6, 4, then 3". */
 const inOrder = (marks: readonly number[]): string => `${marks.slice(0, -1).join(', ')}, then ${marks[marks.length - 1]}`;
 
-/** Quick Pick: by the clock. */
-export const nameItScoring = (): string[] => [
-  `A correct pick scores ${MARK_MAX} in the first ${SPOT_FULL_SECONDS === 1 ? 'second' : `${SPOT_FULL_SECONDS} seconds`}, and one less for each second after it. It never scores less than ${markOf(timedPoints(Infinity))}.`,
-  `A wrong pick, or none in ${SPOT_SECONDS} seconds, scores 0.`,
-];
+/** Quick Pick: by the clock, or, at the whole World's Easy, which has none (`timed` false), by the pick alone. */
+export const nameItScoring = (timed = true): string[] =>
+  timed
+    ? [
+        `A correct pick scores ${MARK_MAX} in the first ${SPOT_FULL_SECONDS === 1 ? 'second' : `${SPOT_FULL_SECONDS} seconds`}, and one less for each second after it. It never scores less than ${markOf(timedPoints(Infinity))}.`,
+        `A wrong pick, or none in ${SPOT_SECONDS} seconds, scores 0.`,
+      ]
+    : [`A correct pick scores ${MARK_MAX}. A wrong pick scores 0.`];
 
 /** Silhouette: by the guess that names the outline. A neighbour found counts on the World map only. */
 export const silhouetteScoring = (scope: GeoScope): string[] => [
@@ -46,6 +49,8 @@ export const flightScoring = (scope: GeoScope, questions: ReadonlyArray<Pick<Fli
   return [
     `A correct answer scores ${listed}. The ${questions.length === 5 ? 'five' : questions.length} questions add up to ${flightMax(scope, questions) / FLIGHT_MARK_POINTS}.`,
     'A wrong pick scores up to half as much: the further away it is, the more.',
-    'A correct answer wins gold. A wrong pick wins silver at half the question’s marks, and bronze from three tenths.',
+    `Showing the globe costs ${GLOBE_MARKS} marks.`,
+    // (A correct answer with the globe shown has half the question's marks.)
+    'A correct answer wins gold, or silver if you showed the globe. A wrong pick wins silver at half the question’s marks, and bronze from three tenths.',
   ];
 };

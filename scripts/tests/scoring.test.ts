@@ -259,6 +259,8 @@ export const scoringTests: TestCase[] = [
         'A correct pick scores 10 in the first second, and one less for each second after it. It never scores less than 1. | A wrong pick, or none in 10 seconds, scores 0.',
         'Quick Pick',
       );
+      // The whole World's Easy has no clock (WM, 28 Dec 2026).
+      assertEqual(nameItScoring(false).join(' | '), 'A correct pick scores 10. A wrong pick scores 0.', 'Quick Pick, untimed');
       assertEqual(
         silhouetteScoring('world').join(' | '),
         'An outline scores by the guess that names it: 10, 9, 7, 6, 4, then 3. | An outline you don’t name scores 1 if you used every guess and one of them borders it. Otherwise it scores 0.',
@@ -275,7 +277,7 @@ export const scoringTests: TestCase[] = [
       const levelGame = (level: 'easy' | 'medium' | 'hard') => Array.from({ length: 5 }, () => ({ level, marks: 20 }));
       assertEqual(
         flightScoring('world', levelGame('hard')).join(' | '),
-        'A correct answer scores 20. The five questions add up to 100. | A wrong pick scores up to half as much: the further away it is, the more. | A correct answer wins gold. A wrong pick wins silver at half the question’s marks, and bronze from three tenths.',
+        'A correct answer scores 20. The five questions add up to 100. | A wrong pick scores up to half as much: the further away it is, the more. | Showing the globe costs 10 marks. | A correct answer wins gold, or silver if you showed the globe. A wrong pick wins silver at half the question’s marks, and bronze from three tenths.',
         'Capital Flight, World',
       );
       assertEqual(flightScoring('china', levelGame('medium'))[0], 'A correct answer scores 20. The five questions add up to 100.', 'Capital Flight, China');

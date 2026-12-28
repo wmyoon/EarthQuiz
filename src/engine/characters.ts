@@ -1,6 +1,7 @@
-// Characters (China only): ten places to find on the map (WM, 11 Dec 2026: back to ten from five). Two levels:
-//   easy      (Full names) each question gives the place's Chinese name (吉林省)
-//   advanced  (Short names) each gives a one-character short name alone (简称: "吉"), variants included (川 or 蜀)
+// Characters (China only): ten places to find on the map (WM, 11 Dec 2026: back to ten from five). Two levels, Normal
+// and Hard to a player (WM, 28 Dec 2026; they were Full names and Short names), by their codes:
+//   easy      (Normal) each question gives the place's Chinese name (吉林省)
+//   advanced  (Hard) each gives a one-character short name alone (简称: "吉"), variants included (川 or 蜀)
 //
 // Why no multiple choice (Gate 2, R5-2): any set of four choices leaked the answer to a player who knew
 // nothing about the places. Asked on the map, there is nothing to eliminate: you have to know which
@@ -22,10 +23,14 @@ export const MAP_TRIES = 2;
 export const MIN_CHARACTERS_AREA_KM2 = 1_000;
 
 export type CharacterLevel = 'easy' | 'advanced';
+export const CHARACTER_LEVELS: CharacterLevel[] = ['easy', 'advanced'];
+export const CHARACTER_LEVEL_LABEL: Record<CharacterLevel, string> = { easy: 'Normal', advanced: 'Hard' };
+/** What each asks, on one line under its name. */
+export const CHARACTER_LEVEL_LINE: Record<CharacterLevel, string> = { easy: 'In full: 吉林省.', advanced: 'One character: 吉.' };
 
 export type CharacterQuestion = {
   unitId: string;
-  /** Short names: the one 简称 shown. Full names: absent, and the Chinese name is shown. */
+  /** Hard: the one 简称 shown. Normal: absent, and the Chinese name is shown. */
   char?: string;
 };
 

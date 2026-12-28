@@ -2,7 +2,7 @@
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import { CHINA_ABBREVIATIONS } from '../../src/data/china-abbreviations.ts';
 import { TERRITORIES } from '../../src/engine/flight.ts';
-import { inRegion, pinpointPool, playableRegion, regionOptions, regionsOf, buildPinpointRound, chineseAsk, inTier, pinpointBestKey, Tier, TIER_LABEL, tierIn, tierLine, TIERS, tiersFor, pinpointAim, nameItAim, countOf } from '../../src/engine/pinpoint.ts';
+import { inRegion, isTier, pinpointPool, playableRegion, regionOptions, regionsOf, buildPinpointRound, chineseAsk, inTier, pinpointBestKey, Tier, TIER_LABEL, tierIn, tierLine, TIERS, tiersFor, pinpointAim, nameItAim, countOf, WORLD_TIER_COUNT } from '../../src/engine/pinpoint.ts';
 import { mulberry32 } from '../../src/lib/random.ts';
 import { parseHash, routeHash } from '../../src/app/router.ts';
 import { TestCase, assertEqual, assert, factsFile, realWorld, realChina } from './harness.ts';
@@ -72,11 +72,23 @@ export const pinpointTests: TestCase[] = [
     },
   },
   {
-    name: 'Pinpoint’s choice says what is asked, never how hard it is; its line counts what is really asked (WM, 23 Dec 2026)',
+    name: 'Pinpoint’s difficulties are Easy, Normal and Hard on each map; each one’s line says what it asks, and counts what is really asked (WM, 28 Dec 2026)',
     run: () => {
       const levels = (scope: 'world' | 'china') => TIERS[scope].map((tier) => TIER_LABEL[scope][tier]).join();
-      assertEqual(levels('world'), 'Well-known,All but the smallest,All,Borders hidden', 'World');
-      assertEqual(levels('china'), 'English,Chinese,Short names', 'China');
+      assertEqual(levels('world'), 'Easy,Normal,Hard', 'World');
+      assertEqual(levels('china'), 'Easy,Normal,Hard', 'China');
+      // The codes are older than the names, and were not changed with them.
+      assertEqual(TIERS.world.join(), 'easy,hard,borderless', 'the World’s codes: its Normal is `hard`, its Hard `borderless`');
+      assertEqual(TIERS.china.join(), 'easy,medium,hard', 'China’s codes');
+      // All but the smallest is no longer one of Pinpoint's: its players go on at Normal, and its name is kept for the rounds played at it.
+      assertEqual(tierIn('world', 'medium'), 'hard', 'the World’s `medium` opens Normal');
+      assertEqual(tierIn('china', 'medium'), 'medium', 'China’s is its Normal still');
+      assertEqual(TIER_LABEL.world.medium, 'All but the smallest', 'a round played at it keeps the name');
+      assert(isTier('medium') && isTier('borderless') && !isTier('extreme'), 'an address with any of the four codes is still read');
+      // The Games page lists them without the map: its counts are the map's.
+      for (const tier of ['easy', 'medium', 'hard', 'borderless'] as const) {
+        assertEqual(WORLD_TIER_COUNT[tier], pinpointPool('world', realWorld.units, tier, 'all').length, `the whole World’s count at ${tier}`);
+      }
       const says = (tier: Tier, region: string) =>
         tierLine(
           'world',
@@ -84,17 +96,16 @@ export const pinpointTests: TestCase[] = [
           (option) => pinpointPool('world', realWorld.units, option, region).length,
           pinpointPool('world', realWorld.units, 'hard', region).some((unit) => TERRITORIES.has(unit.id)),
         );
-      assertEqual(says('easy', 'all'), '125 countries, each over 3 million people.', 'Well-known');
-      assertEqual(says('medium', 'all'), '175 countries, each over 1,000 km².', 'All but the smallest');
+      assertEqual(says('easy', 'all'), '125 countries, each over 3 million people.', 'Easy');
       // 212 is more countries than there are: the line says what else is counted (WM, 26 Dec 2026).
-      assertEqual(says('hard', 'all'), 'All 212 countries and territories.', 'All');
-      assertEqual(says('borderless', 'all'), 'The 159 countries joined to another.', 'Borders hidden');
+      assertEqual(says('hard', 'all'), 'All 212 countries and territories.', 'Normal');
+      assertEqual(says('borderless', 'all'), 'No borders: the 159 joined to another.', 'Hard');
       // One region, from the Passport or a public page's link: its own counts.
       assertEqual(says('easy', 'oceania'), '3 countries, each over 3 million people.', 'Oceania');
       assertEqual(says('hard', 'south-america'), 'All 12 countries.', 'no territory among them');
       assertEqual(says('hard', 'asia'), 'All 47 countries.', 'nor in Asia');
       assertEqual(says('hard', 'europe'), 'All 46 countries and territories.', 'Europe has the Faroe Islands and the Isle of Man');
-      assertEqual(says('borderless', 'africa'), 'The 48 countries joined to another.', 'Africa, without its islands');
+      assertEqual(says('borderless', 'africa'), 'No borders: the 48 joined to another.', 'Africa, without its islands');
       // What each line claims of its countries holds.
       for (const region of ['all', 'oceania', 'europe']) {
         assert(pinpointPool('world', realWorld.units, 'easy', region).every((u) => u.population.value > 3_000_000), `${region}: over 3 million people`);
@@ -118,7 +129,7 @@ export const pinpointTests: TestCase[] = [
       const regions = regionOptions('world', realWorld.units, 'hard').map(({ id }) => id);
       const without = regions.filter((region) => !tiersFor('world', realWorld.units, region).includes('borderless'));
       assertEqual(without.join(), 'oceania', 'only Papua New Guinea is joined to another there');
-      assertEqual(tiersFor('world', realWorld.units, 'oceania').join(), 'easy,medium,hard', 'Oceania’s levels');
+      assertEqual(tiersFor('world', realWorld.units, 'oceania').join(), 'easy,hard', 'Oceania’s difficulties: Easy and Normal');
       assertEqual(playableRegion('world', realWorld.units, 'borderless', 'oceania'), 'all', 'a link to it there plays the whole world');
     },
   },

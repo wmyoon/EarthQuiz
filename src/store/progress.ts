@@ -81,15 +81,19 @@ export type Settings = {
    * window is kept here too (WM, 26 Dec 2026).
    */
   skipStart?: Partial<Record<IntroScreen, boolean>>;
-  /** Pinpoint's last level in each scope, so Play starts where the player left off. (China hasn't got the last one.) */
+  // Each game's difficulty, by its code, as chosen on Games or in the game's window: read and set through
+  // store/difficulty.ts, which says what a game is at when nothing is kept. Each map keeps its own (WM, 28 Dec 2026).
+  /** Pinpoint's on each map. (China hasn't got the last one; the World's `medium` is no longer Pinpoint's: tierIn.) */
   pinTier?: Partial<Record<GeoScope, 'easy' | 'medium' | 'hard' | 'borderless'>>;
-  /** Quick Pick's last level (World). None saved: see `lastLevel` in screens/Choice.tsx. */
-  nameLevel?: 'easy' | 'medium';
-  /** Characters' last level. */
+  /** Quick Pick's (the World). */
+  nameLevel?: 'untimed' | 'easy' | 'medium';
+  /** Characters' (China). */
   charLevel?: 'easy' | 'advanced';
-  /** Silhouette's last level, for the World and China alike. */
+  /** Silhouette's on each map. */
+  outlineLevels?: Partial<Record<GeoScope, 'upright' | 'rotated'>>;
+  /** Silhouette's while both maps shared one (until 28 Dec 2026): a map with none of its own yet starts from it. */
   outlineLevel?: 'upright' | 'rotated';
-  /** Capital Flight's last level on each map. (China has no easy one.) None saved: see `lastLevel` in screens/Flight.tsx. */
+  /** Capital Flight's on each map. (China has no easy one.) */
   flightLevel?: Partial<Record<GeoScope, 'easy' | 'medium' | 'hard'>>;
   /** Learn's Map / Tables switch and its choice of table as last left, so the Learn tab reopens there. */
   learnView?: 'map' | 'tables';
@@ -219,6 +223,9 @@ export type PlayMode = (typeof PLAY_MODES)[number];
  * One finished round. `score` is the round's points; `max` when the round has one; `note` a short extra ("7 in a row").
  * `marks` and `outOf`: the round in marks, on every round finished since the games went over to them. A row without
  * them was played in points and is shown in points: nothing old is converted (WM, 22 Dec 2026).
+ * `level`: Pinpoint's difficulty, by its code, on rounds finished since its difficulties were named Easy, Normal and
+ * Hard (28 Dec 2026); the list names it from this, and `note` is then the round's region alone. An older round has the
+ * name of its day in `note`, which the list reads as today's (historyNote, engine/results.ts).
  */
 export type HistoryEntry = {
   at: string;
@@ -230,6 +237,7 @@ export type HistoryEntry = {
   outOf?: number;
   xp: number;
   note?: string;
+  level?: string;
 };
 export type HistoryLog = Omit<HistoryEntry, 'at' | 'xp'>;
 
@@ -257,6 +265,7 @@ export const sanitizeHistory = (input: unknown): HistoryEntry[] | undefined => {
       entry.marks = Math.min(entry.outOf, Math.max(0, Math.floor(Number(raw.marks) || 0)));
     }
     if (typeof raw.note === 'string' && raw.note) entry.note = raw.note.slice(0, 60);
+    if (typeof raw.level === 'string' && /^[a-z]{1,20}$/.test(raw.level)) entry.level = raw.level;
     out.push(entry);
   }
   return out.slice(-HISTORY_LIMIT);
@@ -420,9 +429,15 @@ const sanitizeSettings = (input: unknown): Settings => {
     if (value === 'easy' || value === 'medium' || value === 'hard' || value === 'borderless') pinTier[scope] = value;
   }
   if (Object.keys(pinTier).length) out.pinTier = pinTier;
-  if (raw.nameLevel === 'easy' || raw.nameLevel === 'medium') out.nameLevel = raw.nameLevel;
+  if (raw.nameLevel === 'untimed' || raw.nameLevel === 'easy' || raw.nameLevel === 'medium') out.nameLevel = raw.nameLevel;
   if (raw.charLevel === 'easy' || raw.charLevel === 'advanced') out.charLevel = raw.charLevel;
   if (raw.outlineLevel === 'upright' || raw.outlineLevel === 'rotated') out.outlineLevel = raw.outlineLevel;
+  const outlineLevels: Settings['outlineLevels'] = {};
+  for (const scope of ['world', 'china'] as const) {
+    const value = raw.outlineLevels?.[scope];
+    if (value === 'upright' || value === 'rotated') outlineLevels[scope] = value;
+  }
+  if (Object.keys(outlineLevels).length) out.outlineLevels = outlineLevels;
   const flightLevel: Settings['flightLevel'] = {};
   for (const scope of ['world', 'china'] as const) {
     const value = raw.flightLevel?.[scope];
@@ -1106,10 +1121,14 @@ export const saveSettings = (settings: Settings): void => {
     surfaces: { ...store.settings?.surfaces, ...clean.surfaces },
     skipStart: { ...store.settings?.skipStart, ...clean.skipStart },
     pinTier: { ...store.settings?.pinTier, ...clean.pinTier },
+    outlineLevels: { ...store.settings?.outlineLevels, ...clean.outlineLevels },
+    flightLevel: { ...store.settings?.flightLevel, ...clean.flightLevel },
   };
   if (!Object.keys(store.settings.surfaces ?? {}).length) delete store.settings.surfaces;
   if (!Object.keys(store.settings.skipStart ?? {}).length) delete store.settings.skipStart;
   if (!Object.keys(store.settings.pinTier ?? {}).length) delete store.settings.pinTier;
+  if (!Object.keys(store.settings.outlineLevels ?? {}).length) delete store.settings.outlineLevels;
+  if (!Object.keys(store.settings.flightLevel ?? {}).length) delete store.settings.flightLevel;
   writeStore(store);
   settingsChanged();
 };

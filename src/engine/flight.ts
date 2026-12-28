@@ -1,7 +1,11 @@
 // Capital Flight: given a capital, pick the one of four capitals that is furthest away. A game is five questions, all
 // at the level chosen before it: easy, medium or hard (WM, 26 Dec 2026). Until then a game mixed them: two easy, two
 // medium, then one hard in World (WM, 21 Dec 2026), and three medium, then two hard in China. China still has no easy
-// level: an easy question's answer there was nearly always Urumqi, Lhasa or Harbin (WM, 23 Dec 2026).
+// questions: an easy question's answer there was nearly always Urumqi, Lhasa or Harbin (WM, 23 Dec 2026). Its two
+// levels are its Easy and Normal (WM, 28 Dec 2026: FLIGHT_LEVEL_LABEL).
+//
+// The globe is hidden while a question is asked (WM, 28 Dec 2026): a hint, "Show globe", brings it back for that
+// question, at a cost in marks (GLOBE_MARKS).
 //
 // Rules WM approved with the sample questions (21 Dec 2026):
 // - Choices are capitals by name alone; only a place's main capital is used (Pretoria, not Cape Town).
@@ -22,7 +26,8 @@
 //   tries, so a hard question is picked from the full list of a given capital's (hardQuestions), which takes
 //   milliseconds; a stored list wasn't worth its size (WM, 21 Dec 2026).
 // - Scoring: a game is out of 100 marks, 20 a question at every level (QUESTION_MARKS). A right answer earns them all;
-//   a wrong one up to half of them, by how far it was.
+//   a wrong one up to half of them, by how far it was. Showing the globe takes 10 marks off either, and never below
+//   nothing: so a right answer then earns 10, and a wrong one none.
 // - In one game no capital is the given city twice, and no capital is the answer twice.
 import { haversineDistanceKm } from '../lib/geo';
 import { mulberry32 } from '../lib/random';
@@ -41,16 +46,20 @@ export const FLIGHT_LEVELS: Record<GeoScope, readonly FlightLevel[]> = {
   china: ['medium', 'hard'],
 };
 /**
- * The one game where a level is called by how hard it is: WM's words for them (26 Dec 2026). The middle one is Normal
- * to a player; in the code, in saved games and in the records it is `medium`, as it was when a game mixed all three.
+ * The levels in the player's words: Easy, Normal and Hard, as in every game (WM, 28 Dec 2026). In the code, in saved
+ * games and in the records a level keeps the code it had when a game mixed all three (`medium` is the World's Normal),
+ * and a code says which questions are asked. China's two are its Easy and Normal (WM, 28 Dec 2026: "today's Normal
+ * becomes Easy and today's Hard becomes Normal"), so its questions that are only just furthest are Normal there and
+ * Hard in the World. (China hasn't got `easy`: flightLevelIn.)
  */
-export const FLIGHT_LEVEL_LABEL: Record<FlightLevel, string> = { easy: 'Easy', medium: 'Normal', hard: 'Hard' };
-/** What the levels choose between, asked over the list of them. */
-export const FLIGHT_LEVEL_CHOICE = 'How hard?';
+export const FLIGHT_LEVEL_LABEL: Record<GeoScope, Record<FlightLevel, string>> = {
+  world: { easy: 'Easy', medium: 'Normal', hard: 'Hard' },
+  china: { easy: 'Easy', medium: 'Easy', hard: 'Normal' },
+};
 /**
  * What makes a level what it is, on one line under its name: by how far ahead the answer is (the margins below).
- * Normal has none (WM, 26 Dec 2026): readers found any line for it too like Easy's, and it is the one between the two
- * that say what they are.
+ * `medium` has none (WM, 26 Dec 2026): readers found any line for it too like `easy`'s, and in the World it is the one
+ * between the two that say what they are. A line goes with its questions, so China's Normal has the World's Hard's.
  */
 export const FLIGHT_LEVEL_LINE: Partial<Record<FlightLevel, string>> = {
   easy: 'One capital is furthest by a long way.',
@@ -61,10 +70,16 @@ export const flightLevelIn = (scope: GeoScope, level: FlightLevel | undefined): 
   level && FLIGHT_LEVELS[scope].includes(level) ? level : FLIGHT_LEVELS[scope][0];
 
 /**
- * Where a level's best is kept, in marks: one for each level. Normal's (`medium`) is the key the game had before there
- * were levels to choose, so a best from then goes on as Normal's (as Quick Pick's went on as its second level's).
+ * Where a level's best is kept, in marks: one for each level. Bests start afresh with the hidden globe (WM, 28 Dec
+ * 2026), under a new name: one made with the globe in view is neither shown nor compared any more, and stays where it
+ * was (flightBestKeyBefore).
  */
-export const flightBestKey = (scope: GeoScope, level: FlightLevel): string => marksBestKey(`flight:${scope}${level === 'medium' ? '' : `:${level}`}`);
+export const flightBestKey = (scope: GeoScope, level: FlightLevel): string => marksBestKey(`flight2:${scope}:${level}`);
+/**
+ * Where a level's best was kept while the globe was always in view (26 to 28 Dec 2026): `medium`'s was the key the game
+ * had before there were levels to choose. Read only to tell whether the game has been played here.
+ */
+export const flightBestKeyBefore = (scope: GeoScope, level: FlightLevel): string => marksBestKey(`flight:${scope}${level === 'medium' ? '' : `:${level}`}`);
 
 /** The questions in a game. */
 export const FLIGHT_QUESTIONS = 5;
@@ -86,6 +101,13 @@ export const LEVEL_MARKS: Record<GeoScope, Record<FlightLevel, number>> = {
 
 /** The points that make one mark in this game. Its exact score, as recorded, stays in points: 5,000 for a perfect game. */
 export const FLIGHT_MARK_POINTS = 50;
+
+/**
+ * What showing the globe costs, in marks (WM, 28 Dec 2026: "Show globe button should say -10, in keeping with the hint
+ * button"; first asked for as half the marks a question has). As a hint's cost elsewhere (applyHint, engine/scoring.ts),
+ * it comes off what the pick earns and never takes it below nothing.
+ */
+export const GLOBE_MARKS = 10;
 
 /** A right answer's marks: the question's own, or its level's in a game from before a level was chosen. */
 export const questionMarks = (scope: GeoScope, question: Pick<FlightQuestion, 'level' | 'marks'>): number =>
@@ -411,11 +433,11 @@ export const replaceFlightQuestion = (
 };
 
 /**
- * Points for picking `choiceId`. Right: the question's points. Wrong: up to half of them, by where the pick's distance
- * lies between the nearest choice (nothing) and the answer, rounded to 50, so every answer is a whole number of marks
- * (the game's points over 50: WM, 22 Dec 2026).
+ * Points for picking `choiceId`, before the globe's cost. Right: the question's points. Wrong: up to half of them, by
+ * where the pick's distance lies between the nearest choice (nothing) and the answer, rounded to 50, so every answer is
+ * a whole number of marks (the game's points over 50: WM, 22 Dec 2026).
  */
-export const scoreFlight = (scope: GeoScope, question: FlightQuestion, choiceId: string): number => {
+export const flightPickPoints = (scope: GeoScope, question: FlightQuestion, choiceId: string): number => {
   const full = questionPoints(scope, question);
   if (choiceId === question.answerId) return full;
   const picked = question.choices.find((c) => c.id === choiceId);
@@ -428,8 +450,18 @@ export const scoreFlight = (scope: GeoScope, question: FlightQuestion, choiceId:
 };
 
 /**
+ * Points for picking `choiceId`. `globeShown`: the globe was asked for on this question, which takes GLOBE_MARKS off
+ * and never below nothing: a right answer then earns 10 of its 20 marks, and a wrong one none (WM, 28 Dec 2026).
+ */
+export const scoreFlight = (scope: GeoScope, question: FlightQuestion, choiceId: string, globeShown = false): number => {
+  const points = flightPickPoints(scope, question, choiceId);
+  return globeShown ? Math.max(0, points - GLOBE_MARKS * FLIGHT_MARK_POINTS) : points;
+};
+
+/**
  * A question's points on the other games' scale (ROUND_MAX for a right answer), for XP and the medals: a right
- * answer is gold at any level; a wrong pick's part credit is silver only at exactly half, and bronze from three tenths.
+ * answer is gold at any level, and silver once the globe was shown; a wrong pick's part credit is silver only at
+ * exactly half, and bronze from three tenths.
  */
 export const flightAnswerScore = (scope: GeoScope, question: FlightQuestion, points: number): number =>
   Math.round((points / questionPoints(scope, question)) * ROUND_MAX);
