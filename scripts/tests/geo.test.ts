@@ -2,7 +2,7 @@
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import { evaluateLocationQuestion } from '../../src/engine/questions.ts';
 import { orthographic, orthographicInvert, chinaAlbers, equalEarth, lambertAzimuthal } from '../../src/lib/projection.ts';
-import { closeEnoughToSmallPlace, FINGER_PX, isSmallPlace, mainlandPlaceAt, markerRing, markersFor, MIN_MARKER_KM, NEAR_KM, ON_A_MAINLAND, scopeMarkers, smallPlaceAt } from '../../src/lib/smallPlaces.ts';
+import { closeEnoughToSmallPlace, FINGER_PX, isSmallPlace, mainlandPlaceAt, markerRing, markersFor, markersOverLand, MIN_MARKER_KM, NEAR_KM, ON_A_MAINLAND, scopeMarkers, smallPlaceAt } from '../../src/lib/smallPlaces.ts';
 import { groundKmPerPixel, MIN_ALTITUDE } from '../../src/surfaces/globeCamera.ts';
 import { unitAtPoint } from '../../src/engine/questions.ts';
 import { describePosition } from '../../src/surfaces/describe.ts';
@@ -195,6 +195,39 @@ export const geoTests: TestCase[] = [
         }
       }
       assert(checked > 50, `the overlap was sampled (${checked} points)`);
+    },
+  },
+  {
+    name: 'The circles drawn over land: under each point of each, the place a tap there would land on; kept, not worked out again (WM, 28 Dec 2026)',
+    run: () => {
+      // The quick way (it asks only the land near a circle) against the tap's own, on every point the maps draw: the
+      // globe's 73 to a circle and the flat map's 49, the world and China.
+      for (const [scope, units] of [['world', realWorld.units], ['china', realChina.units]] as const) {
+        for (const steps of [72, 48]) {
+          const circles = markersOverLand(units, steps);
+          const markers = scopeMarkers(units);
+          assertEqual(circles.map((circle) => circle.id).join(), markers.map((marker) => marker.id).join(), `${scope}: every circle, in the scope's order`);
+          circles.forEach((circle, index) => {
+            const ring = markerRing(markers[index], steps);
+            assertEqual(JSON.stringify(circle.ring), JSON.stringify(ring), `${scope} ${circle.id}: the ring that is drawn`);
+            const slow = ring.map((point) => unitAtPoint(point, units)?.id ?? null);
+            assertEqual(circle.over.join(), slow.join(), `${scope} ${circle.id}, ${steps} steps: what its points are over`);
+          });
+          assert(markersOverLand(units, steps) === circles, `${scope}, ${steps} steps: kept`);
+        }
+      }
+      const over = (id: string): Array<string | null> => markersOverLand(realWorld.units).find((circle) => circle.id === id)!.over;
+      // Andorra's and Liechtenstein's are on land all the way round, and never on their own: those two had no circle to be seen.
+      assertEqual([...new Set(over('AND'))].sort().join(), 'ESP,FRA', 'Andorra’s circle');
+      assertEqual([...new Set(over('LIE'))].sort().join(), 'AUT,CHE', 'Liechtenstein’s circle');
+      // Monaco's and San Marino's are part on the sea; Nauru's is all sea.
+      for (const id of ['MCO', 'SMR']) assert(over(id).includes(null) && over(id).some(Boolean), `${id}: land and sea`);
+      assert(over('NRU').every((place) => place === null), 'Nauru’s circle is on the sea');
+      // Some lie across ±180°, where a longitude has two names: those were compared above like the rest.
+      const across = markersOverLand(realWorld.units).filter((circle) => Math.max(...circle.ring.map((point) => point.lng)) - Math.min(...circle.ring.map((point) => point.lng)) > 180);
+      assert(across.length > 0, 'a circle lies across ±180°');
+      // China: Hong Kong's and Macau's run over Guangdong.
+      assert(markersOverLand(realChina.units).every((circle) => circle.over.includes('CN-GD')), 'Hong Kong’s and Macau’s circles run over Guangdong');
     },
   },
   {
