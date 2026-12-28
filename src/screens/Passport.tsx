@@ -222,7 +222,7 @@ export const Passport = ({ scope, onNavigate }: Props) => {
             <p className="passport-next-rule">
               {started.length
                 ? 'A second kind of question, on another day, stamps it.'
-                : 'A stamp takes two right answers: two kinds, two days.'}
+                : 'A stamp takes two correct answers: two kinds, two days.'}
             </p>
           </div>
 
@@ -303,7 +303,7 @@ export const Passport = ({ scope, onNavigate }: Props) => {
                             <p className="passport-stamps">{started.filter((id) => s.ids.includes(id)).map(nameOf).sort().join(', ')}</p>
                             {/* The button below plays Pinpoint, which asks one kind only: it can't stamp a place found there. */}
                             <p className="meta">
-                              A right answer of another kind, on another day, stamps each one. Found it on the map already? Free Practice, the Daily and
+                              A correct answer of another kind, on another day, stamps each one. Found it on the map already? Free Practice, the Daily and
                               Silhouette ask other kinds.
                             </p>
                           </>

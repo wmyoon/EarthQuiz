@@ -341,7 +341,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   const mapFeedback = !item
     ? ''
     : item.found
-      ? `Right: ${en(target)}.`
+      ? `Correct: ${en(target)}.`
       : mapDone(item)
         ? `That’s ${nameOf(lastMiss ?? null)}. This is ${en(target)}.`
         : lastMiss !== undefined

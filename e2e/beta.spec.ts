@@ -1097,9 +1097,9 @@ test.describe('beta', () => {
       await page.waitForTimeout(400); // past the double-tap guard on Next
       await page.keyboard.press('Enter');
     }
-    const heading = page.getByRole('heading', { name: /out of 100\. \d+ of 10 right$/ });
+    const heading = page.getByRole('heading', { name: /out of 100\. \d+ of 10 correct$/ });
     await expect(heading).toBeVisible();
-    const right = Number((await heading.getAttribute('aria-label') ?? await heading.innerText()).match(/(\d+) of 10 right/)![1]);
+    const right = Number((await heading.getAttribute('aria-label') ?? await heading.innerText()).match(/(\d+) of 10 correct/)![1]);
     const round = await sentRound(page, api, 'nameit');
     const answers = expectAnswers(round, 10);
     for (const answer of answers) {

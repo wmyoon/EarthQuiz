@@ -315,13 +315,13 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
         isCorrect: right,
         guessLabel: guess ? name(guess) : picks[i] === TIMED_OUT ? (timed ? 'No answer in time' : 'No answer') : '—',
         answerLabel: answer ? name(answer) : q.unitId,
-        feedback: right ? 'Right' : 'Not this one',
+        feedback: right ? 'Correct' : 'Not this one',
         recognition: true,
       };
     });
     const collected = collectSpotXp(scope);
     const right = results.filter((r) => r.isCorrect).length;
-    const recorded = recordScoredRound(scope, questions, results, collected.roundXp, { scope, mode: 'choice', score: right, max: results.length, marks: score, outOf: results.length * MARK_MAX, note: `${right} of ${results.length} right` });
+    const recorded = recordScoredRound(scope, questions, results, collected.roundXp, { scope, mode: 'choice', score: right, max: results.length, marks: score, outOf: results.length * MARK_MAX, note: `${right} of ${results.length} correct` });
     setXp(recorded);
     // The best in marks, afresh beside the old one in points, never converted. One for each difficulty: `medium` (Hard)
     // keeps the one from before there was a choice, when it was what every round asked; `easy` (Normal) keeps its own
@@ -422,21 +422,21 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
               Quick Pick complete · {levels ? `${CHOICE_LEVEL_LABEL[level]} · ` : playRegion === ALL_REGIONS ? '' : `${regionLabel(playRegion, scope)} · `}
               {scope === 'world' ? 'World' : 'China'}
             </p>
-            <SummaryHead headingRef={headingRef} marks={score} most={total} end={`${round.filter((q, i) => picks[i] === q.unitId).length} of ${round.length} right`} />
+            <SummaryHead headingRef={headingRef} marks={score} most={total} end={`${round.filter((q, i) => picks[i] === q.unitId).length} of ${round.length} correct`} />
             <SummaryMedals medals={round.map((_q, i) => scoreBand(pointsAt(i)))}>
               <GameScoringHelp lines={nameItScoring(timed)} />
             </SummaryMedals>
             <BestLine best={best} difficulty={levels} />
             {xp ? <LevelProgress info={xp.after} gained={xp.gained} levelledUp={xp.after.level > xp.before.level} /> : null}
             {behind > 0 ? (
-              // XP comes once the balance passes its best: more than `behind` right picks in a row (Gate 3, R4-4).
+              // XP comes once the balance passes its best: more than `behind` correct picks in a row (Gate 3, R4-4).
               <div className="meta xp-catch-up">
-                {formatNumber(Math.floor(behind) + 1)} right {Math.floor(behind) + 1 === 1 ? 'pick' : 'picks'} in a row to earn XP again.{' '}
+                {formatNumber(Math.floor(behind) + 1)} correct {Math.floor(behind) + 1 === 1 ? 'pick' : 'picks'} in a row to earn XP again.{' '}
                 <SheetButton label="Why?" title="How Quick Pick XP works" help="nameit-xp">
                   <p>
-                    Quick Pick XP is for right picks beyond what guessing would get, counted over all your rounds: each wrong pick takes
-                    back half a right one{xp && xp.gained > 0 ? ' (the XP on the summary is from earlier right picks)' : ''}. From here,{' '}
-                    {formatNumber(Math.floor(behind) + 1)} right {Math.floor(behind) + 1 === 1 ? 'pick' : 'picks'} in a row will start
+                    Quick Pick XP is for correct picks beyond what guessing would get, counted over all your rounds: each wrong pick takes
+                    back half a correct one{xp && xp.gained > 0 ? ' (the XP on the summary is from earlier correct picks)' : ''}. From here,{' '}
+                    {formatNumber(Math.floor(behind) + 1)} correct {Math.floor(behind) + 1 === 1 ? 'pick' : 'picks'} in a row will start
                     earning XP again.
                   </p>
                 </SheetButton>
@@ -456,7 +456,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                   lead: place,
                   rest: right ? (timed ? took : '') : guess ? `not ${name(guess)}` : timed ? 'time ran out' : 'no answer',
                   score: pointsAt(i),
-                  headline: right ? (timed ? `Right in ${took}.` : 'Correct.') : guess ? 'Wrong.' : timed ? 'Time ran out.' : 'No answer.',
+                  headline: right ? (timed ? `Correct in ${took}.` : 'Correct.') : guess ? 'Wrong.' : timed ? 'Time ran out.' : 'No answer.',
                   facts: [...(!right && guess ? [['You said', name(guess)] as [string, string]] : []), ['Answer', place]],
                   place: answer ? { id: answer.id, name: place } : undefined,
                   asking: 'location' as const,
@@ -555,7 +555,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
             <p className="sr-only" role="status">
               {picked
                 ? picked === target.id
-                  ? `Right: ${name(target)}, ${markOf(pointsAt(index))} out of ${MARK_MAX}.`
+                  ? `Correct: ${name(target)}, ${markOf(pointsAt(index))} out of ${MARK_MAX}.`
                   : picked === TIMED_OUT
                     ? `${outcome()} It was ${name(target)}.`
                     : `Not this one: it was ${name(target)}.`

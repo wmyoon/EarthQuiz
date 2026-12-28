@@ -133,7 +133,7 @@ test('name it', async ({ page }) => {
     await page.waitForTimeout(400); // past the double-tap guard on Next
     await page.keyboard.press('Enter');
   }
-  await expect(page.getByRole('heading', { name: /out of 100\. \d+ of 10 right$/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /out of 100\. \d+ of 10 correct$/ })).toBeVisible();
   await shot(page, '4-nameit', '4-summary');
 });
 

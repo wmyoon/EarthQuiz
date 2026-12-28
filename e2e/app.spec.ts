@@ -1394,7 +1394,7 @@ test.describe('results', () => {
     await expect(rows).toHaveCount(9);
     // Newest first.
     expect((await rows.locator('.history-score').allInnerTexts()).map((text) => text.trim())).toEqual([
-      '7 in a row', '58 out of 100', '22 out of 50', '53 out of 100', '23 out of 50', '30 out of 50', '3,200 / 5,000', '7 of 10 right', '18,000 / 25,000',
+      '7 in a row', '58 out of 100', '22 out of 50', '53 out of 100', '23 out of 50', '30 out of 50', '3,200 / 5,000', '7 of 10 correct', '18,000 / 25,000',
     ]);
     // Nothing is pushed off the side of a small phone by the longer words.
     await page.setViewportSize({ width: 375, height: 548 });
@@ -1653,7 +1653,7 @@ test.describe('passport', () => {
     await expect(page.getByRole('heading', { name: 'China Passport' })).toBeAttached();
     await expect(page.locator('.passport-head .meta')).toContainText('0 of 34 stamped');
     await expect(page.locator('.passport-head .meta')).not.toContainText('started');
-    await expect(page.locator('.passport-next')).toHaveText('A stamp takes two right answers: two kinds, two days.');
+    await expect(page.locator('.passport-next')).toHaveText('A stamp takes two correct answers: two kinds, two days.');
     await page.getByRole('button', { name: 'How it works' }).click();
     await expect(page.getByRole('dialog', { name: 'Stamps and medals' })).toContainText('two kinds of question on two different days');
     await page.getByRole('button', { name: 'Close' }).click();
@@ -3176,7 +3176,7 @@ test.describe('phase 3g: Quick Pick', () => {
       await page.keyboard.press('Enter');
     }
     // In marks: ten a question, so a round in World is out of 100 (since 23 Dec 2026; it was "/ 50,000").
-    await expect(page.getByRole('heading', { name: /^Round complete: \d+ out of 100\. \d+ of 10 right$/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Round complete: \d+ out of 100\. \d+ of 10 correct$/ })).toBeVisible();
     await expect(page.locator('.passport-new')).toHaveCount(0);
     await expectSummaryFits(page, 'name it summary');
     await expectNoAxeViolations(page, 'name it summary');
@@ -3787,7 +3787,7 @@ test.describe('a round’s answers as rows', () => {
     await rows.first().click();
     const detail = page.getByRole('dialog');
     await expect(detail.locator('dt').last()).toHaveText('Answer');
-    await expect(detail).toContainText(/Right in|Wrong\./);
+    await expect(detail).toContainText(/Correct in|Wrong\./);
     await expect(detail.getByRole('link', { name: /^See .+ in Learn$/ })).toBeVisible();
   });
 
