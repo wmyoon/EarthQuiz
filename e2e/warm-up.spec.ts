@@ -81,6 +81,21 @@ const bring = async (page: Page, to: Point): Promise<void> => {
   }
   throw new Error(`the globe did not come to ${JSON.stringify(to)}: ${JSON.stringify(await view(page))}`);
 };
+/** On the globe: the place under the ring, and the place asked for once it is answered. */
+const GOLD = [233, 178, 0];
+const CLARET = [153, 15, 61];
+/** Every px between the ring's dot and the ring itself, clear of the ink of both: 4 to 6 px from the middle. */
+const IN_RING: Array<[number, number]> = [];
+for (let x = -6; x <= 6; x += 1) for (let y = -6; y <= 6; y += 1) if (Math.hypot(x, y) >= 4 && Math.hypot(x, y) <= 6) IN_RING.push([x, y]);
+/**
+ * How much of a colour is seen inside the ring: at how many of those px, and how far the nearest of them is from it.
+ * All of them are read, not one on each side of the dot: where a place is narrow under the ring, or its coast or a
+ * border runs by, each of four points can lie on its outline (Oman, Norway).
+ */
+const inRing = async (page: Page, middle: { x: number; y: number }, colour: number[]): Promise<{ points: number; nearest: number }> => {
+  const off = (await coloursAt(page, IN_RING.map(([x, y]) => [middle.x + x, middle.y + y]))).map((seen) => apart(seen, colour));
+  return { points: off.filter((far) => far < 40).length, nearest: Math.min(...off) };
+};
 /** A finger put on the globe and kept there: an answer stays while it is. `lift` takes it off. */
 const press = (page: Page): Promise<void> =>
   globe(page).evaluate((box) => {
@@ -104,6 +119,19 @@ const begin = async (page: Page): Promise<void> => {
   const { x, y } = await middleOf(page);
   await hand(page, [[x, y]]);
   await expect(warm(page)).toBeVisible();
+};
+/**
+ * This place is asked for alone: every other is made too small to be asked about. The clock stands at a day whose
+ * Daily has none of the places asked for this way (the warm-up leaves the day's five out). Before the page is opened.
+ */
+const askOnly = async (page: Page, id: string): Promise<void> => {
+  await page.clock.setFixedTime(new Date('2026-12-23T12:00:00Z'));
+  await page.unroute('**/data/world-facts.json');
+  await page.route('**/data/world-facts.json', async (route) => {
+    const file = JSON.parse(readFileSync('public/data/world-facts.json', 'utf8')) as FactsFile;
+    for (const unit of file.units) if (unit.id !== id) unit.area.value = Math.min(unit.area.value, 299_000);
+    await route.fulfill({ json: file });
+  });
 };
 /** Nothing scrolls, up or sideways. */
 const expectNoScroll = async (page: Page, words: string): Promise<void> =>
@@ -255,16 +283,12 @@ test('the warm-up asks, answers and asks again: gold for the place under the rin
   });
   await begin(page);
   const middle = await middleOf(page);
-  /** Whether a colour is seen inside the ring, on any side of its dot (a border may run close by the middle). */
-  const inRing = async (colour: number[]): Promise<boolean> =>
-    (await coloursAt(page, [[middle.x + 5, middle.y], [middle.x - 5, middle.y], [middle.x, middle.y + 5], [middle.x, middle.y - 5]])).some((seen) => apart(seen, colour) < 40);
-  const GOLD = [233, 178, 0];
-  const CLARET = [153, 15, 61];
 
   // Correct.
   const first = await asked(page);
   await bring(page, first.at);
-  expect(await inRing(GOLD), `${first.name} is lit under the ring`).toBe(true);
+  const lit = await inRing(page, middle, GOLD);
+  expect(lit.points, `${first.name} is lit under the ring (${JSON.stringify(lit)})`).toBeGreaterThan(0);
   await guess(page).click();
   await press(page); // a finger on the globe keeps the answer, for as long as this takes
   await expect(headline(page)).toHaveText(first.name);
@@ -318,6 +342,28 @@ test('the warm-up asks, answers and asks again: gold for the place under the rin
   await expect(play(page)).toHaveText('Play');
 });
 
+test('a place that is small on the globe is lit under the ring like any other: Oman, Norway and the Republic of the Congo, each asked for alone', async ({ page }) => {
+  // Under the ring each of these is a few px across, with a coast or a border on every side of the ring's dot: a look
+  // at one point on each side found no gold on Oman or Norway at any time of day (28 Dec 2026).
+  await page.setViewportSize({ width: 390, height: 664 });
+  for (const [id, name] of [['OMN', 'Oman'], ['NOR', 'Norway'], ['COG', 'Republic of the Congo']]) {
+    await askOnly(page, id);
+    await openStill(page);
+    await page.reload();
+    await expect(globe(page).locator('.hero-night')).toBeVisible();
+    await begin(page);
+    const place = await asked(page);
+    expect(place.name).toBe(name);
+    await bring(page, place.at);
+    const lit = await inRing(page, await middleOf(page), GOLD);
+    expect(lit.points, `${name} is lit under the ring (${JSON.stringify(lit)})`).toBeGreaterThan(0);
+    // And it is the place that Guess answers with.
+    await guess(page).click();
+    await press(page);
+    await expect(says(page), name).toHaveText('Correct');
+  }
+});
+
 test('the arrows are drawn where they point, on every phone, and over no words and no button', async ({ page }) => {
   for (const [width, height] of PHONES) {
     const at = `${width}×${height}`;
@@ -360,13 +406,7 @@ test('the arrows are drawn where they point, on every phone, and over no words a
 });
 
 test('the longest name the warm-up asks for has its room beside Guess on every phone, asked and answered', async ({ page }) => {
-  // Asked for alone: every other place is made too small to be asked about (the day's five, which it leaves out, are pinned).
-  await page.clock.setFixedTime(new Date('2026-12-23T12:00:00Z'));
-  await page.route('**/data/world-facts.json', async (route) => {
-    const file = JSON.parse(readFileSync('public/data/world-facts.json', 'utf8')) as FactsFile;
-    for (const unit of file.units) if (unit.id !== 'CAF') unit.area.value = Math.min(unit.area.value, 299_000);
-    await route.fulfill({ json: file });
-  });
+  await askOnly(page, 'CAF');
   for (const [width, height] of PHONES) {
     const at = `${width}×${height}`;
     await page.setViewportSize({ width, height });
