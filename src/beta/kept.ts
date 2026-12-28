@@ -33,7 +33,7 @@ export const KEPT = [
   ],
   [
     'Your player',
-    // The last sentence: one copy plays (beta/moved.ts). A draft by Claude, 27 Dec 2026, which still needs WM's yes.
+    // The last sentence: one copy plays (beta/moved.ts). WM approved it on 28 Dec 2026; no tester is asked to agree again.
     'player name, whether EarthQuiz made it up, when it last changed, when you joined, when you agreed to this page and which version of it, and the last day you used EarthQuiz. How many times your account has moved from one copy of EarthQuiz to another, when it last did, and whether that copy is an app on a Home Screen.',
   ],
   ['Your leagues', 'which ones, and when you joined each. For one you start: its name, its code and when you started it.'],
