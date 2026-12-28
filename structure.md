@@ -69,6 +69,7 @@ src/
   app/LeagueLine.tsx       a Daily's result, for someone in a league: that the score was sent, and their place
   screens/                 one file per page or mode
     Home.tsx, home.css     Games (#/): the Daily's banner and the list of games
+    DifficultyDialog.tsx   the list a game's difficulty on Games opens: each one with its line, kept as it is pressed
     Front.tsx              Home (#/home): the Daily's banner and the globe, lit as the Earth is now and turned by hand, with the day's five places once the Daily is played and, under it, the one in front named as its row on the result is, whose answer opens there (app/AnswerRows.tsx); what the logo opens
     frontPlaces.ts         where a played Daily's five places are, what each was asked and marked, and the view of the globe that shows the most of them (Front.tsx)
     DailyBanner.tsx        Today's Daily as a page's headline, shared by Games and Home
@@ -83,6 +84,7 @@ src/
     Choice.tsx             Quick Pick
     Silhouette.tsx         Silhouette: the round (its six boxes and table of guesses: SilhouetteGuesses.tsx; the answer's row: SilhouetteReveal.tsx)
     Flight.tsx             Capital Flight (its reveal's 3D globe is FlightGlobe3D.tsx)
+    FlightPlane.tsx        Capital Flight before the pick, while the globe is hidden: a plane flying from the question's capital
     Bigger.tsx             Size Off, first called Bigger or Smaller (its pair: components/PairStage.tsx)
     Characters.tsx         Characters (China only)
     Learn.tsx              Learn: a page per place
@@ -116,6 +118,7 @@ src/
     dailyDraw.ts           the Daily's draw from its set day: a fixed order, and a memory of what was asked
     dailyRecord.json       the days the Daily has already asked (made by scripts/build-daily-record.ts; never by hand)
     pinpoint.ts, choice.ts, silhouette.ts, flight.ts, bigger.ts, characters.ts   one per mode
+    difficulty.ts          each game's difficulties side by side: Easy, Normal and Hard, with the line that says what each asks
     srs.ts                 spaced repetition (FSRS) for Review
     passport.ts            stamps and medals
     levels.ts, results.ts  XP, levels and streaks; Results figures
@@ -142,6 +145,7 @@ src/
     round.ts               the round in progress (survives a refresh)
     sharedRun.ts           one run shared across tabs
     savedRuns.ts           the rounds the other games keep in this tab: read, written, and whether there is one
+    difficulty.ts          the difficulty each game is at on each map, read and set (the Games page, and each game's own window)
     spotLedger.ts          Quick Pick's XP balance
   surfaces/                where a location answer is given
     LocationSurface.tsx    picks the 3D globe or the flat map (capability.ts)
@@ -185,7 +189,7 @@ src/
     beta.css, dial.css, estimate-scale.css   the beta's windows and leagues, the dial, and the scale; logo.webp, the logo
     SettingRow.tsx         a row of Settings: a name, a line about it and its control, or a row pressed whole, with an arrow
     FourNames.tsx          four names to pick one from (Quick Pick, Capital Flight)
-    LevelChoice.tsx        what a round asks, chosen in the window before it (every game with levels but Size Off)
+    LevelChoice.tsx        a game's difficulties, each with its line, to choose one: in the window before a round, and in the list Games opens
     TesterNote.tsx         what a tester sends in their own words: the Feedback row and its box (Settings) and the form for a mistake in a question (an answer's window)
     measure.ts             the player's choice of metric or imperial
   lib/
