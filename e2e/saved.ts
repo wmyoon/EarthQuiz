@@ -13,3 +13,13 @@ export const openSaved = async (page: Page, hash: string, key: string, run: { ru
   );
   await page.goto(hash);
 };
+
+/**
+ * A player whose Quick Pick is at Normal, against the clock, for a test that opens a round by its address. A new
+ * player's is at Easy, which has no clock (WM, 28 Dec 2026). Call it before the page's first address.
+ */
+export const quickPickTimed = (page: Page): Promise<void> =>
+  page.addInitScript(() => {
+    if (localStorage.length === 0)
+      localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: { nameLevel: 'easy' } }));
+  });
