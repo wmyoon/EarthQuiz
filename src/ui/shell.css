@@ -1123,15 +1123,6 @@ html[data-keyboard] .learn-results {
   width: 58px;
   height: 58px;
 }
-.region-detail .region-latest {
-  display: flex;
-  gap: var(--space-3);
-  margin: 0;
-}
-.region-latest .postmark {
-  width: 76px;
-  height: 76px;
-}
 .passport-next {
   flex: none;
   font-size: var(--text-sm);

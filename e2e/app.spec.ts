@@ -1641,9 +1641,12 @@ test.describe('passport', () => {
     await europe.focus();
     await page.keyboard.press('Enter');
     const sheet = page.getByRole('dialog', { name: 'Europe' });
-    await expect(sheet).toContainText('France');
-    await expect(sheet.locator('.passport-stamps')).toHaveText(['France', 'Germany']); // stamped, then started
-    await expect(sheet).toContainText('Found it on the map already? Free Practice, the Daily and Silhouette ask other kinds.');
+    // Every place in it, as a stamp: stamped, started, then not yet, by name (WM, 28 Dec 2026; more in stamps.spec.ts).
+    const places = sheet.locator('.stamp-grid').getByRole('img');
+    await expect(places).toHaveCount(46);
+    await expect(places.nth(0)).toHaveAccessibleName('France, stamped 2 Dec');
+    await expect(places.nth(1)).toHaveAccessibleName('Germany, started');
+    await expect(places.nth(2)).toHaveAccessibleName('Albania, not stamped yet');
     await expect(sheet).toContainText('Gold medal: your last 10 answers here average 96% of full marks');
     await expectNoAxeViolations(page, 'passport region sheet');
     await sheet.getByRole('button', { name: 'Play Pinpoint: Europe' }).focus();

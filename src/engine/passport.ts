@@ -90,6 +90,12 @@ export const stampedIds = (passport: Passport, scope: GeoScope): Set<string> =>
       .map(([key]) => key.slice(scope.length + 1)),
   );
 
+/** A map's stamps, the newest first and by name within a day, each with the UTC day it was earned. */
+export const stampsNewestFirst = (passport: Passport, scope: GeoScope, nameOf: (id: string) => string): Array<{ id: string; name: string; day: string }> =>
+  [...stampedIds(passport, scope)]
+    .map((id) => ({ id, name: nameOf(id), day: passport[`${scope}:${id}`].stamped ?? '' }))
+    .sort((a, b) => b.day.localeCompare(a.day) || a.name.localeCompare(b.name));
+
 /** Answered strongly once, not stamped yet: one right answer of another kind, on another day, stamps it. */
 const isStarted = (rec: PlaceRecord): boolean => !rec.stamped && Object.values(rec.strong).some((days) => days && days.length > 0);
 

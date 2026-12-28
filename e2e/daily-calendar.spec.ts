@@ -68,7 +68,7 @@ test('Results has the Daily’s part under the leagues, with its button in the r
   await expect(page.locator('section[aria-labelledby="results-streak"]')).toHaveCount(0);
   // The row on the narrowest phone: no button is cut and it ends with the page's own edge.
   await page.setViewportSize({ width: 320, height: 568 });
-  await expect(page.locator('.jump-bar button')).toHaveText(['Leagues', 'Daily', 'Level', 'Skills', 'History']);
+  await expect(page.locator('.jump-bar button')).toHaveText(['Leagues', 'Daily', 'Level', 'Skills', 'Stamps', 'History']);
   const row = await page.locator('.jump-bar span').evaluateAll((all) => ({ cut: all.filter((el) => el.scrollWidth > el.clientWidth).length, end: Math.round(all[all.length - 1].getBoundingClientRect().right) }));
   expect(row).toEqual({ cut: 0, end: 304 });
   // Nothing scrolls sideways there, and the seven days of a week fit the card.
@@ -77,7 +77,7 @@ test('Results has the Daily’s part under the leagues, with its button in the r
   expect(week.last).toBeLessThanOrEqual(week.list + 0.5);
   // 中国 has none finished: the same part, saying what will show, with the streak (one for both maps) and every day to play.
   await page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /China/ }).click();
-  await expect(page.locator('.jump-bar button')).toHaveText(['Leagues', 'Daily', 'Level', 'Skills', 'History']);
+  await expect(page.locator('.jump-bar button')).toHaveText(['Leagues', 'Daily', 'Level', 'Skills', 'Stamps', 'History']);
   await expect(part.getByRole('heading', { level: 2 })).toHaveText('China · Daily');
   await expect(part.locator('.daily-none')).toHaveText('Your average, your medals and your best day show here once you’ve finished a Daily.');
   await expect(part.locator('.daily-figures, .medal-bar, .medal-counts')).toHaveCount(0);

@@ -1,8 +1,8 @@
 // Results (WM, 7 Dec 2026): leagues, the Daily, play history and progress. Its tab opens it at the top;
 // #/results/world/daily, /level and /streak open it at that part (the Games page's level bar and streak chip did,
 // until 24 Dec 2026). The Daily's part holds the streak and the calendar of every Daily (WM, 27 Dec 2026: they were a
-// part and a page of their own, Daily History). Level and streak are one for the player; the Daily's figures, skills
-// and the history follow the World / China switch. Everything here is read from this device's own store.
+// part and a page of their own, Daily History). Level and streak are one for the player; the Daily's figures, skills,
+// stamps and the history follow the World / China switch. Everything here is read from this device's own store.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { dayLeft, ResultsFocus, Route } from '../app/router';
 import { activeBeta, useBeta } from '../beta/state';
@@ -25,7 +25,7 @@ import {
 } from '../engine/results';
 import { HINT_COST, ROUND_MAX } from '../engine/scoring';
 import { formatNumber } from '../lib/strings';
-import { loadCoveredDays, loadDayStreak, loadFreezes, loadResultsData } from '../store/progress';
+import { loadCoveredDays, loadDayStreak, loadFreezes, loadPassport, loadResultsData } from '../store/progress';
 import { GeoScope, QuizDimension } from '../types';
 import { Icon } from '../ui/Icon';
 import { JumpBar, Part, useJumps } from '../ui/JumpBar';
@@ -36,6 +36,7 @@ import { LeaguesSection } from './Boards';
 import { useFresh } from './DailyBanner';
 import { DailyCalendar } from './DailyCalendar';
 import { DailyPart } from './DailyPart';
+import { StampsPart } from './StampsPart';
 import { BETA_ON } from '../beta/switch';
 import './results.css';
 
@@ -114,6 +115,7 @@ const OWN_PARTS: Part[] = [
   { id: 'results-daily', label: 'Daily' },
   { id: 'results-level', label: 'Level' },
   { id: 'results-skills', label: 'Skills' },
+  { id: 'results-stamps', label: 'Stamps' },
   { id: 'results-history', label: 'History' },
 ];
 const LEAGUES_PART: Part = { id: 'league-welcome', label: 'Leagues' };
@@ -135,6 +137,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
   const streak = useMemo(() => loadDayStreak(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const freezes = useMemo(() => loadFreezes(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const covered = useMemo(() => loadCoveredDays(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const passport = useMemo(() => loadPassport(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const history = useMemo(() => combinedHistory(data.history, data.dailies), [data]);
   const level = levelFromXp(data.xp);
   const daily = useMemo(() => dailyFacts(data.dailies, scope), [data, scope]);
@@ -319,6 +322,8 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
           </ul>
         ) : null}
       </section>
+
+      <StampsPart title={`${scopeName} · stamps`} scope={scope} passport={passport} />
 
       <section className="results-card results-part" aria-labelledby="results-history">
         <h2 id="results-history">{scopeName} · recent rounds</h2>

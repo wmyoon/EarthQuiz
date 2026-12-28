@@ -90,7 +90,7 @@ src/
     Learn.tsx              Learn: a page per place
     StudyTables.tsx        Learn › Tables
     Passport.tsx           Passport: stamps and medals (PaintedGlobe3D.tsx, AlbersPainted.tsx)
-    Results.tsx, results.css   Results: leagues, the Daily (DailyPart.tsx), level, skills, history (ui/JumpBar.tsx goes to each)
+    Results.tsx, results.css   Results: leagues, the Daily (DailyPart.tsx), level, skills, every stamp (StampsPart.tsx), history (ui/JumpBar.tsx goes to each)
     DailyCalendar.tsx      in Results' Daily part, under the streak: every Daily by month, each day's score (a perfect one's time) and whether it counted for the streak; a past day is played from it
     Settings.tsx, settings.css   Settings, behind the gear, in a phone's order: name, sound, metric or imperial, instructions, backup, help and about, reset, delete
     About.tsx, about.css   About EarthQuiz in the app, opened from Settings: the words of the site's own page (pages/About.tsx)

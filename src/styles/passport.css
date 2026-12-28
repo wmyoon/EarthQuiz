@@ -61,11 +61,10 @@
 /* The fallback globe turns with a drag: no page scroll or zoom from a finger on it. */
 .mini-globe.draggable { touch-action: none; cursor: grab; }
 .mini-globe.draggable:active { cursor: grabbing; }
-.passport-stamps { margin: 0.25rem 0 0; }
 .passport-new { font-weight: 600; display: flex; align-items: center; gap: var(--space-2); }
 .passport-new p { margin: 0; min-width: 0; }
 /* A Passport stamp as a postmark (ui/Postmark.tsx). */
-.postmark { flex: none; width: 56px; height: 56px; color: var(--color-accent); }
+.postmark { flex: none; width: 56px; height: 56px; color: var(--color-accent); -webkit-user-select: none; user-select: none; } /* a slow drag on one scrolls: it doesn't select its letters */
 .postmark-ring, .postmark-dots, .postmark-rule { fill: none; stroke: currentColor; }
 .postmark-ring { stroke-width: 2.5; }
 .postmark-dots { stroke-width: 1; stroke-dasharray: 2 2.5; }
@@ -74,6 +73,12 @@
 .postmark-star { font-size: 11px; }
 .postmark-name { letter-spacing: 0.04em; }
 .postmark-date { font-weight: 600; letter-spacing: 0.04em; }
+/* Not stamped yet, in a region's window: started, in the lighter colour, or a thin dashed ring. The names stay easy to read. */
+.postmark-started { color: var(--color-started); }
+.postmark-none { color: var(--color-line-strong); }
+.postmark-none .postmark-ring { stroke-width: 1; stroke-dasharray: 3 4; }
+.postmark-started .postmark-name, .postmark-none .postmark-name { fill: var(--color-ink-soft); }
+.postmark-none .postmark-name { font-weight: 600; }
 .medal { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 700; color: var(--color-ink); border: 1px solid var(--color-line-strong); padding: 0.1rem 0.6rem; }
 .medal::before { content: ''; width: 0.8rem; height: 0.8rem; border-radius: 50%; border: 1px solid var(--color-line-strong); }
 .medal-gold::before { background: var(--color-medal-gold); }
@@ -87,11 +92,27 @@
 .stamp-bar { display: flex; height: 6px; min-width: 2rem; border-radius: var(--radius-full); background: var(--color-line); overflow: hidden; }
 .stamp-bar > span { flex: none; min-width: 3px; height: 100%; background: var(--color-stamp); }
 .stamp-bar > .stamp-bar-started { background: var(--color-started); }
-.region-detail { display: grid; gap: 0.6rem; }
-.region-detail p, .region-detail h3 { margin: 0; }
-.region-detail h3 { font-size: var(--text-md); }
-.region-detail .stamp-bar { height: 8px; }
-.region-detail .button { justify-self: start; margin-top: 0.4rem; }
+/* A region's window (WM, 28 Dec 2026): as tall as its stamps need, up to the top bar. Its name, Close, the count and the bar
+   stay at the top and Play at the foot; what is between them scrolls. The rows that stay are outside what scrolls, not
+   sticky in it: an iPhone leaves sticky ones out for a frame at a jump. */
+.sheet.region-sheet { max-height: calc(100dvh - var(--site-bar-h) - env(safe-area-inset-top) - var(--space-1)); overflow: hidden; }
+.region-sheet .sheet-body { display: flex; flex-direction: column; gap: 0; box-sizing: border-box; max-height: inherit; padding: 0; }
+.region-sheet .sheet-head { flex: none; padding: var(--space-3) var(--space-3) var(--space-2); }
+.region-detail { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.region-top { flex: none; display: grid; gap: 0.6rem; padding: 0 var(--space-3) var(--space-3); border-bottom: var(--line-w) solid var(--color-line); }
+.region-top .stamp-bar { height: 8px; }
+.region-scroll { flex: 0 1 auto; min-height: 0; display: grid; align-content: start; gap: 0.6rem; padding: 0.6rem var(--space-3) var(--space-3); overflow-y: auto; overscroll-behavior: contain; }
+.region-scroll:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.region-play { flex: none; display: grid; padding: var(--space-2) var(--space-3) max(var(--space-3), env(safe-area-inset-bottom)); border-top: var(--line-w) solid var(--color-line); }
+/* Its stamps, four to a row, and the key to their three looks. */
+.stamp-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 2px 0 0; padding: 0; list-style: none; }
+.region-sheet .region-detail .stamp-grid li { display: flex; border: 0; } /* the window is inside its row, whose list has rules (shell.css) */
+.stamp-grid .postmark { width: 100%; height: auto; }
+.stamp-key { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-size: var(--text-sm); color: var(--color-ink-soft); }
+.stamp-key span { display: inline-flex; align-items: center; gap: 6px; }
+.stamp-key span::before { content: ''; box-sizing: border-box; width: 14px; height: 14px; border: 2px solid var(--color-accent); border-radius: 50%; }
+.stamp-key .stamp-key-started::before { border-color: var(--color-started); }
+.stamp-key .stamp-key-none::before { border: 1.2px dashed var(--color-line-strong); }
 .passport-head .meta .legend-swatch { margin-right: 0.4rem; vertical-align: -2px; }
 #regions-heading { margin-bottom: 0.75rem; }
 
