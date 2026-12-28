@@ -3,6 +3,87 @@
 Every release of EarthQuiz to earthquiz.org, newest first. How releases are numbered and recorded:
 [docs/VERSIONING.md](docs/VERSIONING.md).
 
+## 0.9.0 (28 December 2026)
+
+Every game's difficulty is Easy, Normal or Hard, shown on its row on the Games page and changed there. Quick Pick's
+Easy has no clock, and Capital Flight's globe is hidden until you ask for it. Progress you import now moves with you:
+an account is played in one copy of EarthQuiz at a time. The smallest countries can be found and tapped. Saved
+progress keeps its version and gains optional fields: each map's own difficulty, a Pinpoint round's difficulty in
+Results' list, and what a copy knows of its account's moves. **Capital Flight's bests start afresh.** The database
+gains migration 0008: three columns on `players` for an account's moves. The beta terms stay at version 3: the data
+policy names what the three columns hold, says "difficulty" where it said "level", and is dated 28 December 2026; no
+tester is asked to agree again. The data: Sint Maarten's and Saint Martin's outlines are rebuilt, and the places' own
+data is unchanged, so the Daily asks what it would have.
+
+### Added
+
+- Games: each game with difficulties shows the one it is at, on a button at the end of its name's line. A press opens
+  a list over Games, each difficulty with what it asks, and the choice is kept as it is pressed; a press anywhere else
+  on the row plays. So the difficulty can be changed with the game's window skipped. The World and 中国 each keep their
+  own. A round left under way shows its difficulty in plain words
+  ([#133](https://github.com/wmyoon/EarthQuiz/pull/133)).
+- Quick Pick has an Easy with no clock: 125 countries, 10 marks for a correct pick however long it takes, and a
+  question you leave counts as a miss. Normal (125 countries) and Hard (175) are against the clock, 10 seconds each,
+  as its two levels were ([#133](https://github.com/wmyoon/EarthQuiz/pull/133)).
+- Capital Flight has "Show globe −10": each question begins with the globe hidden and a plane flying from the
+  question's capital, and the button shows the globe for that question, at 10 marks off what the pick earns
+  ([#133](https://github.com/wmyoon/EarthQuiz/pull/133)).
+
+### Changed
+
+- Every game's difficulties are named Easy, Normal and Hard, and the word is "difficulty" wherever a game's level or
+  set-up was named: the windows before a round, the results, Results' list of rounds, the public pages and the
+  reports. "Level" now means your XP level alone ([#133](https://github.com/wmyoon/EarthQuiz/pull/133)).
+- Pinpoint in the World: Easy is 125 countries, Normal all 212 countries and territories, Hard the 159 joined to
+  another, with no borders. "All but the smallest" (175) has gone from Pinpoint: its players are at Normal, and its
+  best is not carried over. In 中国 its three are Easy (in English), Normal (in Chinese, in full) and Hard (in full or
+  short) ([#133](https://github.com/wmyoon/EarthQuiz/pull/133)).
+- Quick Pick's bests go with what they asked: Well-known's to Normal, All but the smallest's to Hard. Silhouette is
+  Normal (north at the top) or Hard (rotated); Characters is Normal (in full) or Hard (one character)
+  ([#133](https://github.com/wmyoon/EarthQuiz/pull/133)).
+- **Breaking:** Capital Flight's bests start afresh, as a score made with the globe in view can't be compared with one
+  made without. The old bests stay in saved progress and are no longer shown. In 中国 its two rounds are now Easy and
+  Normal: "one capital is only just furthest" is Normal there and Hard in the World
+  ([#133](https://github.com/wmyoon/EarthQuiz/pull/133)).
+- Size Off in 中国 says "Level Up" where it said "Level 2" ([#133](https://github.com/wmyoon/EarthQuiz/pull/133)).
+- **Breaking:** importing your progress now moves it. The copy that imports a file's account takes it, and the copy
+  the file came from shows one page that says where to play, with "Play here instead" to take it back; a league's
+  invitation can still be accepted there. One account can no longer be played in two places at once. A copy older than
+  this release whose account has been taken plays on with what it has, and shows "Your progress has moved to another
+  copy of EarthQuiz." where it sends something, until it updates
+  ([#129](https://github.com/wmyoon/EarthQuiz/pull/129)).
+- The circles round the smallest places show on land in every map round, and when Andorra, Liechtenstein, Monaco or
+  San Marino is the answer on the globe its circle is in the answer's colour. Pinpoint with no borders keeps its land
+  blank until the answer is in ([#130](https://github.com/wmyoon/EarthQuiz/pull/130)).
+- Sint Maarten and Saint Martin are each drawn with their whole island, the other's part in grey, wherever a place is
+  drawn on its own: Learn's card, Silhouette, Size Off, the quiz's outline question and the place pages
+  ([#128](https://github.com/wmyoon/EarthQuiz/pull/128)).
+- The data policy's full list says how many times an account has moved, when it last did and whether into an app on a
+  Home Screen ([#129](https://github.com/wmyoon/EarthQuiz/pull/129)), and says "difficulty" where it said "level"
+  ([#133](https://github.com/wmyoon/EarthQuiz/pull/133)). It is dated 28 December 2026. What is recorded has not
+  changed in kind, so no tester is asked to agree again.
+
+### Fixed
+
+- Learn: capital names can be read in dark mode ([#128](https://github.com/wmyoon/EarthQuiz/pull/128)).
+- Learn: Andorra, Liechtenstein, Monaco and San Marino can be chosen by tapping. A tap inside the country's circle, or
+  just outside it, chooses it ([#128](https://github.com/wmyoon/EarthQuiz/pull/128)).
+- On the globe, a press on the line of a small place's circle is no longer lost, in Learn and in rounds
+  ([#128](https://github.com/wmyoon/EarthQuiz/pull/128)).
+- Games: Capital Flight's row says Resume when a round was left under way
+  ([#133](https://github.com/wmyoon/EarthQuiz/pull/133)).
+- Behind the app: four browser tests no longer fail by chance, three of the warm-up
+  ([#126](https://github.com/wmyoon/EarthQuiz/pull/126)), ([#131](https://github.com/wmyoon/EarthQuiz/pull/131)) and
+  the globe's with no borders ([#127](https://github.com/wmyoon/EarthQuiz/pull/127)); and notes in the code say the
+  words of "one copy plays" are approved ([#132](https://github.com/wmyoon/EarthQuiz/pull/132)).
+
+### Data
+
+- Sint Maarten's and Saint Martin's outline files each hold the whole island, with the other's part marked. No line is
+  changed: a new script, `scripts/share-island-outlines.mjs`, joins the two files along the border they share. The
+  other 210 outlines are the same to the byte, and the registry files are unchanged, so the Daily's questions are as
+  they were ([#128](https://github.com/wmyoon/EarthQuiz/pull/128)).
+
 ## 0.8.5 (27 December 2026)
 
 Home's globe now says that it can be turned: left untouched for two seconds, it has "turn the globe" written under it
