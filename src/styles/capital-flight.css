@@ -47,6 +47,73 @@
 .mini-globe-box {
   position: relative;
 }
+/* While a question is asked the globe is hidden (WM, 28 Dec 2026): in its square, on the card, a plane flies from a
+   point named as the question's capital towards a question mark (screens/FlightPlane.tsx). */
+.flight-plane {
+  flex: none;
+  display: block;
+  max-width: 100%;
+}
+.flight-plane-way {
+  fill: none;
+  stroke: var(--color-ink-soft);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 1 8;
+}
+.flight-plane-flown {
+  fill: none;
+  stroke: var(--color-ink);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.flight-plane-from {
+  fill: var(--color-ink);
+  stroke: var(--color-bg);
+  stroke-width: 2;
+}
+.flight-plane-to {
+  fill: var(--color-bg);
+  stroke: var(--color-ink);
+}
+.flight-plane-mark,
+.flight-plane-name {
+  font-family: var(--font-body);
+  fill: var(--color-ink);
+}
+.flight-plane-mark {
+  font-weight: 700;
+}
+.flight-plane-name {
+  font-weight: 600;
+}
+.flight-plane-craft {
+  fill: var(--color-ink);
+  stroke: var(--color-bg);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+/* The plane flies, or with Reduce Motion stands half way. */
+.flight-plane-still {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .flight-plane-moving {
+    display: none;
+  }
+  .flight-plane-still {
+    display: inline;
+  }
+}
+/* "Show globe −10": the app's Hint button (.hint-button), at the lower right corner of the globe's space and as high
+   as a finger needs (WM, 28 Dec 2026). Once pressed it stays, greyed, saying the globe is shown. */
+.flight-show-globe {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  bottom: 0;
+  min-height: var(--tap-min);
+}
 .zoom-buttons {
   position: absolute;
   right: 0.25rem;

@@ -1,7 +1,9 @@
 // Capital Flight (WM, 21 Dec 2026): given a capital, pick the one of four that is furthest away. Five questions, all
 // at the level chosen in the window before them: easy, medium or hard (WM, 26 Dec 2026; FLIGHT_LEVELS, engine/flight.ts;
-// until then a game went from easy to hard). The reveal draws a line from the given capital to each choice on a small
-// globe, and lists them furthest first with their countries and distances. Counts for XP and Results, not the Passport.
+// until then a game went from easy to hard). While a question is asked the globe is hidden, and a plane flies in its
+// place (WM, 28 Dec 2026: FlightPlane.tsx); "Show globe" brings it back for that question, for 10 marks. The reveal
+// draws a line from the given capital to each choice on a small globe, and lists them furthest first with their
+// countries and distances. Counts for XP and Results, not the Passport.
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { AnswerRows } from '../app/AnswerRows';
 import { GameScoringHelp } from '../app/ScoringHelp';
@@ -15,16 +17,16 @@ import {
   flightMax,
   FlightCapital,
   FlightLevel,
-  flightLevelIn,
   flightPool,
+  flightPickPoints,
   FlightQuestion,
-  FLIGHT_LEVEL_CHOICE,
   FLIGHT_LEVEL_LABEL,
   FLIGHT_LEVEL_LINE,
   FLIGHT_LEVELS,
   FLIGHT_MARK_POINTS,
   FLIGHT_QUESTIONS,
   flightBestKey,
+  GLOBE_MARKS,
   questionMarks,
   replaceFlightQuestion,
   scoreFlight,
@@ -39,7 +41,8 @@ import { shortChineseName, shortEnglishName } from '../lib/strings';
 import { answerCount, holdAnswer } from '../beta/answers';
 import { medalsWon, recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
-import { awardPracticeXp, loadBest, loadSettings, recordBest, saveSettings } from '../store/progress';
+import { flightLevel as lastLevel } from '../store/difficulty';
+import { awardPracticeXp, recordBest, saveSettings } from '../store/progress';
 import { readSavedRun, writeSavedRun } from '../store/savedRuns';
 import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
 import { GeoScope, GeoUnitRecord } from '../types';
@@ -62,6 +65,7 @@ import { hasWebGL, isLowPower, prefersReducedMotion } from '../surfaces/capabili
 import { loadWorldLand } from '../surfaces/landLoader';
 import { untilReloaded } from '../ui/Recovery';
 import type { FlightEnd } from './FlightGlobe3D';
+import { FlightPlane } from './FlightPlane';
 import { MiniGlobe } from './MiniGlobe';
 
 const FlightGlobe3D = lazy(() => import('./FlightGlobe3D').then(untilReloaded));
@@ -76,19 +80,17 @@ const GLOBE_PX = 200;
 /**
  * Shared with other tabs through sharedRun. `shown`: the question on screen has been seen, so leaving it replaces it.
  * `level`: the one chosen for all five questions; absent from a game saved before there was a choice (26 Dec 2026),
- * which went from easy to hard and is played out as it was.
+ * which went from easy to hard and is played out as it was. `globe`: the questions, by their number, on which the
+ * globe was asked for; a game saved before the globe was hidden (28 Dec 2026) has none, and is played out with it hidden.
  */
-type Saved = Versioned & { scope: GeoScope; level?: FlightLevel; questions: FlightQuestion[]; picks: Array<string | null>; index: number; shown?: boolean };
-
-/**
- * The level Capital Flight was last played at on this map, where it starts again. Kept only since there were levels to
- * choose (WM, 26 Dec 2026): someone with a best from before them was playing a game with medium at its middle, and
- * goes on at Normal (`medium`), with that best, until they choose (as in Quick Pick). Anyone else starts at the first level.
- */
-const lastLevel = (scope: GeoScope): FlightLevel => {
-  const saved = loadSettings().flightLevel?.[scope];
-  if (saved) return flightLevelIn(scope, saved);
-  return loadBest(flightBestKey(scope, 'medium')) === null && loadBest(`flight:${scope}`) === null ? FLIGHT_LEVELS[scope][0] : 'medium';
+type Saved = Versioned & {
+  scope: GeoScope;
+  level?: FlightLevel;
+  questions: FlightQuestion[];
+  picks: Array<string | null>;
+  index: number;
+  shown?: boolean;
+  globe?: boolean[];
 };
 
 const readSaved = (scope: GeoScope): Saved | null =>
@@ -175,7 +177,9 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
       writeSaved(seen);
       return;
     }
-    const next = advanceRun(from, { questions: replaceFlightQuestion(scope, pool, from.questions, from.index, newSeed()) });
+    // The new question begins as every one does, with the globe hidden.
+    const globe = (from.globe ?? []).map((shown, i) => shown && i !== from.index);
+    const next = advanceRun(from, { questions: replaceFlightQuestion(scope, pool, from.questions, from.index, newSeed()), globe });
     setRound(next);
     writeSaved(next);
     setAway(note ? next.index : null);
@@ -209,12 +213,12 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
   /** The level the next game is played at: this one's, or for a game from before the choice, the one a new game starts at. */
   const nextLevel = level ?? lastLevel(scope);
   const playFromIntro = (): void => {
-    saveSettings({ flightLevel: { ...loadSettings().flightLevel, [scope]: nextLevel } }); // it starts at this level next time
+    saveSettings({ flightLevel: { [scope]: nextLevel } }); // it starts at this level next time, and Games says so
     setIntro(false);
   };
 
   /** Applies a change as the run's next version, shared with other tabs. */
-  const update = (change: Partial<Pick<Saved, 'picks' | 'index'>>): Saved => {
+  const update = (change: Partial<Pick<Saved, 'picks' | 'index' | 'globe'>>): Saved => {
     const picks = change.picks ?? round!.picks;
     const next = advanceRun(round!, { ...change, finished: picks.every(Boolean) });
     setRound(next);
@@ -248,9 +252,11 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
     comeBack(newest, !intro);
   });
 
+  /** The globe was asked for on this question. */
+  const globeAt = (saved: Saved, i: number): boolean => Boolean(saved.globe?.[i]);
   const pointsAt = (saved: Saved, i: number): number => {
     const pick = saved.picks[i];
-    return pick ? scoreFlight(scope, saved.questions[i], pick) : 0;
+    return pick ? scoreFlight(scope, saved.questions[i], pick, globeAt(saved, i)) : 0;
   };
   const bandAt = (saved: Saved, i: number) => scoreBand(flightAnswerScore(scope, saved.questions[i], pointsAt(saved, i)));
   /** The game in marks: an answer's, what its question is worth, and the whole game's (100, unless it was saved before its levels changed). */
@@ -273,7 +279,16 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
       roundId: finished.runId, mode: 'flight', scope, score: total, max: flightMax(scope, finished.questions), questions: finished.questions.length,
       setup: finished.level,
       medals: medalsWon(scaled),
+      hints: finished.questions.filter((_, i) => globeAt(finished, i)).length, // the globe, asked for
     });
+  };
+
+  /** "Show globe": the globe comes back for the question on screen, at a cost (GLOBE_MARKS). One press, and it stays. */
+  const showGlobe = (): void => {
+    if (!round || !question || picked || intro || globeAt(round, round.index)) return;
+    if (behind()) return;
+    const globe = round.questions.map((_, i) => i === round.index || globeAt(round, i));
+    update({ globe });
   };
 
   const pick = (id: string): void => {
@@ -282,9 +297,10 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
     const picks = round.picks.map((p, i) => (i === round.index ? id : p));
     const next = update({ picks });
     // Beta: what the pick adds to the totals for the capital that was the answer: the question's level, how long it
-    // took, and the wrong capital picked, by its place (beta/answers.ts). Kept under no player.
-    holdAnswer(round.runId, round.index, answerCount(question.answerId, 'capital', flightAnswerScore(scope, question, scoreFlight(scope, question, id)), {
-      ms: performance.now() - questionShownAt.current, level: question.level, picked: [id],
+    // took, and the wrong capital picked, by its place (beta/answers.ts). Kept under no player. As with a hint, the
+    // marks are the pick's own, before the globe's cost, and the answer says the globe was shown.
+    holdAnswer(round.runId, round.index, answerCount(question.answerId, 'capital', flightAnswerScore(scope, question, flightPickPoints(scope, question, id)), {
+      ms: performance.now() - questionShownAt.current, level: question.level, picked: [id], hint: globeAt(round, round.index),
     }));
     play(id === question.answerId ? 'great' : bandAt(next, next.index));
     if (picks.every(Boolean)) finishRound(next);
@@ -330,8 +346,9 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
   const total = round ? round.questions.reduce((sum, _, i) => sum + marksAt(round, i), 0) : 0;
   const correct = round ? round.questions.filter((q, i) => round.picks[i] === q.answerId).length : 0;
 
-  // The globe: before the pick, centred on the given capital, with only it marked; after, centred halfway to the
-  // answer, with a line to each choice. China's shows the whole country until the pick.
+  // The globe: before the pick, hidden unless it was asked for, and then centred on the given capital, with only it
+  // marked; after, centred halfway to the answer, with a line to each choice. China's shows the whole country until the pick.
+  const globeShown = Boolean(round && globeAt(round, round.index));
   const from = question ? pointOf.get(question.from.id) : undefined;
   const answerPoint = question ? pointOf.get(question.answerId) : undefined;
   const flights = useMemo(() => {
@@ -396,7 +413,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
               {/* "Capital Flight · World" doesn't fit a phone's bar beside the score: there it's "Capital" (WM, 21 Dec 2026). */}
               Capital<span className="phone-sr-only"> Flight</span>
               {/* The level, where the bar has room for it, as in Silhouette. */}
-              {level ? <span className="round-scope"> · {FLIGHT_LEVEL_LABEL[level]}</span> : null}
+              {level ? <span className="round-scope"> · {FLIGHT_LEVEL_LABEL[scope][level]}</span> : null}
             </>
           }
           leave={roundDone ? undefined : { onQuit: leaveIntro, note: LEAVE_NOTE }}
@@ -423,9 +440,8 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
           skip="flight"
           setup={
             <LevelChoice
-              label={FLIGHT_LEVEL_CHOICE}
               value={nextLevel}
-              options={FLIGHT_LEVELS[scope].map((option) => [option, FLIGHT_LEVEL_LABEL[option], FLIGHT_LEVEL_LINE[option]])}
+              options={FLIGHT_LEVELS[scope].map((option) => [option, FLIGHT_LEVEL_LABEL[scope][option], FLIGHT_LEVEL_LINE[option]])}
               // Five other questions: the one behind the window was of the other level.
               onChange={(next) => next !== level && start(next)}
             />
@@ -453,14 +469,14 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
         ) : roundDone ? (
           <>
             <p className="eyebrow">
-              Capital Flight complete · {level ? `${FLIGHT_LEVEL_LABEL[level]} · ` : ''}
+              Capital Flight complete · {level ? `${FLIGHT_LEVEL_LABEL[scope][level]} · ` : ''}
               {scope === 'world' ? 'World' : 'China'}
             </p>
             <SummaryHead headingRef={headingRef} marks={total} most={mostOf(round)} end={`${correct} of ${round.questions.length} correct`} />
             <SummaryMedals medals={round.questions.map((_, i) => bandAt(round, i))}>
               <GameScoringHelp lines={flightScoring(scope, round.questions)} legend={false} />
             </SummaryMedals>
-            <BestLine best={best} setup />
+            <BestLine best={best} difficulty />
             {xp ? (
               <LevelProgress
                 info={xp.after}
@@ -483,7 +499,8 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
                   key: `${i}-${q.from.id}`,
                   lead: `From ${q.from.capital}`,
                   // A game of one level says it once, over the score; one from before the choice, on each question.
-                  rest: level ? '' : FLIGHT_LEVEL_LABEL[q.level].toLowerCase(),
+                  // A question on which the globe was asked for says so (as its answer did, with the cost).
+                  rest: [level ? '' : FLIGHT_LEVEL_LABEL[scope][q.level].toLowerCase(), globeAt(round, i) ? 'globe shown' : ''].filter(Boolean).join(', '),
                   score: pointsAt(round, i),
                   per: FLIGHT_MARK_POINTS,
                   outOf: worthAt(round, i),
@@ -511,7 +528,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
                   setIntro(true);
                 }}
               >
-                Change setup
+                Change difficulty
               </button>
             </div>
           </>
@@ -526,6 +543,8 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
             <AwayNote>{away === round.index && !picked ? 'You were away, so here’s a new question.' : null}</AwayNote>
             <div className={picked ? 'flight-globe revealed' : 'flight-globe'} ref={globeBox}>
               {(() => {
+                // Hidden until it is asked for, or the pick is made: the plane has the globe's own square, so nothing moves.
+                if (!picked && !globeShown) return <FlightPlane key={`${round.runId}-${round.index}-${question.from.id}`} from={question.from.capital} size={globeSize} />;
                 const drawnGlobe = <MiniGlobe scope={scope} centre={centre} zoom={scope === 'china' ? 2 : 1} size={picked ? globeHeight : globeSize} flights={flights} draggable={Boolean(picked)} zoomable={Boolean(picked)} frameWidth={picked ? frameWidth : undefined} />;
                 return picked && use3d && from ? (
                   <Suspense fallback={drawnGlobe}>
@@ -538,6 +557,18 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
                 );
               })()}
               {picked ? <p className="flight-globe-hint" aria-hidden="true">{use3d ? 'Drag to turn, pinch to zoom' : 'Drag to turn'}</p> : null}
+              {picked ? null : (
+                // The app's Hint button (QuestionView.tsx), with its cost on it: both labels share one cell, the unused
+                // one hidden, so the button keeps its width.
+                <button type="button" className="hint-button flight-show-globe" disabled={globeShown} {...onPress(showGlobe)}>
+                  <span className="hint-label" style={globeShown ? { visibility: 'hidden' } : undefined}>
+                    Show globe −{GLOBE_MARKS}
+                  </span>
+                  <span className="hint-label" style={globeShown ? undefined : { visibility: 'hidden' }}>
+                    Globe shown
+                  </span>
+                </button>
+              )}
             </div>
             {/* Always mounted, so the result is announced when it appears. */}
             <p className="sr-only" role="status">
@@ -545,7 +576,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
                 ? `${picked === question.answerId ? 'Correct' : 'Not this one'}. Furthest first: ${[...question.choices]
                     .sort((a, b) => b.km - a.km)
                     .map((c) => `${c.capital}, ${distanceText(c.km, measure)}`)
-                    .join('; ')}. ${chipWords({ score: pointsAt(round, round.index), per: FLIGHT_MARK_POINTS, outOf: worthAt(round, round.index), band: bandAt(round, round.index) })}.`
+                    .join('; ')}. ${globeShown ? `Globe shown: −${GLOBE_MARKS} marks. ` : ''}${chipWords({ score: pointsAt(round, round.index), per: FLIGHT_MARK_POINTS, outOf: worthAt(round, round.index), band: bandAt(round, round.index) })}.`
                 : ''}
             </p>
             {picked ? (
@@ -566,6 +597,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
                       </strong>
                     </p>
                   </div>
+                  {globeShown ? <p className="penalty-note">Globe shown: −{GLOBE_MARKS} marks.</p> : null}
                   <ol className="flight-list" aria-hidden="true">
                     {[...question.choices]
                       .sort((a, b) => b.km - a.km)
