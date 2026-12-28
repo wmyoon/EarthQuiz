@@ -69,7 +69,8 @@ export const Map2D = ({
     contextGeometries={contextGeometries}
     borderless={borderless && !reveal}
     selectedPoint={showGuessOnReveal(reveal, browse) ? guess : null}
-    onSelect={onGuess}
+    onSelect={(point, _via, fingerKm) => onGuess(point, fingerKm)}
+    ringsOnLand={browse}
     // The target is handed over only at reveal, so nothing in the page can give it away earlier.
     targetPoint={reveal?.targetPoint}
     revealTarget={Boolean(reveal)}

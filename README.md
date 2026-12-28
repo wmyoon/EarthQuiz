@@ -183,7 +183,8 @@ Screens that draw a World place on its own have more accurate shapes: `public/da
 2 kB each, and all of them in `public/data/outlines.json`. They follow OpenStreetMap's coasts and the U.S.
 Department of State's borders, joined by FieldMaps, so they have a licence of their own, the ODbL 1.0
 (`public/data/outlines/LICENSE.txt`). `scripts/build-outlines.py` makes them from a 1.1 GB download; its header says
-how.
+how. `scripts/share-island-outlines.mjs` then gives Sint Maarten and Saint Martin the whole of their island, each with
+the other's part in grey, as Cyprus has its north.
 `scripts/data/outline-fixes.json` lists where they keep the maps' line instead, such as disputed borders. The maps, the
 globe and the scoring don't use them.
 

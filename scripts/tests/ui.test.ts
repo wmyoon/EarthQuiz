@@ -138,6 +138,9 @@ export const uiTests: TestCase[] = [
         ['--color-on-ocean', '--color-ocean'],
         // The Daily's calendar: a perfect day's time in its circle, and a score or the sign to play on the streak's band.
         ['--color-perfect-ink', '--color-perfect'], ['--color-ink', '--color-streak'], ['--color-accent', '--color-streak'],
+        // A capital's name on Learn's map: on the land, and on the light line drawn round it wherever it lies. In the
+        // page's ink it was light on both in dark mode (WM, 27 Dec 2026).
+        ['--color-map-ink', '--color-land'], ['--color-map-ink', '--color-pin-halo-light'],
       ];
       // Shapes, not text (WCAG 1.4.11, 3:1): Passport stamps painted on land; on the calendar, the rims of the band and
       // of a perfect day's circle.

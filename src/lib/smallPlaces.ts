@@ -116,6 +116,32 @@ export const scopeMarkers = (units: GeoUnitRecord[]): Array<Marker & { id: strin
  */
 export const ON_A_MAINLAND: ReadonlySet<string> = new Set(['AND', 'LIE', 'MCO', 'SMR']);
 
+/** Half the width of a fingertip on the glass, in px: a tap is taken to mean anything within this of it. */
+export const FINGER_PX = 22;
+/** How far out from one of those four's circle a fingertip still means it: this many times the circle's radius. */
+const FINGER_REACH = 1.75;
+
+/**
+ * One of those four, for a tap on Learn's map that lands on the country round it (WM, 27 Dec 2026: Liechtenstein and
+ * Andorra were hard to choose by tapping). At the closest zoom Liechtenstein is seven pixels wide, and with no sea
+ * beside it a tap that missed opened Switzerland or Austria. So a tap in its circle chooses it, as a tap in the sea
+ * of an island's circle does (smallPlaceAt). So does one just outside, within `fingerKm`: what half a fingertip
+ * covers there at the map's zoom. That stops FINGER_REACH circles out, because on a map zoomed far out a fingertip
+ * covers whole countries, and those have to stay their own.
+ */
+export const mainlandPlaceAt = (point: Point, units: GeoUnitRecord[], fingerKm = 0): GeoUnitRecord | null => {
+  let best: { unit: GeoUnitRecord; km: number } | null = null;
+  for (const unit of units) {
+    if (!ON_A_MAINLAND.has(unit.id)) continue;
+    for (const marker of markersFor(unit)) {
+      const km = haversineDistanceKm(marker.center, point);
+      const within = Math.max(marker.radiusKm, Math.min(fingerKm || 0, marker.radiusKm * FINGER_REACH));
+      if (km <= within && (!best || km < best.km)) best = { unit, km };
+    }
+  }
+  return best?.unit ?? null;
+};
+
 /**
  * The small place whose circle a point is in, for a tap on the Learn map that misses all land (WM,
  * 14 Dec 2026: micro islands couldn't be tapped, as their land is under a pixel wide). Where circles

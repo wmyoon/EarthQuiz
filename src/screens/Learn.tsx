@@ -26,7 +26,7 @@ import { isPointInsideGeometry } from '../lib/geo';
 import { areaText, inMeasure } from '../lib/measure';
 import { loadRegistry } from '../lib/registry';
 import { loadSettings, saveSettings } from '../store/progress';
-import { smallPlaceAt } from '../lib/smallPlaces';
+import { mainlandPlaceAt, smallPlaceAt } from '../lib/smallPlaces';
 import { equalsAlias, formatNumber, normalizeGuess, shortChineseName, shortEnglishName } from '../lib/strings';
 import { LocationSurface } from '../surfaces/LocationSurface';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord } from '../types';
@@ -271,12 +271,13 @@ export const Learn = ({ scope, place, view, onNavigate }: LearnProps) => {
               units={registry.units}
               contextGeometries={registry.contextLand?.map((land) => land.geometry)}
               guess={null}
-              onGuess={(point) => {
+              onGuess={(point, fingerKm) => {
                 const exact = unitAtPoint(point, registry.units);
                 const land = !exact && registry.contextLand?.some((item) => isPointInsideGeometry(point, item.geometry));
-                // Land first; then, in the sea, the circle around a small place (micro islands are too
-                // small to tap on their own: lib/smallPlaces.ts).
-                const unit = exact ?? (land ? null : smallPlaceAt(point, registry.units));
+                // First the circle of a small place with larger ones all round it, which a fingertip can't hit and
+                // has no sea to tap beside (Andorra, Liechtenstein). Then the land; then, in the sea, the circle
+                // around a small place (micro islands are too small to tap on their own: lib/smallPlaces.ts).
+                const unit = mainlandPlaceAt(point, registry.units, fingerKm) ?? exact ?? (land ? null : smallPlaceAt(point, registry.units));
                 if (unit) {
                   setPickNote('');
                   select(unit.id, false);

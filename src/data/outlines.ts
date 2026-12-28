@@ -1,6 +1,7 @@
 // The accurate outlines of the World places, for the screens that draw a place on its own: public/data/outlines/{ID}.json,
 // about 1 kB each, and the same files in one, public/data/outlines.json. The maps, the globe and the scoring keep the
-// registry's shapes. scripts/build-outlines.py makes them; their licence is public/data/outlines/LICENSE.txt (ODbL).
+// registry's shapes. scripts/build-outlines.py makes them, and scripts/share-island-outlines.mjs then joins two places
+// that share an island; their licence is public/data/outlines/LICENSE.txt (ODbL).
 import { RegionGeometry } from '../types';
 
 /**
@@ -17,7 +18,11 @@ export type OutlineFile = {
   near: string[];
   /** Everything that is drawn: the islands that fit in the picture, each of them whole. */
   polygons: OutlineShape;
-  /** Cyprus only: the part that counts as the place. The rest of the island is drawn in grey (WM, 16 Dec 2026). */
+  /**
+   * Where `polygons` has more than the place, so that an island is drawn whole: the part that is the place. The rest is
+   * drawn in grey. Cyprus, whose north is on no list (WM, 16 Dec 2026); Sint Maarten and Saint Martin, each with the
+   * other (WM, 27 Dec 2026).
+   */
   counted?: OutlineShape;
   /**
    * France and Spain only: land that is left out of the picture but borders another place (French Guiana; Ceuta and
@@ -30,9 +35,14 @@ export type PlaceOutline = {
   near: string[];
   geometry: RegionGeometry;
   counted?: RegionGeometry;
-  /** The place as it's drawn beside another, as a clue: `geometry`, and the land `away` from it. */
+  /** With `counted`: the place's people and area are the whole island's all the same. */
+  wholeFigures?: true;
+  /** The place as it's drawn beside another, as a clue: its own land (`counted`, or `geometry`), and the land `away` from it. */
   beside: RegionGeometry;
 };
+
+/** Cyprus's figures are for all of the island, north and south. The others' are for their own part. */
+const WHOLE_ISLAND_FIGURES: ReadonlySet<string> = new Set(['CYP']);
 
 /** The grids a line's points can be on, in degrees. Each line uses the coarsest one that can't be seen. */
 const GRIDS = [5e-2, 2e-2, 1e-2, 5e-3, 2e-3, 1e-3, 5e-4, 2e-4, 1e-4, 5e-5, 2e-5, 1e-5, 5e-6, 2e-6, 1e-6];
@@ -83,11 +93,13 @@ const geometryOf = (shape: OutlineShape): RegionGeometry => ({ type: 'MultiPolyg
 
 export const decodeOutline = (file: OutlineFile): PlaceOutline => {
   const geometry = geometryOf(file.polygons);
+  const counted = file.counted ? geometryOf(file.counted) : undefined;
   return {
     near: file.near,
     geometry,
-    ...(file.counted ? { counted: geometryOf(file.counted) } : {}),
-    beside: file.away ? geometryOf([...file.polygons, ...file.away]) : geometry,
+    ...(counted ? { counted } : {}),
+    ...(counted && WHOLE_ISLAND_FIGURES.has(file.id) ? { wholeFigures: true as const } : {}),
+    beside: file.away ? geometryOf([...(file.counted ?? file.polygons), ...file.away]) : (counted ?? geometry),
   };
 };
 
