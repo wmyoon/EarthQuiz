@@ -3,6 +3,32 @@
 Every release of EarthQuiz to earthquiz.org, newest first. How releases are numbered and recorded:
 [docs/VERSIONING.md](docs/VERSIONING.md).
 
+## 0.9.1 (29 December 2026)
+
+Every stamp you have earned is now a drawing you can look through: in a row on Results, in a row on the Passport, and
+in each region's window, which shows every place there, stamped or not. A correct answer is called "correct"
+everywhere. Saved progress, the beta terms, the database and the data are as in 0.9.0: nothing to migrate.
+
+### Added
+
+- Results has a new part, Stamps, between Skills and History, with its own button in the row at the top: every stamp of
+  the map on show, the newest first, in one row that scrolls sideways, with how many you have of how many there are
+  ([#137](https://github.com/wmyoon/EarthQuiz/pull/137)).
+
+### Changed
+
+- Passport: every stamp is in a row that scrolls sideways, where only the latest five were shown. More phones have it
+  in Safari: an iPhone 13, 16 or 17 Pro now shows it for 中国, and a 13 mini for the World, with a smaller map to make
+  room. Where it would push a region out of view, as on an iPhone SE, the line on how a stamp is earned stays instead
+  ([#137](https://github.com/wmyoon/EarthQuiz/pull/137)).
+- Passport: a region's window shows every place in it as a stamp, in place of the lists of names: stamped with its
+  date, started in the lighter colour, or not yet as a dashed ring. The window reaches up to the top bar, and its name,
+  Close, the count, the bar and Play stay in view while the stamps scroll
+  ([#137](https://github.com/wmyoon/EarthQuiz/pull/137)).
+- A correct answer is called "correct" where Quick Pick, Characters, the Passport and Size Off said "right", on screen
+  and read aloud. A Quick Pick round from before the marks reads "7 of 10 correct" in Results' list; nothing saved is
+  changed ([#136](https://github.com/wmyoon/EarthQuiz/pull/136)).
+
 ## 0.9.0 (28 December 2026)
 
 Every game's difficulty is Easy, Normal or Hard, shown on its row on the Games page and changed there. Quick Pick's
