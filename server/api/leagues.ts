@@ -63,10 +63,9 @@ const shownMembers = async (ctx: Ctx, leagueId: number, meId: string | null): Pr
 type PostRow = { player_id: string; scope: Scope; day: string; score: number; per_question: string; tenths: number | null };
 
 /**
- * Everyone's Dailies this week, as a league shows them. A time is sent only where it is shown: on a perfect day, and
- * for players level on both marks and exact score, whose places it settles. The week's players come the quicker first, by
- * the days that count: that is the order the app lists those who share a place in (WM, 29 Dec 2026), and no time is sent.
- * `rows` are in the order the players joined, which is left to settle the rest.
+ * Everyone's Dailies this week, as a league shows them. A time is sent only where it is shown: today's on a perfect day,
+ * and today's or the week's total for players level on both marks and exact score, whose places it settles. `rows` are in
+ * the order the players joined, which is how those who share a place are listed.
  */
 const leagueScores = (rows: PostRow[], scope: Scope, monday: string, today: string): { today: LeagueDay[]; week: LeagueWeek[] } => {
   const posts = rows
@@ -75,26 +74,28 @@ const leagueScores = (rows: PostRow[], scope: Scope, monday: string, today: stri
       const answers = (JSON.parse(row.per_question) as number[]).map(markOf);
       return { playerId: row.player_id, day: row.day, exact: row.score, answers, marks: answers.reduce((sum, mark) => sum + mark, 0), tenths: row.tenths };
     });
+  type Level = { playerId: string; marks: number; exact: number };
+  const isLevel = (all: Level[], one: Level): boolean => all.some((other) => other.playerId !== one.playerId && other.marks === one.marks && other.exact === one.exact);
+  const seconds = (tenths: number | null, shown: boolean): { seconds?: number } => (tenths !== null && shown ? { seconds: Math.round(tenths / 10) } : {});
   const now = posts.filter((post) => post.day === today);
-  const level = (post: (typeof now)[number]): boolean => now.some((other) => other.playerId !== post.playerId && other.marks === post.marks && other.exact === post.exact);
-  const week = Array.from({ length: DAYS_IN_WEEK }, (_, at) => addDays(monday, at));
+  const dates = Array.from({ length: DAYS_IN_WEEK }, (_, at) => addDays(monday, at));
+  const weeks = [...new Set(posts.map((post) => post.playerId))].map((playerId) => {
+    const days = dates.map((date) => posts.find((post) => post.playerId === playerId && post.day === date) ?? null);
+    const week = weekOf(days);
+    // The days that count, added in tenths and rounded once; null if any of them has no time.
+    const tenths = days.reduce<number | null>((sum, day, at) => (!day || at === week.dropped ? sum : sum === null || day.tenths === null ? null : sum + day.tenths), 0);
+    return { tenths, week: { playerId, ...week, days: days.map((day) => day?.marks ?? null) } };
+  });
+  const totals = weeks.map(({ week }) => week);
   return {
-    today: now.map(({ playerId, marks, exact, answers, tenths, ...post }) => ({
-      playerId,
-      marks,
-      exact,
-      answers,
-      ...(tenths !== null && (marks >= DAILY_MARKS || level({ playerId, marks, exact, answers, tenths, ...post })) ? { seconds: Math.round(tenths / 10) } : {}),
+    today: now.map((post) => ({
+      playerId: post.playerId,
+      marks: post.marks,
+      exact: post.exact,
+      answers: post.answers,
+      ...seconds(post.tenths, post.marks >= DAILY_MARKS || isLevel(now, post)),
     })),
-    week: [...new Set(posts.map((post) => post.playerId))]
-      .map((playerId) => {
-        const days = week.map((day) => posts.find((post) => post.playerId === playerId && post.day === day) ?? null);
-        const counted = weekOf(days);
-        const tenths = days.reduce((sum, day, at) => (day && at !== counted.dropped ? sum + (day.tenths ?? Infinity) : sum), 0);
-        return { tenths, row: { playerId, ...counted, days: days.map((day) => day?.marks ?? null) } };
-      })
-      .sort((a, b) => (a.tenths === b.tenths ? 0 : a.tenths - b.tenths))
-      .map(({ row }) => row),
+    week: weeks.map(({ tenths, week }) => ({ ...week, ...seconds(tenths, isLevel(totals, week)) })),
   };
 };
 

@@ -38,12 +38,12 @@ const Place = ({ row }: { row: LeagueRow }) =>
     row.rank
   );
 
-/** What settled the row's place, or a perfect day's time; null when there's nothing to say. */
+/** What settled the row's place, or a perfect day's time; null when there's nothing to say. The week's time is a total. */
 const note = (row: LeagueRow) =>
-  row.by === 'today' && row.seconds !== null ? (
+  row.seconds !== null ? (
     <span className="league-time">
       <Icon name="stopwatch" />
-      <span className="sr-only">time </span>
+      <span className="sr-only">{row.by === 'week' ? 'total time ' : 'time '}</span>
       {stopwatch(row.seconds)}
     </span>
   ) : row.closer ? (

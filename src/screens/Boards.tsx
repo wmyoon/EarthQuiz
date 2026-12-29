@@ -673,7 +673,7 @@ const LeagueScores = ({ league, scope, me }: { league: League; scope: GeoScope; 
       <LeagueTable rows={rows} by={by} me={me} label={`${league.name}: ${tableNote(scope, by)}`} />
       <div className="league-rules">
         <p>{LEAGUE_HELP.closer}</p>
-        <p>{by === 'today' ? LEAGUE_HELP.time : LEAGUE_HELP.shared}</p>
+        <p>{by === 'today' ? LEAGUE_HELP.time : LEAGUE_HELP.total}</p>
         <p>{LEAGUE_HELP.six}</p>
       </div>
     </section>

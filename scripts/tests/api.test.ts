@@ -1065,8 +1065,8 @@ export const apiTests = [
       equal(today.get(b.id)!.seconds, 42, 'the five answers\' own times (41.5 s), in whole seconds');
       equal(today.get(c.id), { playerId: c.id, marks: marksOfDay(cPost.perQuestion), exact: cPost.score, answers: cPost.perQuestion.map((s) => Math.floor(s / 500)) }, 'any other day: marks, and no time');
       equal([monday.day, monday.today.china], [dayOf(0), []], 'the day, and nobody in 中国 yet');
-      equal(monday.week.world.filter((r) => r.exact === 25_000).map((r) => r.playerId), [b.id, a.id], 'level for the week: the quicker first, though A joined first');
-      check(monday.week.world.every((r) => !('seconds' in r) && !('tenths' in r)), 'the week never sends a time');
+      const total = new Map(monday.week.world.map((r) => [r.playerId, r.seconds ?? null]));
+      equal([a, b, c].map((p) => total.get(p.id)), [102, 42, null], 'level for the week: the total time that settles it, and no one else\'s');
       check(!/"input"|"text"|"point"|pickedId|hintUsed/.test(JSON.stringify(monday)), 'never what was answered');
 
       // Tuesday: B and C level on marks and on the exact score, short of perfect: only they show a time.
@@ -1090,15 +1090,28 @@ export const apiTests = [
       equal([week.days, days[0]], [days, marks[0]], 'every day\'s marks, Monday first');
       equal(week.dropped, 4, 'Friday, the worst of the seven, falls away');
       equal([week.marks, week.exact], [days.reduce((s, m) => s + m, 0) - days[4], stored.reduce((s, r) => s + r.score, 0) - stored[4].score], 'the other six, added');
+      check(sunday.week.world.every((r) => r.seconds === undefined), 'nobody level for the week: no total is sent');
       const b6 = sunday.week.world.find((r) => r.playerId === b.id)!;
       equal([b6.dropped, b6.days[6]], [null, null], 'six days: all count, and Sunday is empty');
       equal(sunday.week.china.map((r) => [r.playerId, r.marks, r.days]), [[a.id, 100, [null, null, 50, 50, null, null, null]]], '中国 has its own week');
 
+      // Two who have played seven perfect days: the slowest of each falls away, and the other six are added.
+      const [d1, d2] = [await h.join(), await h.join()];
+      for (const p of [d1, d2]) await h.call('POST', 'league/join', { key: p.key, body: { code } });
+      const times: Array<[typeof d1, number[]]> = [[d1, [8, 8, 8, 8, 8, 8, 8]], [d2, [9, 9, 9, 12, 9, 9, 4]]];
+      for (let d = 0; d < 7; d += 1) {
+        h.now = start + 7 * 86_400_000 + d * 86_400_000;
+        for (const [p, each] of times) await play(h, p.key, 'world', rightAnswers('world', dayOf(7 + d), each[d]), 120, dayOf(7 + d));
+      }
+      const second = (await view()).week.world;
+      const perfect = [d1, d2].map((p) => second.find((r) => r.playerId === p.id)!);
+      equal(perfect.map((r) => [r.marks, r.dropped, r.seconds]), [[300, 6, 240], [300, 3, 245]], 'six days\' time; a quick Sunday counts');
+
       // A new week starts empty. Another league's players are never in it.
-      h.now = start + 7 * 86_400_000;
+      h.now = start + 14 * 86_400_000;
       equal([(await view()).week.world, (await view()).today.world], [[], []], 'Monday again');
       const outsider = await h.join();
-      await play(h, outsider.key, 'world', rightAnswers('world', dayOf(7)), 60, dayOf(7));
+      await play(h, outsider.key, 'world', rightAnswers('world', dayOf(14)), 60, dayOf(14));
       equal((await view()).today.world, [], 'not in the league, not in its table');
 
       // A player who has only agreed to the older text can't read what a league now shows, and an older copy of
