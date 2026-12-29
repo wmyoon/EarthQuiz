@@ -1,6 +1,6 @@
 // The Passport (src/engine/passport.ts): stamps and medals.
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
-import { applyRoundToPassport, earnsStamp, MEDAL_PERCENT, medalFor, nextMedal, percentOfFull, regionStandings, sanitizePassport, startedIds, stampedIds } from '../../src/engine/passport.ts';
+import { applyRoundToPassport, earnsStamp, MEDAL_PERCENT, medalFor, nextMedal, percentOfFull, regionStandings, sanitizePassport, stampsNewestFirst, startedIds, stampedIds } from '../../src/engine/passport.ts';
 import type { QuestionResult, QuizDimension } from '../../src/types.ts';
 import { TestCase, assertEqual, assert, realWorld } from './harness.ts';
 
@@ -75,6 +75,18 @@ export const passportTests: TestCase[] = [
       assert(stampedIds(p, 'world').has('FJI'), 'stamped');
       // A kept record with an emptied list of days is not a start.
       assertEqual(startedIds(sanitizePassport({ 'world:PER': { strong: { capital: ['nope'] }, recent: [] } }), 'world').length, 0, 'no valid day, not started');
+    },
+  },
+  {
+    name: 'Passport: a map’s stamps, the newest first and by name within a day; started places and the other map’s left out',
+    run: () => {
+      const on = (stamped?: string) => ({ strong: { location: ['2026-12-01'] }, recent: [], stamped });
+      const p = { 'world:KEN': on('2026-12-05'), 'world:PER': on('2027-01-02'), 'world:EGY': on('2026-12-20'), 'world:DEU': on('2026-12-20'), 'world:FRA': on(), 'china:CN-YN': on('2026-12-24') };
+      const names: Record<string, string> = { KEN: 'Kenya', PER: 'Peru', EGY: 'Egypt', DEU: 'Germany' };
+      const stamps = stampsNewestFirst(p, 'world', (id) => names[id] ?? id);
+      assertEqual(stamps.map((s) => s.name).join(), 'Peru,Egypt,Germany,Kenya', 'by day, over the new year, then by name (not by code)');
+      assertEqual(JSON.stringify(stamps[0]), JSON.stringify({ id: 'PER', name: 'Peru', day: '2027-01-02' }), 'each with its day');
+      assertEqual(stampsNewestFirst(p, 'china', (id) => id).map((s) => s.id).join(), 'CN-YN', 'per scope');
     },
   },
 ];

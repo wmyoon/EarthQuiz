@@ -99,13 +99,13 @@ test('the place asked about is never covered, every name fits, and nothing moves
   }
 });
 
-test('a right pick: its mark, its name and the time it took, with a tick', async ({ page }) => {
+test('a correct pick: its mark, its name and the time it took, with a tick', async ({ page }) => {
   await ask(page, 'world', 'CAF', WORLD);
   await page.keyboard.press('2');
   await expect(page.locator('.spot-said p')).toHaveText(/^Central African Republic\s*in \d\.\d\ss$/);
   await expect(page.locator('.spot-said .score-chip')).toHaveText(/^(\d+)\1 out of 10, (gold|silver|bronze)\.$/);
   await expect(page.locator('.spot-tick')).toHaveText('✓');
-  await expect(page.getByRole('status').filter({ hasText: 'Right:' })).toHaveText(/^Right: Central African Republic, \d+ out of 10\.$/);
+  await expect(page.getByRole('status').filter({ hasText: 'Correct:' })).toHaveText(/^Correct: Central African Republic, \d+ out of 10\.$/);
 });
 
 test('a double tap on a name doesn’t press Next, which comes up under it, nor one on Next pick a name', async ({ page }) => {

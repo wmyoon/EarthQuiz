@@ -1,5 +1,7 @@
 // A Passport stamp drawn as a postmark (WM, 21 Dec 2026): a ring, the place's name between two rules, and the UTC day it
-// was earned. Shown where a round earns one and in the Passport. The accent's colour: claret, pink in the dark theme.
+// was earned. Shown where a round earns one, in the Passport and on Results. The accent's colour: claret, pink in the dark
+// theme. A region's window draws its other places too (WM, 28 Dec 2026): a started one in the lighter colour, with no day
+// yet, and one not started as a thin dashed ring round its name.
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** "2026-12-20" → "20 DEC". The day is a UTC day already, so it is read as written, never through the local clock. */
@@ -21,8 +23,27 @@ export const postmarkLines = (name: string): string[] => {
 const ROOM = 54;
 const widthOf = (line: string, size: number): number => [...line].reduce((sum, ch) => sum + (ch.charCodeAt(0) > 0x2e7f ? 1.05 : ch === ' ' ? 0.3 : 0.68), 0) * size;
 
-/** `tilt`: a few degrees either way, so a row of stamps looks stamped by hand. Decorative where the text beside it names the place. */
-export const Postmark = ({ name, day, tilt = -6, decorative = false }: { name: string; day: string; tilt?: number; decorative?: boolean }) => {
+/** The tilt of a row's nth stamp: a few degrees either way, so the row looks stamped by hand. */
+const TILTS = [-7, 5, -3, 6, -5];
+export const tiltOf = (n: number): number => TILTS[n % TILTS.length];
+
+/** What a screen reader hears: "France, stamped 2 Dec", "Germany, started", "Malta, not stamped yet". */
+export const postmarkLabel = (name: string, day?: string, started = false): string =>
+  day ? `${name}, stamped ${postmarkDate(day).replace(/[A-Z]+/, (m) => m[0] + m.slice(1).toLowerCase())}` : `${name}, ${started ? 'started' : 'not stamped yet'}`;
+
+type Props = {
+  name: string;
+  /** The UTC day it was stamped. None: it isn't yet. */
+  day?: string;
+  /** With no day: answered well once already. */
+  started?: boolean;
+  tilt?: number;
+  /** Where the text beside it names the place. */
+  decorative?: boolean;
+};
+
+export const Postmark = ({ name, day, started = false, tilt = -6, decorative = false }: Props) => {
+  const bare = !day && !started;
   const lines = postmarkLines(name);
   const two = lines.length > 1;
   const longest = lines.reduce((a, b) => (widthOf(a, 1) >= widthOf(b, 1) ? a : b));
@@ -31,26 +52,32 @@ export const Postmark = ({ name, day, tilt = -6, decorative = false }: { name: s
   const squeeze = (line: string) => (widthOf(line, size) > ROOM ? { textLength: ROOM, lengthAdjust: 'spacingAndGlyphs' as const } : {});
   return (
     <svg
-      className="postmark"
+      className={day ? 'postmark' : `postmark postmark-${started ? 'started' : 'none'}`}
       viewBox="0 0 78 78"
       style={{ transform: `rotate(${tilt}deg)` }}
-      {...(decorative ? { 'aria-hidden': true as const } : { role: 'img', 'aria-label': `${name}, stamped ${postmarkDate(day).replace(/[A-Z]+/, (m) => m[0] + m.slice(1).toLowerCase())}` })}
+      {...(decorative ? { 'aria-hidden': true as const } : { role: 'img', 'aria-label': postmarkLabel(name, day, started) })}
       focusable="false"
     >
       <circle className="postmark-ring" cx="39" cy="39" r="36" />
-      <circle className="postmark-dots" cx="39" cy="39" r="31" />
-      <path className="postmark-rule" d={two ? 'M18 27h42M18 52h42' : 'M14 31h50M14 49h50'} />
-      <text className="postmark-star" x="39" y={two ? 23 : 26}>
-        ★
-      </text>
+      {bare ? null : (
+        <>
+          <circle className="postmark-dots" cx="39" cy="39" r="31" />
+          <path className="postmark-rule" d={two ? 'M18 27h42M18 52h42' : 'M14 31h50M14 49h50'} />
+          <text className="postmark-star" x="39" y={two ? 23 : 26}>
+            ★
+          </text>
+        </>
+      )}
       {lines.map((line, i) => (
         <text key={i} className="postmark-name" x="39" y={two ? 37 + i * 11 : 39 + size * 0.36} style={{ fontSize: size }} {...squeeze(line)}>
           {line}
         </text>
       ))}
-      <text className="postmark-date" x="39" y={two ? 63 : 61} style={{ fontSize: two ? 9 : 11 }}>
-        {postmarkDate(day)}
-      </text>
+      {day ? (
+        <text className="postmark-date" x="39" y={two ? 63 : 61} style={{ fontSize: two ? 9 : 11 }}>
+          {postmarkDate(day)}
+        </text>
+      ) : null}
     </svg>
   );
 };

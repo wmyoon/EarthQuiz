@@ -52,7 +52,8 @@ export const combinedHistory = (history: HistoryEntry[], dailies: Record<string,
 export const historyScore = (h: HistoryEntry): string => {
   if (h.mode === 'bigger') return h.note ?? formatNumber(h.score);
   if (h.outOf) return `${formatNumber(h.marks ?? 0)} out of ${formatNumber(h.outOf)}`;
-  if (h.mode === 'choice') return h.note ?? formatNumber(h.score);
+  // A Quick Pick round from before marks has its count for a score, saved in the words of its day: "7 of 10 right".
+  if (h.mode === 'choice') return h.note?.replace(/ right$/, ' correct') ?? formatNumber(h.score);
   return h.max ? `${formatNumber(h.score)} / ${formatNumber(h.max)}` : formatNumber(h.score);
 };
 

@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import { loadSettings, saveMapChoice, saveSettings } from '../../src/store/progress.ts';
 import { filterOptions } from '../../src/ui/NamePicker.tsx';
-import { postmarkDate, postmarkLines } from '../../src/ui/Postmark.tsx';
+import { postmarkDate, postmarkLabel, postmarkLines } from '../../src/ui/Postmark.tsx';
 import { CUES, DROP, playDrop, setSoundOn } from '../../src/ui/sound.ts';
 import { chooseSurface } from '../../src/surfaces/capability.ts';
 import { reloadOnce, untilReloaded } from '../../src/ui/Recovery.tsx';
@@ -172,6 +172,10 @@ export const uiTests: TestCase[] = [
       assertEqual(postmarkLines('DR Congo').join('|'), 'DR CONGO', 'eight letters stay on one line');
       assertEqual(postmarkLines('Bosnia and Herzegovina').join('|'), 'BOSNIA AND|HERZEGOVINA', 'nearest the middle');
       assertEqual(postmarkLines('Liechtenstein').join('|'), 'LIECHTENSTEIN', 'no space, one line');
+      // What a screen reader hears of each kind: a region's window has all three (WM, 28 Dec 2026).
+      assertEqual(postmarkLabel('France', '2026-12-02'), 'France, stamped 2 Dec', 'stamped');
+      assertEqual(postmarkLabel('Germany', undefined, true), 'Germany, started', 'started');
+      assertEqual(postmarkLabel('Malta'), 'Malta, not stamped yet', 'not yet');
     },
   },
   {

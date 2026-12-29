@@ -177,7 +177,7 @@ const PlaceAnswer = ({ unit, pair, choice, figure, unitName }: Omit<PairProps, '
         {right || choice === unit.id ? (
           <span className={right ? 'pair-tick' : 'pair-tick wrong'}>
             <span aria-hidden="true">{right ? '✓' : '✕'}</span>
-            <span className="sr-only">{right ? 'the right answer' : 'your pick'}</span>
+            <span className="sr-only">{right ? 'the correct answer' : 'your pick'}</span>
           </span>
         ) : null}
       </span>

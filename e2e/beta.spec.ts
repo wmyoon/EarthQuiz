@@ -1097,9 +1097,9 @@ test.describe('beta', () => {
       await page.waitForTimeout(400); // past the double-tap guard on Next
       await page.keyboard.press('Enter');
     }
-    const heading = page.getByRole('heading', { name: /out of 100\. \d+ of 10 right$/ });
+    const heading = page.getByRole('heading', { name: /out of 100\. \d+ of 10 correct$/ });
     await expect(heading).toBeVisible();
-    const right = Number((await heading.getAttribute('aria-label') ?? await heading.innerText()).match(/(\d+) of 10 right/)![1]);
+    const right = Number((await heading.getAttribute('aria-label') ?? await heading.innerText()).match(/(\d+) of 10 correct/)![1]);
     const round = await sentRound(page, api, 'nameit');
     const answers = expectAnswers(round, 10);
     for (const answer of answers) {
@@ -1891,7 +1891,7 @@ test.describe('beta', () => {
     // A section of their own at the top of Results, above the Daily and Level (WM, 9 Dec 2026).
     await expect(page.getByRole('heading', { level: 2, name: 'Level' })).toBeVisible();
     const order = await page.evaluate(() => [...document.querySelectorAll('main h2')].map((h) => h.textContent));
-    expect(order).toEqual(['Leagues', 'World · Daily', 'Level', 'World · skills', 'World · recent rounds']);
+    expect(order).toEqual(['Leagues', 'World · Daily', 'Level', 'World · skills', 'World · stamps', 'World · recent rounds']);
     await expect(page.locator('main')).not.toContainText(/leaderboard/i);
     // The leagues' card (WM, 11 Dec 2026): Start and Join, and how they work behind the ? in its corner. No
     // league yet, so no way to a list of them.
