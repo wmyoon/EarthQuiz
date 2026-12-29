@@ -474,7 +474,9 @@ test('the warm-up is played with a keyboard: the arrow keys turn the globe, Ente
   // The keys come faster than the globe is drawn, a dozen in one picture's time: every one is counted, and the globe
   // turns by all of them in its next picture. Enter guesses the place under the ring as it is drawn, so, as a player
   // looks before guessing, the globe is waited for: pressed before that picture, Enter guesses the place still there.
-  await expect.poll(async () => round(now.lng, (await view(page)).lng), 'every key to the side has turned the globe').toBeCloseTo(east, 0);
+  // (How far it is from where the keys bring it, not how far it has turned: the globe opens on the day's light, and for some
+  // minutes each morning Brazil is half way round it, where a turn of 180 reads as -180.)
+  await expect.poll(async () => round(now.lng + east, (await view(page)).lng), 'every key to the side has turned the globe').toBeCloseTo(0, 0);
   await expect.poll(async () => (await view(page)).lat - now.lat, 'and every key up or down').toBeCloseTo(north, 0);
   await expect(guess(page)).toHaveAttribute('aria-disabled', 'false');
   const { name } = await asked(page);
