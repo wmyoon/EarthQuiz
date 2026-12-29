@@ -3,6 +3,34 @@
 Every release of EarthQuiz to earthquiz.org, newest first. How releases are numbered and recorded:
 [docs/VERSIONING.md](docs/VERSIONING.md).
 
+## 0.9.2 (29 December 2026)
+
+Leagues say who is ahead when players are level. A week level on points and on how close the answers were now goes to
+the quicker total time, where the players shared the place and were listed A to Z. Places in the week under way can
+change for players who are level. Saved progress, the beta terms, the database and the data are as in 0.9.1: nothing
+to migrate.
+
+### Added
+
+- `docs/scoring_explanation.md` says how league positions are worked out, in players' words
+  ([#140](https://github.com/wmyoon/EarthQuiz/pull/140)).
+
+### Changed
+
+- A league's week goes by points, then the closer answers, then the quicker total time over the six days that count.
+  The total shows under the names of the players it separates ([#140](https://github.com/wmyoon/EarthQuiz/pull/140)).
+- Once all seven days are played, the lowest still falls away. Where the lowest are level, as seven perfect days are,
+  it is now the slowest, where it was the latest, so a quick Sunday counts
+  ([#140](https://github.com/wmyoon/EarthQuiz/pull/140)).
+- Players with the same time too share the place, shown as 1= in both of a league's tables and read aloud as "joint
+  1st". They are listed by who joined the league first, not A to Z
+  ([#140](https://github.com/wmyoon/EarthQuiz/pull/140)).
+
+### Fixed
+
+- The line about your league under a Daily's result could say "quicker" where the closer answers had settled the place
+  ([#140](https://github.com/wmyoon/EarthQuiz/pull/140)).
+
 ## 0.9.1 (29 December 2026)
 
 Every stamp you have earned is now a drawing you can look through: in a row on Results, in a row on the Passport, and
