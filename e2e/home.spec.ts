@@ -134,6 +134,14 @@ test('the logo and the site’s name open Home, the screen with the globe; the G
   await logo(page).click();
   await expect(page).toHaveURL(/#\/home$/);
   await expect(globe(page)).toBeVisible();
+  // Its left edge is the Daily's, on a phone and in a wide window, and the "beta" mark after it is whole (WM, 29 Dec 2026).
+  const asOpened = page.viewportSize()!;
+  const left = async (part: string) => (await page.locator(part).boundingBox())!.x;
+  for (const width of [320, 375, 1280, asOpened.width]) {
+    await page.setViewportSize({ width, height: asOpened.height });
+    await expect.poll(async () => Math.abs((await left('.site-bar .wordmark')) - (await left('.daily-card'))), `in line at ${width}`).toBeLessThanOrEqual(1);
+    expect(await page.locator('.site-title').evaluate((el) => el.scrollWidth > el.clientWidth), `the mark is whole at ${width}`).toBe(false);
+  }
 
   // World or 中国 keeps the page: 中国's Home, its own Daily (five questions too), and China turned to the front.
   await page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /China/ }).click();

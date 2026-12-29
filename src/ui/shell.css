@@ -223,19 +223,18 @@ html[data-in-round] .tab-bar {
   border-radius: 50%;
   display: block;
 }
-/* The name with the globe as its Q (ui/Wordmark.tsx), on Games and Home: the globe is 40 px, as the logo is elsewhere. On
-   a narrower phone it gives way, so the "beta" mark, World / 中国 and the gear keep their room; under 360 px there was
-   never room for the mark. */
+/* The name with the globe as its Q (ui/Wordmark.tsx), on Games and Home: size and place are WM's choice (29 Dec 2026), its
+   left edge in line with the Daily's. On the narrowest phones it gives way, so the "beta" mark, World / 中国 and the gear
+   keep their room. */
 .wordmark {
   display: block;
   flex: none;
-  width: min(176px, 100vw - 207px);
+  width: min(128px, 100vw - 212px);
   height: auto;
 }
-@media (max-width: 359px) {
-  .wordmark {
-    width: calc(100vw - 175px);
-  }
+/* The page's own 1rem, less the bar's own padding (.site-bar), which grows with the window. */
+.site-wordmark:has(.wordmark) {
+  margin-left: calc(1rem - clamp(0.5rem, 1.6vw, 1.4rem));
 }
 .wordmark-ink {
   fill: var(--color-wordmark);
