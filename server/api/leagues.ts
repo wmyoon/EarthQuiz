@@ -63,8 +63,9 @@ const shownMembers = async (ctx: Ctx, leagueId: number, meId: string | null): Pr
 type PostRow = { player_id: string; scope: Scope; day: string; score: number; per_question: string; tenths: number | null };
 
 /**
- * Everyone's Dailies this week, as a league shows them. A time is sent only where it is shown: on a perfect day, and
- * for players level on both marks and exact score, whose places it settles.
+ * Everyone's Dailies this week, as a league shows them. A time is sent only where it is shown: today's on a perfect day,
+ * and today's or the week's total for players level on both marks and exact score, whose places it settles. `rows` are in
+ * the order the players joined, which is how those who share a place are listed.
  */
 const leagueScores = (rows: PostRow[], scope: Scope, monday: string, today: string): { today: LeagueDay[]; week: LeagueWeek[] } => {
   const posts = rows
@@ -73,21 +74,28 @@ const leagueScores = (rows: PostRow[], scope: Scope, monday: string, today: stri
       const answers = (JSON.parse(row.per_question) as number[]).map(markOf);
       return { playerId: row.player_id, day: row.day, exact: row.score, answers, marks: answers.reduce((sum, mark) => sum + mark, 0), tenths: row.tenths };
     });
+  type Level = { playerId: string; marks: number; exact: number };
+  const isLevel = (all: Level[], one: Level): boolean => all.some((other) => other.playerId !== one.playerId && other.marks === one.marks && other.exact === one.exact);
+  const seconds = (tenths: number | null, shown: boolean): { seconds?: number } => (tenths !== null && shown ? { seconds: Math.round(tenths / 10) } : {});
   const now = posts.filter((post) => post.day === today);
-  const level = (post: (typeof now)[number]): boolean => now.some((other) => other.playerId !== post.playerId && other.marks === post.marks && other.exact === post.exact);
-  const week = Array.from({ length: DAYS_IN_WEEK }, (_, at) => addDays(monday, at));
+  const dates = Array.from({ length: DAYS_IN_WEEK }, (_, at) => addDays(monday, at));
+  const weeks = [...new Set(posts.map((post) => post.playerId))].map((playerId) => {
+    const days = dates.map((date) => posts.find((post) => post.playerId === playerId && post.day === date) ?? null);
+    const week = weekOf(days);
+    // The days that count, added in tenths and rounded once; null if any of them has no time.
+    const tenths = days.reduce<number | null>((sum, day, at) => (!day || at === week.dropped ? sum : sum === null || day.tenths === null ? null : sum + day.tenths), 0);
+    return { tenths, week: { playerId, ...week, days: days.map((day) => day?.marks ?? null) } };
+  });
+  const totals = weeks.map(({ week }) => week);
   return {
-    today: now.map(({ playerId, marks, exact, answers, tenths, ...post }) => ({
-      playerId,
-      marks,
-      exact,
-      answers,
-      ...(tenths !== null && (marks >= DAILY_MARKS || level({ playerId, marks, exact, answers, tenths, ...post })) ? { seconds: Math.round(tenths / 10) } : {}),
+    today: now.map((post) => ({
+      playerId: post.playerId,
+      marks: post.marks,
+      exact: post.exact,
+      answers: post.answers,
+      ...seconds(post.tenths, post.marks >= DAILY_MARKS || isLevel(now, post)),
     })),
-    week: [...new Set(posts.map((post) => post.playerId))].map((playerId) => {
-      const days = week.map((day) => posts.find((post) => post.playerId === playerId && post.day === day) ?? null);
-      return { playerId, ...weekOf(days), days: days.map((day) => day?.marks ?? null) };
-    }),
+    week: weeks.map(({ tenths, week }) => ({ ...week, ...seconds(tenths, isLevel(totals, week)) })),
   };
 };
 
@@ -102,12 +110,12 @@ export const leagueView = async (ctx: Ctx, league: LeagueRow, playerId: string):
     .bind(league.id, seenSince(ctx), playerId)
     .all<{ id: string; name: string; name_kind: string; reported: number }>();
   // One read for both tables and both Dailies: at most 50 players' seven days, by the scores' own key (CROSS JOIN: the
-  // members first). The five answers' own times are added in tenths, as the phone adds them, and only for today.
+  // members first). The five answers' own times are added in tenths, as the phone adds them.
   const posts = await ctx.db
     .prepare(
       'SELECT s.player_id, s.scope, s.day, s.score, s.per_question, ' +
-        "CASE WHEN s.day = ?3 THEN (SELECT SUM(CAST(ROUND(json_extract(answer.value, '$.seconds') * 10) AS INTEGER)) FROM json_each(s.answers) AS answer) END AS tenths " +
-        "FROM league_members m CROSS JOIN daily_scores s ON s.player_id = m.player_id AND s.scope IN ('world', 'china') AND s.day BETWEEN ?2 AND ?3 WHERE m.league_id = ?1",
+        "(SELECT SUM(CAST(ROUND(json_extract(answer.value, '$.seconds') * 10) AS INTEGER)) FROM json_each(s.answers) AS answer) AS tenths " +
+        "FROM league_members m CROSS JOIN daily_scores s ON s.player_id = m.player_id AND s.scope IN ('world', 'china') AND s.day BETWEEN ?2 AND ?3 WHERE m.league_id = ?1 ORDER BY m.joined_at, m.player_id",
     )
     .bind(league.id, monday, today)
     .all<PostRow>();

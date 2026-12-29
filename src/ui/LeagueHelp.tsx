@@ -11,8 +11,8 @@ import './beta.css';
 
 /** The example's players: one of them is you. */
 const EXAMPLE: LeagueRow[] = [
-  { by: 'today', playerId: 'friend', name: 'Bold Otter', rank: 1, marks: 42, closer: false, answers: [10, 10, 6, 8, 8], seconds: null },
-  { by: 'today', playerId: 'you', name: 'Amber Heron', rank: 2, marks: 39, closer: false, answers: [10, 9, 10, 4, 6], seconds: null },
+  { by: 'today', playerId: 'friend', name: 'Bold Otter', rank: 1, joint: false, marks: 42, closer: false, quicker: false, answers: [10, 10, 6, 8, 8], seconds: null },
+  { by: 'today', playerId: 'you', name: 'Amber Heron', rank: 2, joint: false, marks: 39, closer: false, quicker: false, answers: [10, 9, 10, 4, 6], seconds: null },
 ];
 
 const Steps = () => (

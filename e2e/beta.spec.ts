@@ -2032,8 +2032,8 @@ test.describe('beta', () => {
     await expect(week.locator('tbody th')).toHaveText(['Quiet Lynx 58', 'Bold Otter 31', 'You', 'Sunny Koala 14']);
     await expect(week.locator('tbody tr').nth(0).locator('td')).toHaveText(['1', '36', '20, not counted', '38', '41', '35', '32', '32', '214']);
     await expect(week.locator('s')).toHaveText(['20']);
-    await expect(rules).toContainText('This week: each player’s best six days count.');
-    await expect(rules).not.toContainText('A perfect day'); // the time never decides a week
+    await expect(rules).toContainText('This week: each player’s best six days count, for points and time.');
+    await expect(rules).not.toContainText('A perfect day'); // that line is about today's time
     for (const [width, height] of [[390, 664], [375, 548], [320, 568]]) {
       await page.setViewportSize({ width, height });
       const table = await week.evaluate((el) => ({ over: document.documentElement.scrollWidth - innerWidth, cut: [...el.querySelectorAll('td, thead th')].filter((cell) => cell.scrollWidth > cell.clientWidth + 1 && !cell.querySelector('.sr-only')).length }));
@@ -2051,6 +2051,44 @@ test.describe('beta', () => {
     await expect(page).toHaveURL(/#\/results\/world$/);
     expect(api.count('DELETE', '/api/league/FRND42/me')).toBe(1);
     expect(api.calls.filter((c) => c.path.startsWith('/api/board'))).toEqual([]);
+  });
+
+  test('a league: players level for the week go by their total time, and share the place as 1= if that is level too', async ({ page }) => {
+    await seedJoined(page);
+    await mockApi(page, { leagues: [FRIDAY] });
+    const day = (playerId: string, marks: number, exact: number, seconds?: number) => ({ playerId, marks, exact, days: [marks, null, null, null, null, null, null], dropped: null, ...(seconds === undefined ? {} : { seconds }) });
+    // World: two perfect Mondays, the quicker first. 中国: the same time too, in the order sent, which isn't A to Z.
+    const two = (stork: number) => [day('8', 50, 25_000, 22), day('7', 50, 25_000, stork), day('42', 44, 22_300)];
+    await page.route('**/api/league/FRND42', (route) =>
+      route.fulfill({
+        json: {
+          ...FRIDAY,
+          players: [{ playerId: '42', name: 'Amber Heron 27' }, { playerId: '7', name: 'Clever Stork 18' }, { playerId: '8', name: 'Mighty Hedgehog' }, { playerId: '9', name: 'Sunny Koala 14' }],
+          day: TODAY,
+          today: { world: [], china: [] },
+          week: { world: two(42).reverse(), china: two(22) },
+        },
+      }),
+    );
+    await page.goto('/#/league/world/FRND42');
+    await page.getByRole('group', { name: 'Which scores' }).getByRole('button', { name: 'This week' }).click();
+    const settled = page.getByRole('table', { name: 'Friday quiz: World this week' });
+    await expect(settled.locator('tbody th')).toHaveText([/^Mighty Hedgehog.*total time 0:22$/, /^Clever Stork 18.*total time 0:42$/, 'You', 'Sunny Koala 14']);
+    await expect(settled.locator('tbody td:first-child')).toHaveText(['1', '2', '3', 'no place yet']);
+    await shoot(page, 'league-week-time');
+    await page.goto('/#/league/china/FRND42');
+    await page.getByRole('group', { name: 'Which scores' }).getByRole('button', { name: 'This week' }).click();
+    const week = page.getByRole('table', { name: 'Friday quiz: 中国 this week' });
+    await expect(week.locator('tbody th')).toHaveText([/^Mighty Hedgehog/, /^Clever Stork 18/, 'You', 'Sunny Koala 14']);
+    await expect(week.locator('tbody td:first-child')).toHaveText(['1=joint 1st', '1=joint 1st', '3', 'no place yet']);
+    await expect(page.locator('.league-rules')).toContainText('Still level: the quicker total time ranks higher. The same time shares the place, shown as 1=.');
+    for (const [width, height] of [[390, 664], [320, 568]]) {
+      await page.setViewportSize({ width, height });
+      const place = await week.locator('tbody td:first-child [aria-hidden]').first().evaluate((el) => ({ over: document.documentElement.scrollWidth - innerWidth, lines: el.getClientRects().length, inside: el.getBoundingClientRect().right <= el.parentElement!.getBoundingClientRect().right }));
+      expect(place, `${width} × ${height}`).toEqual({ over: 0, lines: 1, inside: true });
+    }
+    expect(await axeViolations(page)).toEqual([]);
+    await shoot(page, 'league-shared-place');
   });
 
   test('a league: an invitation says where to enter the code; a finished Daily is in it without being asked', async ({ page }) => {
