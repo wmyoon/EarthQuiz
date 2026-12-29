@@ -3,6 +3,30 @@
 Every release of EarthQuiz to earthquiz.org, newest first. How releases are numbered and recorded:
 [docs/VERSIONING.md](docs/VERSIONING.md).
 
+## 0.10.0 (29 December 2026)
+
+EarthQuiz has a new logo: its name, with the globe and pin as the Q. The welcome says what joining shares in friendlier
+words. What EarthQuiz records has not changed, so nobody is asked to agree again. Saved progress, the beta terms, the
+database and the data are as in 0.9.2: nothing to migrate.
+
+### Changed
+
+- The new logo takes the place of the round one and the name beside it: at the top of Games and Home, of the public
+  pages, and of the page a copy shows once its account has moved. It is in line with the Daily under it, and light in
+  dark mode. Learn, Results and Passport keep the round logo beside their own titles, and the app's icon is the same
+  ([#144](https://github.com/wmyoon/EarthQuiz/pull/144)).
+- The welcome, and a league's invitation, now say "By joining, you agree to share how you play with EarthQuiz, to help
+  make it better" ([#144](https://github.com/wmyoon/EarthQuiz/pull/144)).
+- The picture shown when a link to EarthQuiz is shared has the new logo. Apps that keep a copy of a link's picture can
+  show the old one for a while ([#145](https://github.com/wmyoon/EarthQuiz/pull/145)).
+
+### Fixed
+
+- On the narrowest phones, 320 px wide, the "beta" mark beside the name was cut off
+  ([#144](https://github.com/wmyoon/EarthQuiz/pull/144)).
+- A browser test of the globe's keys no longer fails for a few minutes each morning
+  ([#141](https://github.com/wmyoon/EarthQuiz/pull/141)).
+
 ## 0.9.2 (29 December 2026)
 
 Leagues say who is ahead when players are level. A week level on points and on how close the answers were now goes to
