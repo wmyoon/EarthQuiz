@@ -406,9 +406,10 @@ export const Welcome = ({
               </a>
             </p>
           ) : (
+            // The agreement's words are WM's choice (29 Dec 2026): "collecting data on how you play" sounded scary.
             <p className="welcome-terms">
-              By joining the beta test, you agree to the app
-              collecting data on how you play.{" "}
+              By joining, you agree to share how you play with EarthQuiz, to
+              help make it better.{" "}
               <a href="#/beta" onClick={() => policyLink("welcome")}>
                 Data policy
               </a>

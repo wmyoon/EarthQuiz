@@ -124,7 +124,7 @@ test('a copy whose account is played from the Home Screen says so as it opens, a
   // The way back, for someone whose app has gone, with how far this copy's progress goes.
   await expect(instead(page)).toHaveText('Play here insteadOnly if the app is no longer on your Home Screen. This copy has your progress up to 26 December.Play here');
   // The app's own page: its bar, and no tabs, World and China switch or gear. Nothing on it leads anywhere.
-  await expect(page.locator('header.site-bar')).toHaveText('EarthQuiz');
+  await expect(page.locator('header.site-bar').getByRole('img', { name: 'EarthQuiz' })).toBeVisible();
   await expect(tabs(page)).toHaveCount(0);
   await expect(page.getByRole('link')).toHaveCount(0);
   await expect(page.getByRole('button')).toHaveText(['Play here']);

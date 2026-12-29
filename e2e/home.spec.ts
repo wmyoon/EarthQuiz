@@ -124,18 +124,24 @@ test('the logo and the site’s name open Home, the screen with the globe; the G
   await expect(tabs(page).locator('.tab-dot')).toHaveCount(1);
   await expect(logo(page)).toHaveAttribute('aria-current', 'page');
 
-  // The Games tab opens the games; from there the name beside the logo opens Home too.
+  // The Games tab opens the games; from there the name, with the globe as its Q (WM, 29 Dec 2026), opens Home too.
   await tabs(page).getByRole('link', { name: /^Games/ }).click();
   await expect(page).toHaveURL(/#\/$/);
   await expect(page.getByRole('navigation', { name: 'Games' })).toBeVisible();
-  const name = page.locator('.site-bar .site-name');
-  await expect(name).toHaveText('EarthQuiz');
-  // Tall enough for a finger, and a keyboard meets the link once (the logo), not twice.
-  expect((await name.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  await expect(name).toHaveAttribute('tabindex', '-1');
-  await name.click();
+  await expect(logo(page).locator('.wordmark')).toBeVisible();
+  // Tall enough for a finger.
+  expect((await logo(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await logo(page).click();
   await expect(page).toHaveURL(/#\/home$/);
   await expect(globe(page)).toBeVisible();
+  // Its left edge is the Daily's, on a phone and in a wide window, and the "beta" mark after it is whole (WM, 29 Dec 2026).
+  const asOpened = page.viewportSize()!;
+  const left = async (part: string) => (await page.locator(part).boundingBox())!.x;
+  for (const width of [320, 375, 1280, asOpened.width]) {
+    await page.setViewportSize({ width, height: asOpened.height });
+    await expect.poll(async () => Math.abs((await left('.site-bar .wordmark')) - (await left('.daily-card'))), `in line at ${width}`).toBeLessThanOrEqual(1);
+    expect(await page.locator('.site-title').evaluate((el) => el.scrollWidth > el.clientWidth), `the mark is whole at ${width}`).toBe(false);
+  }
 
   // World or 中国 keeps the page: 中国's Home, its own Daily (five questions too), and China turned to the front.
   await page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /China/ }).click();

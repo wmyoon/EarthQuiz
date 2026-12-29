@@ -189,6 +189,7 @@ src/
     useLoad.ts             something loaded from the beta's API for a screen
     SoundToggle.tsx, sound.ts, Segmented.tsx (one of a few choices), Switch.tsx (on or off), Icon.tsx, MetricIcon.tsx, people.tsx, column.ts, theme.ts
     beta.css, dial.css, estimate-scale.css   the beta's windows and leagues, the dial, and the scale; logo.webp, the logo
+    Wordmark.tsx           the name with the globe and pin as its Q, on Games, Home and the public pages
     SettingRow.tsx         a row of Settings: a name, a line about it and its control, or a row pressed whole, with an arrow
     FourNames.tsx          four names to pick one from (Quick Pick, Capital Flight)
     LevelChoice.tsx        a game's difficulties, each with its line, to choose one: in the window before a round, and in the list Games opens

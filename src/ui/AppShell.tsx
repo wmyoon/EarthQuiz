@@ -21,6 +21,7 @@ import { pinpointTier } from '../store/difficulty';
 import { loadDaily, loadSettings, loadStore } from '../store/progress';
 import logoUrl from './logo.webp';
 import { untilReloaded } from './Recovery';
+import { Wordmark } from './Wordmark';
 
 // On the league pages only, so it isn't in what Home loads.
 const LeagueHelp = lazy(() => import('./LeagueHelp').then(untilReloaded).then((m) => ({ default: m.LeagueHelp })));
@@ -211,6 +212,8 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
   const inGame = GAME_SCREENS.includes(route.name);
   // Games, but for a Daily picked on Results' calendar, which leads back to it.
   const gameBack: Route = route.name === 'daily' ? routeBeforeDaily(scope) : { name: 'home', scope };
+  // Games and Home are titled with the site's own name.
+  const named = route.name === 'home' || route.name === 'front';
   // Opened from another screen and nothing on them depends on the map: the arrow beside their title, and no World / 中国
   // switch (WM, 16 and 17 Dec 2026). No gear either: the data policy can be read before joining, with nothing to set yet.
   // About is read from Settings, and its arrow leads back there (WM, 26 Dec 2026).
@@ -230,9 +233,10 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
             ←
           </a>
         ) : (
-          // The logo opens Home, the screen with the globe (WM, 22 Dec 2026); the Games tab opens the games.
+          // The logo opens Home, the screen with the globe (WM, 22 Dec 2026); the Games tab opens the games. On those two
+          // it is the whole name, with the globe as its Q (WM, 29 Dec 2026).
           <a className="site-wordmark" href={routeHash({ name: 'front', scope })} aria-label="EarthQuiz, Home" aria-current={route.name === 'front' ? 'page' : undefined}>
-            <Logo />
+            {named ? <Wordmark /> : <Logo />}
           </a>
         )}
         {/* Long titles step down a size on narrow phones so they aren't cut off; the rest
@@ -250,18 +254,10 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
             {screenTitle(route)}
           </BackTitle>
         ) : (
-          <p className={route.name === 'home' || route.name === 'front' ? 'site-title site-title-home' : screenTitle(route).length > 12 ? 'site-title site-title-long' : 'site-title'}>
-            {/* The site's name opens Home too, as the logo beside it does (WM, 22 Dec 2026). For a finger or a mouse only:
-                a keyboard and a screen reader have the logo's link, so the same link is not met twice. */}
-            {route.name === 'home' || route.name === 'front' ? (
-              <a className="site-name" href={routeHash({ name: 'front', scope })} tabIndex={-1} aria-hidden="true">
-                {screenTitle(route)}
-              </a>
-            ) : (
-              <span aria-hidden="true">{screenTitle(route)}</span>
-            )}
+          <p className={named ? 'site-title site-title-home' : screenTitle(route).length > 12 ? 'site-title site-title-long' : 'site-title'}>
+            {named ? null : <span aria-hidden="true">{screenTitle(route)}</span>}
             {/* Games and Home only, in builds with the beta test (WM, 9 Dec 2026): a "beta" mark that opens Settings, where the beta test's parts are. */}
-            {(route.name === 'home' || route.name === 'front') && BETA_ON ? (
+            {named && BETA_ON ? (
               <a className="beta-mark" href={routeHash({ name: 'settings', scope })} aria-label="The beta test">
                 beta
               </a>
