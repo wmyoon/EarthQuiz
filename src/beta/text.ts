@@ -67,6 +67,7 @@ export const LEAGUE_HELP = {
   /** Under a league's tables (board S4 of the Daily audit): what settles a tie, and what the week counts. */
   closer: 'Level on points: the closer answers rank higher.',
   time: 'A perfect day shows its time. Of two, the quicker ranks higher.',
+  shared: 'Still level: you share the place, shown as 1=. The quicker player over the week is listed first.',
   six: 'This week: each player’s best six days count.',
 } as const;
 

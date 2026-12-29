@@ -2053,6 +2053,37 @@ test.describe('beta', () => {
     expect(api.calls.filter((c) => c.path.startsWith('/api/board'))).toEqual([]);
   });
 
+  test('a league: players level for the week share the place as 1=, in the order the server sends them', async ({ page }) => {
+    await seedJoined(page);
+    await mockApi(page, { leagues: [FRIDAY] });
+    const day = (playerId: string, marks: number, exact: number) => ({ playerId, marks, exact, days: [marks, null, null, null, null, null, null], dropped: null });
+    // Two perfect Mondays, the quicker first: the other way round from A to Z.
+    await page.route('**/api/league/FRND42', (route) =>
+      route.fulfill({
+        json: {
+          ...FRIDAY,
+          players: [{ playerId: '42', name: 'Amber Heron 27' }, { playerId: '7', name: 'Clever Stork 18' }, { playerId: '8', name: 'Mighty Hedgehog' }, { playerId: '9', name: 'Sunny Koala 14' }],
+          day: TODAY,
+          today: { world: [], china: [] },
+          week: { world: [], china: [day('8', 50, 25_000), day('7', 50, 25_000), day('42', 44, 22_300)] },
+        },
+      }),
+    );
+    await page.goto('/#/league/china/FRND42');
+    await page.getByRole('group', { name: 'Which scores' }).getByRole('button', { name: 'This week' }).click();
+    const week = page.getByRole('table', { name: 'Friday quiz: 中国 this week' });
+    await expect(week.locator('tbody th')).toHaveText(['Mighty Hedgehog', 'Clever Stork 18', 'You', 'Sunny Koala 14']);
+    await expect(week.locator('tbody td:first-child')).toHaveText(['1=joint 1st', '1=joint 1st', '3', 'no place yet']);
+    await expect(page.locator('.league-rules')).toContainText('Still level: you share the place, shown as 1=.');
+    for (const [width, height] of [[390, 664], [320, 568]]) {
+      await page.setViewportSize({ width, height });
+      const place = await week.locator('tbody td:first-child [aria-hidden]').first().evaluate((el) => ({ over: document.documentElement.scrollWidth - innerWidth, lines: el.getClientRects().length, inside: el.getBoundingClientRect().right <= el.parentElement!.getBoundingClientRect().right }));
+      expect(place, `${width} × ${height}`).toEqual({ over: 0, lines: 1, inside: true });
+    }
+    expect(await axeViolations(page)).toEqual([]);
+    await shoot(page, 'league-shared-place');
+  });
+
   test('a league: an invitation says where to enter the code; a finished Daily is in it without being asked', async ({ page }) => {
     await page.addInitScript(() => {
       Object.defineProperty(navigator, 'share', { configurable: true, value: async (data: { text: string }) => void ((window as unknown as { shared: string }).shared = data.text) });

@@ -64,7 +64,9 @@ type PostRow = { player_id: string; scope: Scope; day: string; score: number; pe
 
 /**
  * Everyone's Dailies this week, as a league shows them. A time is sent only where it is shown: on a perfect day, and
- * for players level on both marks and exact score, whose places it settles.
+ * for players level on both marks and exact score, whose places it settles. The week's players come the quicker first, by
+ * the days that count: that is the order the app lists those who share a place in (WM, 29 Dec 2026), and no time is sent.
+ * `rows` are in the order the players joined, which is left to settle the rest.
  */
 const leagueScores = (rows: PostRow[], scope: Scope, monday: string, today: string): { today: LeagueDay[]; week: LeagueWeek[] } => {
   const posts = rows
@@ -84,10 +86,15 @@ const leagueScores = (rows: PostRow[], scope: Scope, monday: string, today: stri
       answers,
       ...(tenths !== null && (marks >= DAILY_MARKS || level({ playerId, marks, exact, answers, tenths, ...post })) ? { seconds: Math.round(tenths / 10) } : {}),
     })),
-    week: [...new Set(posts.map((post) => post.playerId))].map((playerId) => {
-      const days = week.map((day) => posts.find((post) => post.playerId === playerId && post.day === day) ?? null);
-      return { playerId, ...weekOf(days), days: days.map((day) => day?.marks ?? null) };
-    }),
+    week: [...new Set(posts.map((post) => post.playerId))]
+      .map((playerId) => {
+        const days = week.map((day) => posts.find((post) => post.playerId === playerId && post.day === day) ?? null);
+        const counted = weekOf(days);
+        const tenths = days.reduce((sum, day, at) => (day && at !== counted.dropped ? sum + (day.tenths ?? Infinity) : sum), 0);
+        return { tenths, row: { playerId, ...counted, days: days.map((day) => day?.marks ?? null) } };
+      })
+      .sort((a, b) => (a.tenths === b.tenths ? 0 : a.tenths - b.tenths))
+      .map(({ row }) => row),
   };
 };
 
@@ -102,12 +109,12 @@ export const leagueView = async (ctx: Ctx, league: LeagueRow, playerId: string):
     .bind(league.id, seenSince(ctx), playerId)
     .all<{ id: string; name: string; name_kind: string; reported: number }>();
   // One read for both tables and both Dailies: at most 50 players' seven days, by the scores' own key (CROSS JOIN: the
-  // members first). The five answers' own times are added in tenths, as the phone adds them, and only for today.
+  // members first). The five answers' own times are added in tenths, as the phone adds them.
   const posts = await ctx.db
     .prepare(
       'SELECT s.player_id, s.scope, s.day, s.score, s.per_question, ' +
-        "CASE WHEN s.day = ?3 THEN (SELECT SUM(CAST(ROUND(json_extract(answer.value, '$.seconds') * 10) AS INTEGER)) FROM json_each(s.answers) AS answer) END AS tenths " +
-        "FROM league_members m CROSS JOIN daily_scores s ON s.player_id = m.player_id AND s.scope IN ('world', 'china') AND s.day BETWEEN ?2 AND ?3 WHERE m.league_id = ?1",
+        "(SELECT SUM(CAST(ROUND(json_extract(answer.value, '$.seconds') * 10) AS INTEGER)) FROM json_each(s.answers) AS answer) AS tenths " +
+        "FROM league_members m CROSS JOIN daily_scores s ON s.player_id = m.player_id AND s.scope IN ('world', 'china') AND s.day BETWEEN ?2 AND ?3 WHERE m.league_id = ?1 ORDER BY m.joined_at, m.player_id",
     )
     .bind(league.id, monday, today)
     .all<PostRow>();

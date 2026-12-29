@@ -453,7 +453,7 @@ export type League = LeagueSummary & {
   /** The day "today" is on the server (UTC). */
   day: string;
   today: Record<Scope, LeagueDay[]>;
-  week: Record<Scope, LeagueWeek[]>;
+  week: Record<Scope, LeagueWeek[]>; // of players level on marks and exact score, the quicker over the days that count comes first; no time is sent
 };
 /**
  * A member's Daily, today. `answers`: each answer's marks, 0 to 10, in order; never what was answered. `exact`: the

@@ -2,7 +2,8 @@
 // there are two for each of World and 中国 (board S4 of the Daily audit): today's Daily, with a medal for each answer,
 // and the week, each player's best six days. Both go by marks, then by the exact score: of two rows with the same marks
 // the closer answers rank higher, and that row says so. Only today's goes on to the time, the quicker first (the week
-// never does: one quick day shouldn't decide it). Rows still level share a place.
+// never does: one quick day shouldn't decide it). Rows still level share a place, shown as "1=", in the order the server
+// sends them: the quicker first (WM, 29 Dec 2026; it was A to Z, which looked like a ranking and always favoured one name).
 import type { League, LeagueDay, LeagueSummary, LeagueWeek, Scope } from '../api/contract';
 
 type Placed = {
@@ -10,6 +11,8 @@ type Placed = {
   name: string;
   /** Null without a score. */
   rank: number | null;
+  /** Shares its place with another row: the table shows "1=". */
+  joint: boolean;
   /** The marks the places go by; null without a score. */
   marks: number | null;
   /** Placed above a row with the same marks, by the exact score. */
@@ -27,21 +30,22 @@ type Players = League['players'];
 
 const level = (a: Score, b: Score): boolean => a.marks === b.marks && a.exact === b.exact && a.seconds === b.seconds;
 
-/** Everyone in the league with their score, if any: best first, then those without one, by name. */
-const placed = <S extends Score>(players: Players, scores: S[]): Array<{ player: Players[number]; score: S | null; place: Pick<Placed, 'rank' | 'marks' | 'closer'> }> => {
+/** Everyone in the league with their score, if any: best first, level ones as sent, then those without one, by name. */
+const placed = <S extends Score>(players: Players, scores: S[]): Array<{ player: Players[number]; score: S | null; place: Pick<Placed, 'rank' | 'joint' | 'marks' | 'closer'> }> => {
   const own = new Map(scores.map((score) => [score.playerId, score]));
+  const sent = new Map(scores.map((score, at) => [score.playerId, at]));
   return players
     .map((player) => ({ player, score: own.get(player.playerId) ?? null }))
     .sort((a, b) => {
-      const name = a.player.name.localeCompare(b.player.name);
-      if (!a.score || !b.score) return Number(b.score !== null) - Number(a.score !== null) || name;
-      return b.score.marks - a.score.marks || b.score.exact - a.score.exact || (a.score.seconds ?? Infinity) - (b.score.seconds ?? Infinity) || name;
+      if (!a.score || !b.score) return Number(b.score !== null) - Number(a.score !== null) || a.player.name.localeCompare(b.player.name);
+      return b.score.marks - a.score.marks || b.score.exact - a.score.exact || (a.score.seconds ?? Infinity) - (b.score.seconds ?? Infinity) || sent.get(a.score.playerId)! - sent.get(b.score.playerId)!;
     })
     .map(({ player, score }, _, rows) => ({
       player,
       score,
       place: {
         rank: score && rows.findIndex((row) => row.score && level(row.score, score)) + 1,
+        joint: score !== null && rows.some((row) => row.score && row.score !== score && level(row.score, score)),
         marks: score && score.marks,
         closer: score !== null && rows.some((row) => row.score && row.score.marks === score.marks && row.score.exact < score.exact),
       },
@@ -90,9 +94,8 @@ export const placeLine = (rows: LeagueRow[], me: string): string | null => {
   if (!mine || mine.rank === null || mine.marks === null) return null;
   const played = playedIn(rows);
   if (played === 1) return `First to finish ${when}.`;
-  const shared = rows.filter((row) => row.rank === mine.rank).length > 1;
-  const place = `${shared ? 'Joint ' : ''}${ordinal(mine.rank)} of ${played} ${when}.`;
-  const next = shared ? undefined : rows[at + 1];
+  const place = `${mine.joint ? 'Joint ' : ''}${ordinal(mine.rank)} of ${played} ${when}.`;
+  const next = mine.joint ? undefined : rows[at + 1];
   if (!next || next.marks !== mine.marks) return place;
   // The next row has the same marks: closer answers settled it, or (today only) the quicker time.
   const settled = mine.by === 'today' && next.by === 'today' && mine.seconds !== null && next.seconds !== null ? 'quicker' : 'closer';

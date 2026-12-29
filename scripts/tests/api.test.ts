@@ -1065,6 +1065,8 @@ export const apiTests = [
       equal(today.get(b.id)!.seconds, 42, 'the five answers\' own times (41.5 s), in whole seconds');
       equal(today.get(c.id), { playerId: c.id, marks: marksOfDay(cPost.perQuestion), exact: cPost.score, answers: cPost.perQuestion.map((s) => Math.floor(s / 500)) }, 'any other day: marks, and no time');
       equal([monday.day, monday.today.china], [dayOf(0), []], 'the day, and nobody in 中国 yet');
+      equal(monday.week.world.filter((r) => r.exact === 25_000).map((r) => r.playerId), [b.id, a.id], 'level for the week: the quicker first, though A joined first');
+      check(monday.week.world.every((r) => !('seconds' in r) && !('tenths' in r)), 'the week never sends a time');
       check(!/"input"|"text"|"point"|pickedId|hintUsed/.test(JSON.stringify(monday)), 'never what was answered');
 
       // Tuesday: B and C level on marks and on the exact score, short of perfect: only they show a time.

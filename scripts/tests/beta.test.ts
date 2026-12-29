@@ -1495,6 +1495,9 @@ export const betaTests = [
         [5, 'ed', 95, false],
         [null, 'fay', null, false],
       ], 'the quicker first; the same second shares a place');
+      same(settled.map((r) => r.joint), [false, false, true, true, false, false], 'only a shared place is joint ("3=")');
+      const swapped = leagueTable({ players, today: { world: [], china: [timed[3], timed[2]] }, week: { world: [], china: [] } }, 'china', 'today');
+      same(swapped.slice(0, 2).map((r) => [r.rank, r.name]), [[1, 'di'], [1, 'cy']], 'level rows stay in the order they were sent, not A to Z');
       same(leagueTable({ players, today: { world, china: [] }, week: { world: [], china: [] } }, 'china', 'today').every((r) => r.marks === null), true, 'World’s scores are not 中国’s');
 
       same(placeLine(table, 'bo'), '1st of 4 today.', 'the place');
@@ -1533,6 +1536,10 @@ export const betaTests = [
       const table = leagueTable({ players, today: { world: [], china: [] }, week: { world: [week('ann', 80, 41_000), week('bo', 80, 41_900)], china: [] } }, 'world', 'week');
       same(table.map((r) => [r.rank, r.name, r.marks, r.closer, r.by === 'week' ? r.days[0] : 'today']), [[1, 'bo', 80, true, 80], [2, 'ann', 80, false, 80], [null, 'cy', null, false, undefined]], 'the closer week first');
       same(placeLine(table, 'bo'), '1st of 2 this week. Level with ann on 80, and closer.', 'and the line about it');
+      // Two perfect Mondays (WM, 29 Dec 2026): they share 1st, and the quicker, which the server sends first, stays on top.
+      const level = leagueTable({ players, today: { world: [], china: [] }, week: { world: [], china: [week('cy', 50, 25_000), week('ann', 50, 25_000), week('bo', 40, 20_300)] } }, 'china', 'week');
+      same(level.map((r) => [r.rank, r.joint, r.name]), [[1, true, 'cy'], [1, true, 'ann'], [3, false, 'bo']], 'joint 1st, as sent; the next is 3rd');
+      same([placeLine(level, 'cy'), placeLine(level, 'ann')], ['Joint 1st of 3 this week.', 'Joint 1st of 3 this week.'], 'neither is said to be ahead');
     },
   },
   {
