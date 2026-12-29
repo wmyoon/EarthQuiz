@@ -161,6 +161,9 @@
   /* On a map or the globe, whatever the theme: a marker's white rim and point, the crosshair and its dark edge. */
   --color-on-map: #ffffff;
   --color-on-map-edge: rgba(0, 0, 0, 0.6);
+  /* The name's own navy and claret (ui/Wordmark.tsx). */
+  --color-wordmark: #1b2632;
+  --color-wordmark-claret: #941231;
   /* The how-to-play target has the medals' colours in both themes, so its ink and pin are fixed. */
   --color-diagram-ink: #1a1a1a;
   --color-diagram-pin: #1f4e8c;
@@ -205,6 +208,8 @@
     --color-pin: #9cc8ff;
     /* A brighter claret: 3:1 against land and against the dark ocean. */
     --color-stamp: #c2185b;
+    --color-wordmark: var(--color-ink);
+    --color-wordmark-claret: #c2185b;
     --color-pin-halo: rgba(15, 24, 34, 0.95);
     --color-pin-halo-light: #f3e9df;
     --color-found: #1f6f74;

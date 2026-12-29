@@ -61,14 +61,13 @@ test.describe('stage badge', () => {
       const badge = boxes['.stage-badge'];
       expect(badge.left, `${label}: badge not at the left edge`).toBeLessThanOrEqual(1);
       expect(badge.top, `${label}: badge not at the top`).toBeLessThanOrEqual(1);
-      expect(badge.right, `${label}: badge reaches the title`).toBeLessThanOrEqual(boxes['.site-title'].left + 8);
+      expect(badge.right, `${label}: badge reaches the title`).toBeLessThanOrEqual(boxes['.site-title'].left);
       expect(await page.locator('.stage-badge').evaluate((el) => getComputedStyle(el).pointerEvents), `${label}: badge blocks taps`).toBe('none');
       // The gear is last, in the top right corner (WM, 26 Dec 2026).
       expect(boxes['.scope-switch'].right, `${label}: the switch overlaps the gear`).toBeLessThanOrEqual(boxes['.settings-link'].left + 1);
       expect(boxes['.settings-link'].right, `${label}: gear off screen`).toBeLessThanOrEqual(size.width);
       expect(badge.bottom, `${label}: badge below the bar`).toBeLessThanOrEqual(boxes['.site-bar'].bottom);
-      expect(boxes['.site-title'].width, `${label}: no room left for the title`).toBeGreaterThan(40);
-      // The "beta" mark after EarthQuiz shows whole: the title isn't cut short (WM, 9 Dec 2026).
+      // The "beta" mark after EarthQuiz, all the title holds here, shows whole: it isn't cut short (WM, 9 Dec 2026).
       const clipped = await page.locator('.site-title').evaluate((el) => el.scrollWidth > el.clientWidth);
       expect(clipped, `${label}: the title (and its beta mark) is cut short`).toBe(false);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${label}: sideways scroll`).toBeLessThanOrEqual(0);

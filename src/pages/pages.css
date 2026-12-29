@@ -72,7 +72,7 @@ a {
   color: var(--color-ink-soft);
 }
 
-/* The top: the logo and name, and Play, both back to the app. */
+/* The top: the name (ui/Wordmark.tsx) and Play, both back to the app. */
 .page-bar {
   display: flex;
   align-items: center;
@@ -82,17 +82,18 @@ a {
 .page-home {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
   min-height: var(--tap-min);
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
-  font-weight: var(--weight-display);
-  color: var(--color-ink);
-  text-decoration: none;
 }
-.page-home img {
-  flex: none;
-  border-radius: 50%;
+.wordmark {
+  display: block;
+  width: 176px;
+  height: auto;
+}
+.wordmark-ink {
+  fill: var(--color-wordmark);
+}
+.wordmark-claret {
+  fill: var(--color-wordmark-claret);
 }
 
 /* The app's button (styles/base.css), on a link. Side by side, the main one is on the right (WM, 15 Dec 2026). */

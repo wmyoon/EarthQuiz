@@ -3046,12 +3046,11 @@ test.describe('phase 3e: other modes in the round frame', () => {
   });
 
   test('the logo in the top bar is 40 px (WM, 9 Dec 2026)', async ({ page }) => {
-    await page.goto('/#/');
+    await page.goto('/#/results/world');
     const box = await page.locator('.site-bar .logo').boundingBox();
     expect(Math.round(box!.width)).toBe(40);
     expect(Math.round(box!.height)).toBe(40);
     // It must not squeeze the screen's name: the longest one shows whole.
-    await page.goto('/#/results/world');
     const clipped = await page.locator('.site-title').evaluate((el) => el.scrollWidth > el.clientWidth);
     expect(clipped).toBe(false);
   });

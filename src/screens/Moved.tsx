@@ -15,13 +15,13 @@ import { deviceClass } from '../beta/records';
 import { boardWords, LEAGUE_HELP, LEAGUE_SENDS, playerCount } from '../beta/text';
 import { fromHomeScreen } from '../beta/visitRecord';
 import { loadStore } from '../store/progress';
-import { Logo } from '../ui/AppShell';
 import { BetaSheet } from '../ui/BetaSheet';
 import { NameFields, useNamePick } from '../ui/NameChoice';
 import { NAME_STEP_TITLE } from '../ui/NameGate';
 import { Setting } from '../ui/SettingRow';
 import { Trophy } from '../ui/Trophy';
 import { useLoad } from '../ui/useLoad';
+import { Wordmark } from '../ui/Wordmark';
 import '../ui/beta.css';
 import './results.css';
 import './settings.css';
@@ -35,16 +35,13 @@ const HomeIcon = () => (
   </span>
 );
 
-/** The app's top bar as Home has it: the logo and the name. Neither leads anywhere. */
+/** The app's top bar as Home has it: the name with the globe as its Q. It leads nowhere. */
 const Bar = () => (
   <header className="site-bar">
     <div className="site-bar-row">
-      <span className="site-wordmark">
-        <Logo />
+      <span className="site-wordmark" role="img" aria-label="EarthQuiz">
+        <Wordmark />
       </span>
-      <p className="site-title site-title-home">
-        <span className="site-name">EarthQuiz</span>
-      </p>
     </div>
   </header>
 );
