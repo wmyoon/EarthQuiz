@@ -7,11 +7,12 @@ import { chromium } from 'playwright';
 import fs from 'node:fs';
 const [, , src, outDir, cx, cy, r] = process.argv;
 const img = 'data:image/jpeg;base64,' + fs.readFileSync(src).toString('base64');
+const wordmark = 'data:image/webp;base64,' + fs.readFileSync(new URL('earthquiz-wordmark-master.webp', import.meta.url)).toString('base64');
 const font = 'data:font/woff2;base64,' + fs.readFileSync(new URL('../../node_modules/@fontsource-variable/source-serif-4/files/source-serif-4-latin-wght-normal.woff2', import.meta.url)).toString('base64');
 const browser = await chromium.launch();
 const page = await browser.newPage();
 await page.setContent(`<style>@font-face{font-family:SS4;src:url(${font}) format('woff2');font-weight:200 900}</style><div style="font-family:SS4">x</div>`);
-const out = await page.evaluate(async ({ img, cx, cy, r }) => {
+const out = await page.evaluate(async ({ img, wordmark, cx, cy, r }) => {
   await document.fonts.load('600 100px SS4');
   const im = new Image(); im.src = img; await im.decode();
   const probe = document.createElement('canvas'); probe.width = probe.height = 1;
@@ -46,19 +47,29 @@ const out = await page.evaluate(async ({ img, cx, cy, r }) => {
     g.drawImage(scaled(...crop(), inner), (size - inner) / 2, (size - inner) / 2);
     return c.toDataURL('image/png');
   };
-  const og = () => {
+  // The picture shown when a link is shared: the name with the globe as its Q (WM, 29 Dec 2026), from WM's own picture,
+  // as ui/Wordmark.tsx is traced for small sizes. Multiplied onto the paper, so its light lines are the paper's.
+  const og = async () => {
+    const name = new Image(); name.src = wordmark; await name.decode();
     const c = document.createElement('canvas'); c.width = 1200; c.height = 630;
     const g = c.getContext('2d'); g.fillStyle = PAPER; g.fillRect(0, 0, 1200, 630);
-    g.drawImage(scaled(...crop(), 400), 80, 115);
-    g.fillStyle = '#33302e'; g.font = '600 112px SS4'; g.textBaseline = 'middle';
-    g.fillText('EarthQuiz', 530, 280);
-    g.fillStyle = '#66605c'; g.font = '400 44px SS4';
-    g.fillText('Daily geography quizzes', 536, 385);
+    g.imageSmoothingQuality = 'high'; g.globalCompositeOperation = 'multiply';
+    const [x, y, w, h] = [134, 365, 1734, 396]; // the name in the picture, with the pin's foot
+    g.drawImage(name, x, y, w, h, 120, 160, 960, (960 * h) / w);
+    g.globalCompositeOperation = 'source-over';
+    // The picture's whites aren't all quite white: what is nearly the paper becomes the paper, so no rim shows.
+    const px = g.getImageData(0, 0, 1200, 630);
+    for (let i = 0; i < px.data.length; i += 4) {
+      if ([pr, pg, pb].every((v, k) => Math.abs(px.data[i + k] - v) < 16)) px.data.set([pr, pg, pb], i);
+    }
+    g.putImageData(px, 0, 0);
+    g.fillStyle = '#66605c'; g.font = '400 50px SS4'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('Daily geography quizzes', 600, 456);
     return c.toDataURL('image/png');
   };
-  return { logo: circle(192, 'image/webp'), fav32: circle(32), fav64: circle(192), apple: square(180, 0.86), og: og(), preview: circle(512),
+  return { logo: circle(192, 'image/webp'), fav32: circle(32), fav64: circle(192), apple: square(180, 0.86), og: await og(), preview: circle(512),
     icon512: circle(512), maskable: square(512, 0.76) };
-}, { img, cx: +cx, cy: +cy, r: +r });
+}, { img, wordmark, cx: +cx, cy: +cy, r: +r });
 await browser.close();
 const save = (name, url) => fs.writeFileSync(`${outDir}/${name}`, Buffer.from(url.split(',')[1], 'base64'));
 save('logo.webp', out.logo); save('favicon-32.png', out.fav32); save('favicon.png', out.fav64);
