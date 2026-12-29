@@ -461,8 +461,12 @@ export type League = LeagueSummary & {
  * where a league shows it: on a perfect day, and for rows level on both marks and exact score.
  */
 export type LeagueDay = { playerId: string; marks: number; exact: number; answers: number[]; seconds?: number };
-/** A member's week: the best six days added (engine/leagueWeek.ts). `days`: each day's marks, Monday first. `dropped`: the day that falls away. */
-export type LeagueWeek = { playerId: string; marks: number; exact: number; days: Array<number | null>; dropped: number | null };
+/**
+ * A member's week: the best six days added (engine/leagueWeek.ts). `days`: each day's marks, Monday first. `dropped`: the
+ * day that falls away. `seconds`: how long the answers of the days that count took, added; sent only for players level on
+ * both marks and exact score, whose places it settles.
+ */
+export type LeagueWeek = { playerId: string; marks: number; exact: number; days: Array<number | null>; dropped: number | null; seconds?: number };
 
 /** POST /api/report-name [key] { playerId } → { reported: true }. */
 export type ReportNameRequest = { playerId: string };

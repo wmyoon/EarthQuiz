@@ -2,7 +2,7 @@
 // 2026): a medal for each answer, the points, and what settled a tie: "closer", or the time. The week's: each day's
 // points, the day that doesn't count struck through, and the total. On a narrow phone, and in a window, what settled a
 // tie goes under the name.
-import type { DayRow, LeagueRow, TableBy, WeekRow } from '../beta/league';
+import { ordinal, type DayRow, type LeagueRow, type TableBy, type WeekRow } from '../beta/league';
 import { stopwatch } from '../engine/dailyResult';
 import { MARK_POINTS, MEDAL_WORD, scoreBand } from '../engine/scoring';
 import { Icon } from './Icon';
@@ -25,12 +25,25 @@ const None = () => (
   </>
 );
 
-/** What settled the row's place, or a perfect day's time; null when there's nothing to say. */
+/** The place: "1", or "1=" where it's shared. */
+const Place = ({ row }: { row: LeagueRow }) =>
+  row.rank === null ? (
+    <span className="sr-only">no place yet</span>
+  ) : row.joint ? (
+    <>
+      <span aria-hidden="true">{`${row.rank}=`}</span>
+      <span className="sr-only">joint {ordinal(row.rank)}</span>
+    </>
+  ) : (
+    row.rank
+  );
+
+/** What settled the row's place, or a perfect day's time; null when there's nothing to say. The week's time is a total. */
 const note = (row: LeagueRow) =>
-  row.by === 'today' && row.seconds !== null ? (
+  row.seconds !== null ? (
     <span className="league-time">
       <Icon name="stopwatch" />
-      <span className="sr-only">time </span>
+      <span className="sr-only">{row.by === 'week' ? 'total time ' : 'time '}</span>
       {stopwatch(row.seconds)}
     </span>
   ) : row.closer ? (
@@ -110,7 +123,9 @@ export const LeagueTable = ({ rows, by, me, label }: Props) => (
         const said = note(row);
         return (
           <tr key={row.playerId} className={mine ? 'league-me' : undefined}>
-            <td>{row.rank ?? <span className="sr-only">no place yet</span>}</td>
+            <td>
+              <Place row={row} />
+            </td>
             <th scope="row">
               {mine ? 'You' : row.name}
               {said ? <span className="league-sub">{said}</span> : null}

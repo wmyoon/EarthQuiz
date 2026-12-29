@@ -1495,6 +1495,9 @@ export const betaTests = [
         [5, 'ed', 95, false],
         [null, 'fay', null, false],
       ], 'the quicker first; the same second shares a place');
+      same(settled.map((r) => r.joint), [false, false, true, true, false, false], 'only a shared place is joint ("3=")');
+      const swapped = leagueTable({ players, today: { world: [], china: [timed[3], timed[2]] }, week: { world: [], china: [] } }, 'china', 'today');
+      same(swapped.slice(0, 2).map((r) => [r.rank, r.name]), [[1, 'di'], [1, 'cy']], 'level rows stay in the order they were sent, not A to Z');
       same(leagueTable({ players, today: { world, china: [] }, week: { world: [], china: [] } }, 'china', 'today').every((r) => r.marks === null), true, 'World’s scores are not 中国’s');
 
       same(placeLine(table, 'bo'), '1st of 4 today.', 'the place');
@@ -1513,7 +1516,7 @@ export const betaTests = [
     },
   },
   {
-    name: 'Beta: a league’s week — the best six days of seven: the lowest falls away only once all seven are played; level weeks go to the closer answers, never the time',
+    name: 'Beta: a league’s week — the best six days of seven: the lowest falls away only once all seven are played; level weeks go to the closer answers, then the quicker total time',
     run: () => {
       const day = (marks: number, exact = marks * 500) => ({ marks, exact });
       same(weekOf([day(40), null, day(10), null, null, null, null]), { marks: 50, exact: 25_000, dropped: null }, 'two days: both count');
@@ -1521,6 +1524,9 @@ export const betaTests = [
       same(weekOf([day(40), day(41), day(42), day(3), day(44), day(45), day(46)]), { marks: 258, exact: 129_000, dropped: 3 }, 'seven: the lowest goes');
       same(droppedDay([day(9, 4_700), day(9, 4_600), day(9, 4_900), day(20), day(20), day(20), day(20)]), 1, 'level on marks: the less exact of them');
       same(droppedDay([day(9), day(9), day(20), day(20), day(20), day(20), day(20)]), 1, 'level on both: the later');
+      const perfect = (tenths: number) => ({ ...day(50), tenths });
+      same(droppedDay([400, 410, 620, 400, 390, 400, 250].map(perfect)), 2, 'seven perfect days: the slowest, so a quick Sunday counts');
+      same(droppedDay([{ ...day(9), tenths: 100 }, ...[400, 410, 620, 400, 390, 400].map(perfect)]), 0, 'the lowest score goes first, however quick');
       same(weekOf([null, null, null, null, null, null, null]), { marks: 0, exact: 0, dropped: null }, 'nothing played');
       // A seventh day never lowers a week.
       for (let seventh = 0; seventh <= 50; seventh += 5) {
@@ -1533,6 +1539,14 @@ export const betaTests = [
       const table = leagueTable({ players, today: { world: [], china: [] }, week: { world: [week('ann', 80, 41_000), week('bo', 80, 41_900)], china: [] } }, 'world', 'week');
       same(table.map((r) => [r.rank, r.name, r.marks, r.closer, r.by === 'week' ? r.days[0] : 'today']), [[1, 'bo', 80, true, 80], [2, 'ann', 80, false, 80], [null, 'cy', null, false, undefined]], 'the closer week first');
       same(placeLine(table, 'bo'), '1st of 2 this week. Level with ann on 80, and closer.', 'and the line about it');
+      // Level on both: the quicker total time (WM, 29 Dec 2026), and the row shows it.
+      const timed = leagueTable({ players, today: { world: [], china: [] }, week: { world: [], china: [{ ...week('ann', 50, 25_000), seconds: 42 }, { ...week('cy', 50, 25_000), seconds: 22 }, week('bo', 50, 25_400)] } }, 'china', 'week');
+      same(timed.map((r) => [r.rank, r.joint, r.name, r.seconds]), [[1, false, 'bo', null], [2, false, 'cy', 22], [3, false, 'ann', 42]], 'closer first, then quicker');
+      same([placeLine(timed, 'bo'), placeLine(timed, 'cy')], ['1st of 3 this week. Level with cy on 50, and closer.', '2nd of 3 this week. Level with ann on 50, and quicker.'], 'each says what settled it');
+      // The same total too: they share the place, in the order sent.
+      const level = leagueTable({ players, today: { world: [], china: [] }, week: { world: [], china: [{ ...week('cy', 50, 25_000), seconds: 30 }, { ...week('ann', 50, 25_000), seconds: 30 }, week('bo', 40, 20_300)] } }, 'china', 'week');
+      same(level.map((r) => [r.rank, r.joint, r.name]), [[1, true, 'cy'], [1, true, 'ann'], [3, false, 'bo']], 'joint 1st, as sent; the next is 3rd');
+      same([placeLine(level, 'cy'), placeLine(level, 'ann')], ['Joint 1st of 3 this week.', 'Joint 1st of 3 this week.'], 'neither is said to be ahead');
     },
   },
   {
