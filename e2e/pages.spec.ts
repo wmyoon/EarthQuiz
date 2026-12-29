@@ -37,7 +37,8 @@ test.describe('public pages', () => {
       expect(asked.filter((request) => !/^(document|font|image|other) /.test(request) || /\/api\//.test(request))).toEqual([]);
       // In the app's own typefaces, not the fallbacks.
       expect(await page.evaluate(() => ['600 32px "Source Serif 4 Variable"', '400 17px "Source Sans 3 Variable"'].every((font) => document.fonts.check(font)))).toBe(true);
-      expect(await page.locator('header img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+      // The name at the top is a drawing (ui/Wordmark.tsx), and still a link with the name.
+      expect((await page.getByRole('link', { name: 'EarthQuiz', exact: true }).locator('.wordmark').boundingBox())!.width).toBeGreaterThan(100);
       expect(await page.evaluate(() => localStorage.length + sessionStorage.length + document.cookie.length)).toBe(0);
       expect(problems).toEqual([]);
     });

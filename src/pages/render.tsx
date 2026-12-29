@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import sans from '@fontsource-variable/source-sans-3/index.css?inline';
 import serif from '@fontsource-variable/source-serif-4/index.css?inline';
 import rules from '../app/daily-rules.css?inline';
-import logo from '../ui/logo.webp';
+import { Wordmark } from '../ui/Wordmark';
 import tokens from '../ui/tokens.css?inline';
 import { about } from './About';
 import { siteData } from './data';
@@ -49,7 +49,7 @@ export const allPages = (read: (file: string) => unknown): PublicPage[] => {
 };
 
 export type Build = {
-  /** The built address of one of the app's files (a font, the logo), from its address in development. */
+  /** The built address of one of the app's files (a font, say), from its address in development. */
   asset: (url: string) => string;
   /** On staging and previews, the tags that keep a page out of search (scripts/stage.ts). */
   tags: Array<{ name: string; content: string }>;
@@ -124,9 +124,8 @@ export const renderPage = (page: PublicPage, pages: PublicPage[], styles: string
       </head>
       <body>
         <header className="page-bar">
-          <a className="page-home" href="/">
-            <img src={asset(logo)} alt="" width={40} height={40} />
-            EarthQuiz
+          <a className="page-home" href="/" aria-label="EarthQuiz">
+            <Wordmark />
           </a>
           <a className="button primary" href="/">
             Play

@@ -430,7 +430,7 @@ test.describe('beta', () => {
     // For someone who already plays: here since joining has no name step (WM, 20 Dec 2026).
     await expect(dialog.locator('.welcome-import')).toHaveText('Played EarthQuiz before? Import your progress to keep your name, scores and leagues.');
     await expect(dialog.locator('.welcome-terms')).toHaveText(
-      'By joining the beta test, you agree to the app collecting data on how you play. Data policy',
+      'By joining, you agree to share how you play with EarthQuiz, to help make it better. Data policy',
     );
     await expect(dialog.locator('.welcome-text')).not.toContainText('As a tester');
     // No "For adults (18+)" here (WM, 21 Dec 2026): the About page says the beta is for adults.
