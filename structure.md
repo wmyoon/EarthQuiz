@@ -58,7 +58,7 @@ src/
                            — and as what is drawn:
   app/RoundHeader.tsx, app/RoundMarks.tsx   the round's bar, and its row of marks
   app/LoadingScreen.tsx    while the places load, or once they couldn't be
-  app/PinpointIntro.tsx, app/ReviewIntro.tsx   what Pinpoint's window asks before a round, and what Review shows when nothing is due
+  app/PinpointIntro.tsx, app/ReviewIntro.tsx   what Pinpoint's window asks before a round (its difficulty and its region), and what Review shows when nothing is due
   app/QuestionView.tsx     the question on screen: the prompt, the picture or map, the answer and what came of it
   app/RoundSummaryView.tsx the end of a round
   app/ProgressPanel.tsx    strongest and weakest kinds of question, beside Free Practice while no round is on
@@ -69,7 +69,7 @@ src/
   app/LeagueLine.tsx       a Daily's result, for someone in a league: that the score was sent, and their place
   screens/                 one file per page or mode
     Home.tsx, home.css     Games (#/): the Daily's banner and the list of games
-    DifficultyDialog.tsx   the list a game's difficulty on Games opens: each one with its line, kept as it is pressed
+    DifficultyDialog.tsx   the list a game's difficulty on Games opens: each one with its line, kept as it is pressed; Pinpoint's has its region under it, and the Passport opens it beside a region's Play
     Front.tsx              Home (#/home): the Daily's banner and the globe, lit as the Earth is now and turned by hand, with the day's five places once the Daily is played and, under it, the one in front named as its row on the result is, whose answer opens there (app/AnswerRows.tsx); what the logo opens
     frontPlaces.ts         where a played Daily's five places are, what each was asked and marked, and the view of the globe that shows the most of them (Front.tsx)
     DailyBanner.tsx        Today's Daily as a page's headline, shared by Games and Home
@@ -146,7 +146,7 @@ src/
     round.ts               the round in progress (survives a refresh)
     sharedRun.ts           one run shared across tabs
     savedRuns.ts           the rounds the other games keep in this tab: read, written, and whether there is one
-    difficulty.ts          the difficulty each game is at on each map, read and set (the Games page, and each game's own window)
+    difficulty.ts          the difficulty each game is at on each map, and Pinpoint's region, read and set (the Games page, and each game's own window)
     spotLedger.ts          Quick Pick's XP balance
   surfaces/                where a location answer is given
     LocationSurface.tsx    picks the 3D globe or the flat map (capability.ts)
@@ -193,6 +193,7 @@ src/
     SettingRow.tsx         a row of Settings: a name, a line about it and its control, or a row pressed whole, with an arrow
     FourNames.tsx          four names to pick one from (Quick Pick, Capital Flight)
     LevelChoice.tsx        a game's difficulties, each with its line, to choose one: in the window before a round, and in the list Games opens
+    RegionChoice.tsx       Pinpoint's region: the row that says it, under the difficulties, and the list of regions that row opens
     TesterNote.tsx         what a tester sends in their own words: the Feedback row and its box (Settings) and the form for a mistake in a question (an answer's window)
     measure.ts             the player's choice of metric or imperial
   lib/
