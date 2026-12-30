@@ -20,8 +20,10 @@ const roundBar = (page: Page) => page.locator('.round-bar');
 const help = (page: Page) => roundBar(page).getByRole('button', { name: 'How to play' });
 /** What a game's window has to choose from, where it asks. */
 const LEVELS: Record<string, string[]> = { Pinpoint: ['Easy', 'Normal', 'Hard'], 'Quick Pick': ['Easy', 'Normal', 'Hard'], Silhouette: ['Normal', 'Hard'] };
-/** A window's buttons: one for each level, which says the level's name and no more, then Play. */
-const expectLevels = (page: Page, levels: string[]): Promise<void> => expect(intro(page).getByRole('button')).toHaveText([...levels, 'Play']);
+/** Pinpoint's window has its region too, on a row under its difficulties (WM, 30 Dec 2026; e2e/region.spec.ts has the rest). */
+const REGION_ROW: Record<string, string[]> = { Pinpoint: ['Region Whole world▾'] };
+/** A window's buttons: one for each level, which says the level's name and no more, Pinpoint's region, then Play. */
+const expectLevels = (page: Page, levels: string[], more: string[] = []): Promise<void> => expect(intro(page).getByRole('button')).toHaveText([...levels, ...more, 'Play']);
 
 test.describe('how a game starts', () => {
   test('every game opens behind the same window: the game’s name, what it is for, how to play, Play, and nothing about scoring; put away, nothing has begun', async ({ page }) => {
@@ -47,7 +49,7 @@ test.describe('how a game starts', () => {
       await expect(title.locator('.how-game')).toHaveText(name);
       await expect(intro(page).locator('.glass-body > h2 + p')).toContainText(round);
       await expect(intro(page)).toContainText(says);
-      await expectLevels(page, LEVELS[name] ?? []);
+      await expectLevels(page, LEVELS[name] ?? [], REGION_ROW[name]);
       await expect(intro(page)).not.toContainText(/5,000|points|score|\bmarks?\b|medal/i);
       // The game itself is behind it.
       await expect(roundBar(page)).toBeVisible();
@@ -207,17 +209,20 @@ test.describe('how a game starts', () => {
     await expect(drop(page)).toHaveText(onMap('province'));
   });
 
-  test('Pinpoint says what leaving means, before a round and in its ?, on every phone', async ({ page }) => {
+  test('Pinpoint says what leaving means in its ? on every phone, and before a round wherever its region leaves room for it', async ({ page }) => {
     const leaving = (page: Page) => intro(page).getByText('If you leave during a round, the place you were on is replaced by a new one.');
     const scrolls = (page: Page) => intro(page).locator('.glass-body').evaluate((el) => el.scrollHeight - el.clientHeight);
-    // Three levels leave room for it on every phone, on both maps. (The World had four until 28 Dec 2026, and on the
-    // smallest phones the line gave way to them.)
+    // Three levels and the region's row leave room for it on an iPhone 13 in Safari, on both maps. On the two shortest
+    // phones the line gives way to the row before a round (WM, 30 Dec 2026), as it once did to a fourth level; the ?
+    // in the game, whose window has neither, says it on every phone.
     for (const [width, height] of [[390, 664], [375, 548], [320, 568]] as const) {
       await page.setViewportSize({ width, height });
       for (const scope of ['china', 'world'] as const) {
         await page.goto(`/#/pinpoint/${scope}/easy/all`);
         await expect(intro(page).locator('.level-row').first()).toBeVisible();
-        await expect(leaving(page), `${scope} at ${width} × ${height}`).toBeInViewport({ ratio: 1 });
+        await expect(intro(page).locator('.region-pick'), `${scope} at ${width} × ${height}: the region’s row`).toBeInViewport({ ratio: 1 });
+        if (height >= 600) await expect(leaving(page), `${scope} at ${width} × ${height}`).toBeInViewport({ ratio: 1 });
+        else await expect(leaving(page), `${scope} at ${width} × ${height}`).toBeHidden();
         await expect(play(page), `${scope} at ${width} × ${height}: Play`).toBeInViewport({ ratio: 1 });
         expect(await scrolls(page), `${scope} at ${width} × ${height}: scrolls`).toBeLessThanOrEqual(1);
       }

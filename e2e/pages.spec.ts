@@ -121,7 +121,8 @@ playerTest('a region’s page opens its games for that region', async ({ page })
   await expect(page).toHaveURL(/\/#\/pinpoint\/world\/easy\/oceania$/);
   await expect(page.getByRole('dialog', { name: 'Pinpoint Find countries in Oceania' })).toBeVisible();
   // Hard, with no borders, isn't offered: only Papua New Guinea is joined to another country (WM, 24 Dec 2026).
-  await expect(page.getByRole('dialog').getByRole('button')).toHaveText(['Easy', 'Normal', 'Play']);
+  // The region is on its row, where it can be changed (WM, 30 Dec 2026).
+  await expect(page.getByRole('dialog').getByRole('button')).toHaveText(['Easy', 'Normal', 'Region Oceania▾', 'Play']);
   await page.goBack();
   await page.getByRole('link', { name: 'Play Quick Pick' }).click();
   await expect(page).toHaveURL(/\/#\/choice\/world\/oceania$/);

@@ -51,6 +51,8 @@ type Props = {
   /** A practice pass over the misses. */
   onPractise: () => void;
   onNavigate: (route: Route) => void;
+  /** The one region a Pinpoint round was of: named where the map is, which a region says too (WM, 30 Dec 2026). */
+  place?: string;
 };
 
 export const RoundSummaryView = ({
@@ -68,6 +70,7 @@ export const RoundSummaryView = ({
   onChangeSetup,
   onPractise,
   onNavigate,
+  place,
 }: Props) => {
   const isDaily = mode === 'daily';
   const isPinpoint = mode === 'pinpoint';
@@ -94,7 +97,7 @@ export const RoundSummaryView = ({
         {summary.isRetry
           ? 'Practice complete (not counted in stats)'
           : (([game, ...rest]) => [`${game} complete`, ...rest].join(' · '))(modeTitle.split(' · '))}{' '}
-        · {summary.scope === 'world' ? 'World' : 'China'}
+        · {place ?? (summary.scope === 'world' ? 'World' : 'China')}
       </p>
       <SummaryHead headingRef={headingRef} done={summary.isRetry ? 'Practice complete' : 'Round complete'} marks={marks} most={most} end={named} endClass="summary-name" />
       {/* The medals won, and a link that only explains: how an answer is marked (board S3). */}
