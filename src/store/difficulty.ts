@@ -1,11 +1,12 @@
 // The difficulty each game is at on each map, as this device keeps it (WM, 28 Dec 2026): what the Games page shows
 // on a game's row, what its button there changes, and where a game starts. Each map keeps its own. A game's window sets
-// it too, when Play is pressed there. The codes are each game's own (engine/difficulty.ts).
+// it too, when Play is pressed there. The codes are each game's own (engine/difficulty.ts). Pinpoint's region is kept
+// with its difficulty, in the same way (WM, 30 Dec 2026).
 import type { CharacterLevel } from '../engine/characterLevels';
 import type { ChoiceLevel } from '../engine/choice';
 import { type DifficultyGame, difficultiesOf } from '../engine/difficulty';
 import { flightBestKeyBefore, type FlightLevel, flightLevelIn, FLIGHT_LEVELS } from '../engine/flight';
-import { ALL_REGIONS, type Tier, tierIn } from '../engine/pinpoint';
+import { ALL_REGIONS, regionHasTier, type RegionId, regionTiers, type Tier, tierIn, TIERS } from '../engine/pinpoint';
 import { marksBestKey } from '../engine/scoring';
 import type { OutlineLevel } from '../engine/outlineLevels';
 import type { GeoScope } from '../types';
@@ -60,9 +61,41 @@ export const difficultyOf = (game: DifficultyGame, scope: GeoScope): string => {
 /** Keeps a game's difficulty on a map; a code the game hasn't got there is left unkept. */
 export const setDifficulty = (game: DifficultyGame, scope: GeoScope, code: string): void => {
   if (!difficultiesOf(game, scope).some((option) => option.code === code)) return;
-  if (game === 'pinpoint') saveSettings({ pinTier: { [scope]: code as Tier } });
+  if (game === 'pinpoint') keepPinpointTier(scope, code as Tier);
   else if (game === 'choice') saveSettings({ nameLevel: code as ChoiceLevel });
   else if (game === 'flight') saveSettings({ flightLevel: { [scope]: code as FlightLevel } });
   else if (game === 'characters') saveSettings({ charLevel: code as CharacterLevel });
   else saveSettings({ outlineLevels: { [scope]: code as OutlineLevel } });
+};
+
+/**
+ * Pinpoint's region on a map (WM, 30 Dec 2026): kept as its difficulty is, so that Games' row plays it, also for
+ * someone who never sees the game's window. The whole map until one is chosen. Whatever is kept that can't be played
+ * at the difficulty kept (a region from another version, or one changed by hand) is read as the whole map too.
+ */
+export const pinpointRegion = (scope: GeoScope): RegionId => {
+  const kept = loadSettings().pinRegion?.[scope];
+  return kept && regionHasTier(scope, kept, pinpointTier(scope)) ? kept : ALL_REGIONS;
+};
+/** Keeps it; a region the map hasn't got, or one the difficulty kept can't play, is left unkept. */
+export const setPinpointRegion = (scope: GeoScope, region: RegionId): void => {
+  if (regionHasTier(scope, region, pinpointTier(scope))) saveSettings({ pinRegion: { [scope]: region } });
+};
+/**
+ * Keeps Pinpoint's difficulty on a map. A region kept that hasn't got it gives way to the whole map, for good: Oceania
+ * has no Hard, and can't be chosen at it, so someone who takes Hard elsewhere (in the Passport, at another region) is
+ * at Hard on the whole world. Nothing is kept that the lists don't show.
+ */
+export const keepPinpointTier = (scope: GeoScope, tier: Tier): void => {
+  const region = loadSettings().pinRegion?.[scope];
+  saveSettings({ pinTier: { [scope]: tier }, ...(region && !regionHasTier(scope, region, tier) ? { pinRegion: { [scope]: ALL_REGIONS } } : {}) });
+};
+/**
+ * The difficulty a round of one region starts at when it isn't begun from Games (the Passport's): the player's own, or
+ * the nearest below it that the region has. Oceania has no Hard, so someone at Hard plays it at Normal.
+ */
+export const pinpointTierIn = (scope: GeoScope, region: RegionId): Tier => {
+  const [own, has] = [pinpointTier(scope), regionTiers(scope, region)];
+  const order = TIERS[scope];
+  return [...has].reverse().find((tier) => order.indexOf(tier) <= order.indexOf(own)) ?? has[0] ?? own;
 };

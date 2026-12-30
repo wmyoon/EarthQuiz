@@ -242,3 +242,44 @@ export const buildPinpointRound = (
 };
 
 export const isTier = (value: string | undefined): value is Tier => ALL_TIERS.includes(value as Tier);
+
+/**
+ * Each map's regions as the Region list has them (WM, 30 Dec 2026): the whole map first, then China's larger divisions,
+ * then the regions by name. For Games and the Passport, which list them without counting the map's places; a round's
+ * own window counts them (regionOptions). A test holds these to the map's facts.
+ */
+export const REGION_IDS: Record<GeoScope, RegionId[]> = {
+  world: [ALL_REGIONS, 'africa', 'asia', 'europe', 'north-america', 'oceania', 'south-america'],
+  china: [ALL_REGIONS, LARGER_ONLY, 'central', 'east', 'hk-macau-taiwan', 'northeast', 'west'],
+};
+/**
+ * How many of the World's places each region holds at each of Pinpoint's difficulties: WORLD_TIER_COUNT, region by
+ * region. (China's difficulties are how a place is named: each asks every place in a region.) A test holds these to
+ * the map's facts.
+ */
+export const REGION_TIER_COUNT: Record<RegionId, Partial<Record<Tier, number>>> = {
+  [ALL_REGIONS]: { easy: WORLD_TIER_COUNT.easy, hard: WORLD_TIER_COUNT.hard, borderless: WORLD_TIER_COUNT.borderless },
+  africa: { easy: 39, hard: 52, borderless: 48 },
+  asia: { easy: 36, hard: 47, borderless: 43 },
+  europe: { easy: 28, hard: 46, borderless: 42 },
+  'north-america': { easy: 10, hard: 34, borderless: 14 },
+  oceania: { easy: 3, hard: 19, borderless: 1 },
+  'south-america': { easy: 10, hard: 12, borderless: 12 },
+};
+/** The World's regions with a place that is not a country (Greenland, Guam): their Normal says "and territories". */
+export const REGIONS_WITH_TERRITORIES: ReadonlySet<RegionId> = new Set([ALL_REGIONS, 'europe', 'north-america', 'oceania']);
+
+/** What a region is called where one is chosen: the whole map has a name there too. `long`: as its row in the list says it. */
+export const regionName = (id: RegionId, scope: GeoScope, long = false): string =>
+  id === ALL_REGIONS ? (scope === 'world' ? 'Whole world' : 'All of China') : id === LARGER_ONLY && long ? 'Larger only, 100,000 km² or more' : regionLabel(id, scope);
+
+/** Whether a region has enough places for a round at a difficulty, without the map's places: tiersFor, from the counts above. */
+export const regionHasTier = (scope: GeoScope, region: RegionId, tier: Tier): boolean =>
+  REGION_IDS[scope].includes(region) && TIERS[scope].includes(tier) && (scope === 'china' || (REGION_TIER_COUNT[region]?.[tier] ?? 0) >= MIN_POOL);
+/** The difficulties a region can be played at, in their order. Oceania has no Hard: only Papua New Guinea is joined to another. */
+export const regionTiers = (scope: GeoScope, region: RegionId): Tier[] => TIERS[scope].filter((tier) => regionHasTier(scope, region, tier));
+/** A difficulty's line for one region: the region's own count, and territories only where it has some. */
+export const regionTierLine = (scope: GeoScope, region: RegionId, tier: Tier): string =>
+  tierLine(scope, tier, (counted) => REGION_TIER_COUNT[region]?.[counted] ?? 0, REGIONS_WITH_TERRITORIES.has(region));
+/** Beside a region in the list that the difficulty chosen can't play. (The World's Hard is the only one a region lacks.) */
+export const REGION_OFF = 'Easy and Normal only';
