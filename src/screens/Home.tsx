@@ -13,10 +13,11 @@ import { CSSProperties, ReactNode, useEffect, useId, useMemo, useRef, useState }
 import { Route } from '../app/router';
 import { utcDay } from '../engine/daily';
 import { DIFFICULTY_GAMES, type DifficultyGame, difficultiesOf, difficultyName } from '../engine/difficulty';
-import { ALL_REGIONS, isTier, TIERS } from '../engine/pinpoint';
+import { ALL_REGIONS, isTier, pinpointAim, REGION_IDS, REGION_OFF, regionHasTier, regionName, TIERS } from '../engine/pinpoint';
 import { duePlaceCount, REVIEW_SIZE } from '../engine/srs';
 import { flightBestKey, flightBestKeyBefore, FLIGHT_LEVELS } from '../engine/flight';
-import { difficultyOf, pinpointTier, setDifficulty } from '../store/difficulty';
+import { difficultyOf, pinpointRegion, pinpointTier, setDifficulty, setPinpointRegion } from '../store/difficulty';
+import { focusAfterRegions, RegionDialog, RegionRow } from '../ui/RegionChoice';
 import { loadBest, loadCards, loadDaily, loadDailyProgress, pendingYesterdayDaily } from '../store/progress';
 import { hasSavedRun, savedChoiceRegion, savedRunLevel } from '../store/savedRuns';
 import { readSavedRound } from '../store/round';
@@ -65,6 +66,8 @@ const LINES: Record<GeoScope, Record<string, string>> = {
 
 /** Quick Pick's line in the World while it is at Easy. */
 const UNTIMED_LINE = 'Can you tell Chad from Mali?';
+/** The title of the list Pinpoint's row opens: its difficulties, and its region under them (WM, 30 Dec 2026). */
+const DIFFICULTY_AND_REGION = 'Difficulty and region';
 const hasDifficulty = (id: string): id is DifficultyGame => (DIFFICULTY_GAMES as readonly string[]).includes(id);
 
 /** A line of more than one sentence breaks between them, never inside one: each stays whole on a narrow phone. */
@@ -118,6 +121,12 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
   const ids = useId();
   // The game whose difficulties are listed over the page.
   const [choosing, setChoosing] = useState<DifficultyGame | null>(null);
+  // Pinpoint's region on this map, kept as its difficulty is (WM, 30 Dec 2026), and whether the list of regions is open
+  // over the list of difficulties.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const keptRegion = useMemo(() => pinpointRegion(scope), [scope, tick]);
+  const [regioning, setRegioning] = useState<false | 'pointer' | 'keys'>(false);
+  const regionRow = useRef<HTMLButtonElement | null>(null);
 
   // The games, as a list (WM, 22 Dec 2026; a row of picture tiles that scrolled sideways from 21 Dec). Each has its
   // name and one line. Order (WM, 21 Dec 2026; Size Off before Quick Pick since 26 Dec 2026): Review when due, Free Practice,
@@ -160,7 +169,13 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
     }
     return at;
   }, [inScope, scope, underWay, tick]); // eslint-disable-line react-hooks/exhaustive-deps
-  const line: Record<string, string> = scope === 'world' && difficulty.choice?.code === 'untimed' ? { ...LINES.world, choice: UNTIMED_LINE } : LINES[scope];
+  // Pinpoint's line names the one region its row plays: the one kept, or that of a round left under way. It is the
+  // title of the game's window there, as a sentence: "Find countries in Europe."
+  const pinRegion = (underWay.has('pinpoint') ? inScope?.setup?.split(':')[1] : keptRegion) ?? ALL_REGIONS;
+  const line: Record<string, string> = {
+    ...(scope === 'world' && difficulty.choice?.code === 'untimed' ? { ...LINES.world, choice: UNTIMED_LINE } : LINES[scope]),
+    ...(pinRegion !== ALL_REGIONS && REGION_IDS[scope].includes(pinRegion) ? { pinpoint: `${pinpointAim(scope, pinRegion)}.` } : {}),
+  };
   const games: Tile[] = [
     // Review, there only when places are due, comes first.
     ...(due
@@ -178,8 +193,9 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
     // Free Practice (WM, 26 Dec 2026; Free Play before that, Classic until 21 Dec 2026): as many rounds as you like in the Daily's format. Its id, route and saved
     // rounds keep the name classic. As many cards as questions in its picture: China's has a sixth, 中 (WM, 16 Dec 2026).
     { id: 'classic', title: 'Free Practice', detail: line.classic, image: scope === 'china' ? tileClassicChina : tileClassic, go: () => onNavigate({ name: 'classic', scope }) },
-    // Pinpoint and Quick Pick (after Size Off) open on the whole scope, or on the setup of a round left under way (one
-    // region's, from the Passport or a public page's link), so that Resume finds it.
+    // Pinpoint opens at the difficulty and the region kept, Quick Pick (after Size Off) on the whole scope; or either
+    // on the setup of a round left under way (it may be one region's, from the Passport or a public page's link), so
+    // that Resume finds it.
     {
       id: 'pinpoint',
       title: 'Pinpoint',
@@ -191,7 +207,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
           name: 'pinpoint',
           scope,
           tier: isTier(tier) && underWay.has('pinpoint') ? tier : pinpointTier(scope),
-          region: region || ALL_REGIONS,
+          region: (underWay.has('pinpoint') && region) || keptRegion,
         });
       },
     },
@@ -323,7 +339,35 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
             setDifficulty(choosing, scope, code);
             again();
           }}
-          onClose={() => setChoosing(null)}
+          onClose={() => {
+            setChoosing(null);
+            setRegioning(false);
+          }}
+          // Pinpoint's: the difficulties the region kept has, with its own counts, and the region on a row under them.
+          {...(choosing === 'pinpoint'
+            ? {
+                options: difficultiesOf('pinpoint', scope, keptRegion),
+                title: DIFFICULTY_AND_REGION,
+                under: <RegionRow value={regionName(keptRegion, scope)} buttonRef={regionRow} onOpen={(keyed) => setRegioning(keyed ? 'keys' : 'pointer')} />,
+              }
+            : {})}
+        />
+      ) : null}
+      {/* The list that row opens, over the other: kept as it is pressed, as a difficulty is. */}
+      {choosing === 'pinpoint' && regioning ? (
+        <RegionDialog
+          game="Pinpoint"
+          options={REGION_IDS[scope].map((id) => ({ id, label: regionName(id, scope, true), playable: regionHasTier(scope, id, pinpointTier(scope)) }))}
+          value={keptRegion}
+          off={REGION_OFF}
+          onChange={(id) => {
+            setPinpointRegion(scope, id);
+            again();
+          }}
+          onClose={() => {
+            setRegioning(false);
+            focusAfterRegions(regionRow.current, regioning === 'keys');
+          }}
         />
       ) : null}
 
