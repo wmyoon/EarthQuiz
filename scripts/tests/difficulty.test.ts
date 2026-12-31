@@ -3,15 +3,18 @@
 // pages.test.ts, on the public How to play page, which is drawn from them.)
 import { DIFFICULTY, DIFFICULTY_GAMES, difficultiesOf, difficultyName } from '../../src/engine/difficulty.ts';
 import { flightBestKey, flightBestKeyBefore } from '../../src/engine/flight.ts';
+import { REGION_IDS } from '../../src/engine/pinpoint.ts';
 import { historyNote } from '../../src/engine/results.ts';
 import { marksBestKey } from '../../src/engine/scoring.ts';
-import { characterLevel, choiceLevel, difficultyOf, flightLevel, outlineLevel, pinpointTier, setDifficulty } from '../../src/store/difficulty.ts';
+import { characterLevel, choiceLevel, difficultyOf, flightLevel, outlineLevel, pinpointRegion, pinpointTier, pinpointTierIn, setDifficulty, setPinpointRegion } from '../../src/store/difficulty.ts';
 import { loadHistory, loadSettings, recordBest, type HistoryEntry, saveSettings } from '../../src/store/progress.ts';
 import { hasSavedRun, savedRunLevel, writeSavedChoice, writeSavedRun } from '../../src/store/savedRuns.ts';
 import { newRunId, publishRun } from '../../src/store/sharedRun.ts';
 import { TestCase, assert, assertEqual, memoryStorage } from './harness.ts';
 
 const MAPS = ['world', 'china'] as const;
+/** The regions on each map's Passport: every one but the whole map. */
+const REGION_ROWS = { world: REGION_IDS.world.slice(1), china: REGION_IDS.china.slice(1) };
 const names = (game: (typeof DIFFICULTY_GAMES)[number], scope: (typeof MAPS)[number]): string => difficultiesOf(game, scope).map((option) => option.name).join();
 const lines = (game: (typeof DIFFICULTY_GAMES)[number], scope: (typeof MAPS)[number]): string => difficultiesOf(game, scope).map((option) => option.line ?? '(none)').join(' | ');
 
@@ -234,6 +237,72 @@ export const difficultyTests: TestCase[] = [
       assertEqual(settings.outlineLevel, 'upright', 'the one both maps shared is still read');
       assertEqual(JSON.stringify(settings.flightLevel), '{"china":"hard"}', 'Capital Flight’s');
       assertEqual(loadHistory().map((entry) => entry.level ?? '(none)').join(), 'borderless,(none)', 'a round’s code, and nothing that isn’t a code');
+    },
+  },
+  {
+    name: 'Pinpoint’s region is kept as its difficulty is, each map its own; one that hasn’t got a new difficulty gives way to the whole map',
+    run: () => {
+      memoryStorage();
+      assertEqual(`${pinpointRegion('world')},${pinpointRegion('china')}`, 'all,all', 'the whole map, until one is chosen');
+      setPinpointRegion('world', 'europe');
+      setPinpointRegion('china', 'hk-macau-taiwan');
+      assertEqual(`${pinpointRegion('world')},${pinpointRegion('china')}`, 'europe,hk-macau-taiwan', 'each map keeps its own');
+      assertEqual(JSON.stringify(loadSettings().pinRegion), '{"world":"europe","china":"hk-macau-taiwan"}', 'in the settings');
+      // Not a region of that map, or not a region at all: left unkept.
+      for (const [scope, region] of [['world', 'west'], ['china', 'europe'], ['world', 'seven-seas-open-ocean'], ['world', 'Europe'], ['china', '']] as const) setPinpointRegion(scope, region);
+      assertEqual(`${pinpointRegion('world')},${pinpointRegion('china')}`, 'europe,hk-macau-taiwan', 'as they were');
+      // The whole map again.
+      setPinpointRegion('world', 'all');
+      assertEqual(pinpointRegion('world'), 'all', 'the whole world');
+      // Oceania has no Hard. Kept at Normal, it gives way to the whole world when the difficulty goes to Hard (in the
+      // Passport, at another region), and for good: back at Normal it is the whole world still, as the lists said.
+      setDifficulty('pinpoint', 'world', 'hard');
+      setPinpointRegion('world', 'oceania');
+      assertEqual(pinpointRegion('world'), 'oceania', 'Oceania at Normal');
+      setDifficulty('pinpoint', 'world', 'easy');
+      assertEqual(pinpointRegion('world'), 'oceania', 'and at Easy, which it has');
+      setDifficulty('pinpoint', 'world', 'borderless');
+      assertEqual(`${pinpointRegion('world')},${loadSettings().pinRegion?.world}`, 'all,all', 'at Hard: the whole world');
+      setDifficulty('pinpoint', 'world', 'hard');
+      assertEqual(pinpointRegion('world'), 'all', 'and still, back at Normal');
+      assertEqual(pinpointRegion('china'), 'hk-macau-taiwan', 'the other map’s is its own');
+      // At Hard it can't be chosen: what was kept stays.
+      setPinpointRegion('world', 'africa');
+      setDifficulty('pinpoint', 'world', 'borderless');
+      setPinpointRegion('world', 'oceania');
+      assertEqual(pinpointRegion('world'), 'africa', 'not chosen at Hard');
+      // Something else in the file, from another version or by hand: read as the whole map, never thrown.
+      saveSettings({ pinRegion: { world: 'atlantis' } });
+      assertEqual(pinpointRegion('world'), 'all', 'an unknown region');
+      saveSettings({ pinRegion: { world: 'oceania' } });
+      assertEqual(pinpointRegion('world'), 'all', 'one the difficulty kept hasn’t got');
+      saveSettings({ pinRegion: { world: 'atlantis' } });
+      saveSettings({ pinRegion: { world: 'A B', china: 7 } } as never);
+      assertEqual(JSON.stringify(loadSettings().pinRegion), '{"world":"atlantis","china":"hk-macau-taiwan"}', 'what is not an id is not kept');
+    },
+  },
+  {
+    name: 'Pinpoint from the Passport: a region is played at the player’s own difficulty, or the nearest below that it has; its list has its own counts',
+    run: () => {
+      memoryStorage();
+      const names = (scope: (typeof MAPS)[number], region: string): string => difficultiesOf('pinpoint', scope, region).map((option) => `${option.name}: ${option.line}`).join(' | ');
+      assertEqual(pinpointTierIn('world', 'europe'), 'easy', 'a new player: Easy');
+      for (const [own, europe, oceania] of [['easy', 'easy', 'easy'], ['hard', 'hard', 'hard'], ['borderless', 'borderless', 'hard']] as const) {
+        setDifficulty('pinpoint', 'world', own);
+        assertEqual(`${pinpointTierIn('world', 'europe')},${pinpointTierIn('world', 'oceania')}`, `${europe},${oceania}`, `a player at ${own}`);
+      }
+      // (Asked for a region the map hasn't got, it says the player's own: nothing is played there.)
+      assertEqual(pinpointTierIn('world', 'atlantis'), 'borderless', 'no such region');
+      setDifficulty('pinpoint', 'china', 'hard');
+      assertEqual(REGION_ROWS.china.map((region) => pinpointTierIn('china', region)).join(), 'hard,hard,hard,hard,hard,hard', 'China: every region has every difficulty');
+      // The list beside Play, and Games' own while a region is kept there: the region's counts, and only what it has.
+      assertEqual(names('world', 'europe'), 'Easy: 28 countries, each over 3 million people. | Normal: All 46 countries and territories. | Hard: No borders: the 42 joined to another.', 'Europe');
+      assertEqual(names('world', 'south-america'), 'Easy: 10 countries, each over 3 million people. | Normal: All 12 countries. | Hard: No borders: the 12 joined to another.', 'South America has no territory');
+      assertEqual(names('world', 'oceania'), 'Easy: 3 countries, each over 3 million people. | Normal: All 19 countries and territories.', 'Oceania has no Hard');
+      assertEqual(names('china', 'west'), names('china', 'all'), 'China’s say how a place is named, the same in every region');
+      // The whole map's are as they were before a region could be kept.
+      assertEqual(names('world', 'all'), 'Easy: 125 countries, each over 3 million people. | Normal: All 212 countries and territories. | Hard: No borders: the 159 joined to another.', 'the whole World');
+      assertEqual(difficultiesOf('pinpoint', 'world').map((option) => option.code).join(), 'easy,hard,borderless', 'and with no region named');
     },
   },
 ];

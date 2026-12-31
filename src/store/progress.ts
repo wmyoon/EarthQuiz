@@ -85,6 +85,11 @@ export type Settings = {
   // store/difficulty.ts, which says what a game is at when nothing is kept. Each map keeps its own (WM, 28 Dec 2026).
   /** Pinpoint's on each map. (China hasn't got the last one; the World's `medium` is no longer Pinpoint's: tierIn.) */
   pinTier?: Partial<Record<GeoScope, 'easy' | 'medium' | 'hard' | 'borderless'>>;
+  /**
+   * Pinpoint's region on each map, by its id (WM, 30 Dec 2026): kept as the difficulty is, and read through
+   * store/difficulty.ts, which says what it is when none is kept or the one kept can't be played.
+   */
+  pinRegion?: Partial<Record<GeoScope, string>>;
   /** Quick Pick's (the World). */
   nameLevel?: 'untimed' | 'easy' | 'medium';
   /** Characters' (China). */
@@ -429,6 +434,13 @@ const sanitizeSettings = (input: unknown): Settings => {
     if (value === 'easy' || value === 'medium' || value === 'hard' || value === 'borderless') pinTier[scope] = value;
   }
   if (Object.keys(pinTier).length) out.pinTier = pinTier;
+  // A region's id, by its shape: whether the map has it, and at this difficulty, is asked where it is read.
+  const pinRegion: Settings['pinRegion'] = {};
+  for (const scope of ['world', 'china'] as const) {
+    const value = raw.pinRegion?.[scope];
+    if (typeof value === 'string' && /^[a-z]+(-[a-z]+)*$/.test(value) && value.length <= 40) pinRegion[scope] = value;
+  }
+  if (Object.keys(pinRegion).length) out.pinRegion = pinRegion;
   if (raw.nameLevel === 'untimed' || raw.nameLevel === 'easy' || raw.nameLevel === 'medium') out.nameLevel = raw.nameLevel;
   if (raw.charLevel === 'easy' || raw.charLevel === 'advanced') out.charLevel = raw.charLevel;
   if (raw.outlineLevel === 'upright' || raw.outlineLevel === 'rotated') out.outlineLevel = raw.outlineLevel;
@@ -1121,12 +1133,14 @@ export const saveSettings = (settings: Settings): void => {
     surfaces: { ...store.settings?.surfaces, ...clean.surfaces },
     skipStart: { ...store.settings?.skipStart, ...clean.skipStart },
     pinTier: { ...store.settings?.pinTier, ...clean.pinTier },
+    pinRegion: { ...store.settings?.pinRegion, ...clean.pinRegion },
     outlineLevels: { ...store.settings?.outlineLevels, ...clean.outlineLevels },
     flightLevel: { ...store.settings?.flightLevel, ...clean.flightLevel },
   };
   if (!Object.keys(store.settings.surfaces ?? {}).length) delete store.settings.surfaces;
   if (!Object.keys(store.settings.skipStart ?? {}).length) delete store.settings.skipStart;
   if (!Object.keys(store.settings.pinTier ?? {}).length) delete store.settings.pinTier;
+  if (!Object.keys(store.settings.pinRegion ?? {}).length) delete store.settings.pinRegion;
   if (!Object.keys(store.settings.outlineLevels ?? {}).length) delete store.settings.outlineLevels;
   if (!Object.keys(store.settings.flightLevel ?? {}).length) delete store.settings.flightLevel;
   writeStore(store);

@@ -11,6 +11,10 @@ import { Route } from '../app/router';
 import { GlobeShapes, loadGlobe } from '../data/globe';
 import { MEDAL_PERCENT, MEDAL_WINDOW, MEDALS, nextMedal, percentOfFull, RegionStanding, regionStandings, stampsNewestFirst, startedIds, stampedIds } from '../engine/passport';
 import { loadRegistry } from '../lib/registry';
+import { difficultiesOf } from '../engine/difficulty';
+import { type Tier, TIER_LABEL } from '../engine/pinpoint';
+import { pinpointTierIn, setDifficulty } from '../store/difficulty';
+import { DifficultyDialog } from './DifficultyDialog';
 import { shortEnglishName } from '../lib/strings';
 import { Postmark, tiltOf } from '../ui/Postmark';
 import { StampRow } from '../ui/StampRow';
@@ -86,6 +90,49 @@ const medalSentence = (s: RegionStanding): string => {
     : `No medal yet: your last ${MEDAL_WINDOW} answers here average ${pct}% of full marks.`;
   const then = next ? ` ${MEDAL_LABEL[next]} needs ${MEDAL_PERCENT[next]}%.` : '';
   return `${now}${then} It follows your recent answers, so it can go up or down.`;
+};
+
+/**
+ * The foot of a region's page: Pinpoint in that region. It plays at the difficulty the player is at, the one Games
+ * shows, or at the nearest the region has; that difficulty stands on a button beside Play, which opens the list Games
+ * opens, with the region's own counts (WM, 30 Dec 2026). So it can be seen and changed here, also by someone who has
+ * ticked "Skip this screen next time" and never sees Pinpoint's window. (Until then Play always asked for Easy.)
+ * A press in the list is kept at once, as on Games: it is the player's one difficulty for Pinpoint on this map.
+ */
+const RegionPlay = ({ scope, region, label, onPlay }: { scope: GeoScope; region: string; label: string; onPlay: (tier: Tier) => void }) => {
+  const [listed, setListed] = useState(false);
+  // Counted up by a press in the list, so that the button is drawn again with what was pressed.
+  const [, setPressed] = useState(0);
+  const tier = pinpointTierIn(scope, region);
+  const name = TIER_LABEL[scope][tier];
+  return (
+    <div className="region-play">
+      {/* The secondary button is on the left and Play, the one that goes on, on the right. Named as a difficulty's button is on Games. */}
+      <button type="button" className="button secondary region-play-level" aria-label={`${name}, Pinpoint difficulty`} aria-haspopup="dialog" onClick={() => setListed(true)}>
+        {name}
+        <span className="mode-tile-difficulty-mark" aria-hidden="true">
+          ▾
+        </span>
+      </button>
+      <button type="button" className="button primary" onClick={() => onPlay(tier)}>
+        Play Pinpoint: {label}
+      </button>
+      {listed ? (
+        <DifficultyDialog
+          game="pinpoint"
+          name="Pinpoint"
+          scope={scope}
+          value={tier}
+          options={difficultiesOf('pinpoint', scope, region)}
+          onChange={(code) => {
+            setDifficulty('pinpoint', scope, code);
+            setPressed((n) => n + 1);
+          }}
+          onClose={() => setListed(false)}
+        />
+      ) : null}
+    </div>
+  );
 };
 
 export const Passport = ({ scope, onNavigate }: Props) => {
@@ -307,18 +354,15 @@ export const Passport = ({ scope, onNavigate }: Props) => {
                             rest={s.ids.filter((id) => !stamped.has(id) && !started.includes(id)).map(nameOf).sort((a, b) => a.localeCompare(b))}
                           />
                         </div>
-                        <div className="region-play">
-                          <button
-                            type="button"
-                            className="button primary"
-                            onClick={() => {
-                              close();
-                              onNavigate({ name: 'pinpoint', scope, tier: 'easy', region: s.id });
-                            }}
-                          >
-                            Play Pinpoint: {s.label}
-                          </button>
-                        </div>
+                        <RegionPlay
+                          scope={scope}
+                          region={s.id}
+                          label={s.label}
+                          onPlay={(tier) => {
+                            close();
+                            onNavigate({ name: 'pinpoint', scope, tier, region: s.id });
+                          }}
+                        />
                       </div>
                     )}
                   </SheetButton>

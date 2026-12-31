@@ -19,7 +19,7 @@ import { buildDailyQuestions, dailyNumber, utcDay } from './engine/daily';
 import { dailySeconds } from './engine/dailyResult';
 import { marksBestKey } from './engine/scoring';
 import { dailyLabel } from './engine/share';
-import { buildPinpointRound, pinpointBestKey, Tier, TIER_LABEL, tierIn, playableRegion } from './engine/pinpoint';
+import { ALL_REGIONS, buildPinpointRound, pinpointBestKey, regionLabel, Tier, TIER_LABEL, tierIn, playableRegion } from './engine/pinpoint';
 import { pinpointTier } from './store/difficulty';
 import { buildReviewQuestions, cardKey, unitSrsWeight } from './engine/srs';
 import {
@@ -70,7 +70,8 @@ import { howClassic, howPinpoint, howReview } from './app/howToPlay';
 import { useBackAfterAway } from './app/useBackAfterAway';
 import { redeal, type Redeal } from './engine/redeal';
 import { dailyInScope, markDailyPlaying } from './app/dailyLink';
-import { PinpointSetup, setupChanged, setupChanging } from './app/PinpointIntro';
+import { PinpointSetup, setupChanged, setupChanging, setupChosen, setupFresh } from './app/PinpointIntro';
+import { keepPinpointTier, pinpointRegion, setPinpointRegion } from './store/difficulty';
 import { ReviewIntro } from './app/ReviewIntro';
 import { QuestionRefs, QuestionView } from './app/QuestionView';
 import { RoundSummaryView, XpResult } from './app/RoundSummaryView';
@@ -359,15 +360,28 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const openRound = (): void => {
     setSavedRound(null);
     startRound();
+    if (isPinpoint) setupFresh();
     setIntro(isPinpoint || !skipsStart(mode as StartGame));
   };
-  /** Play, in that window: the round begins. */
+  /**
+   * Play, in that window: the round begins. Pinpoint keeps what Games' row plays next time (WM, 30 Dec 2026). Its
+   * difficulty, when this round is of the region Games keeps, as every round from Games is, or when the player chose
+   * one in the window. Its region, when the player chose it in the window. So a round opened from the Passport or a
+   * link, at a region of its own, leaves both as they were unless something is chosen here. (Until then Play kept the
+   * difficulty whatever it was, and one round from the Passport, always at Easy, put Games back to Easy.)
+   */
   const playFromIntro = (): void => {
-    if (isPinpoint) saveSettings({ pinTier: { [selectedScope]: pinTier } }); // Play starts at this difficulty next time
+    if (isPinpoint) {
+      const chose = setupChosen();
+      if (chose.tier || chose.region || pinRegion === pinpointRegion(selectedScope)) keepPinpointTier(selectedScope, pinTier);
+      if (chose.region) setPinpointRegion(selectedScope, pinRegion);
+      setupFresh();
+    }
     setIntro(false);
   };
   /** The window put away without Play: nothing was begun (and a round kept by another game is left alone). */
   const leaveIntro = (): void => {
+    if (isPinpoint) setupFresh();
     dispatch({ type: 'reset' });
     meta.current = { ...meta.current, startDay: null };
     onNavigate({ name: 'home', scope: selectedScope });
@@ -809,6 +823,8 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     } else {
       startRound();
       const changing = isPinpoint && setupChanging();
+      // A window that isn't the next one of a change: nothing has been chosen in it yet.
+      if (isPinpoint && !changing) setupFresh();
       setIntro(!autoStart && (changing || !skipsStart(mode as StartGame)));
       // A region this level can't play is about to be replaced (above), by a screen that needs to know too.
       if (changing && playableRegion(selectedScope, activeRegistry.units, pinTier, pinRegion) === pinRegion) setupChanged();
@@ -999,6 +1015,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
             <RoundSummaryView
               mode={mode}
               modeTitle={modeTitle}
+              place={isPinpoint && pinRegion !== ALL_REGIONS ? regionLabel(pinRegion, selectedScope) : undefined}
               scope={selectedScope}
               summary={summary}
               pinBest={pinBest}

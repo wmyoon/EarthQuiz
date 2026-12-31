@@ -12,7 +12,7 @@ import { GeoScope } from '../types';
 import { CHARACTER_LEVEL_LABEL, CHARACTER_LEVEL_LINE, CHARACTER_LEVELS } from './characterLevels';
 import { CHOICE_LEVEL_LABEL, CHOICE_LEVELS, choiceLevelLine, choiceTier } from './choice';
 import { FLIGHT_LEVEL_LABEL, FLIGHT_LEVEL_LINE, FLIGHT_LEVELS } from './flight';
-import { TIER_LABEL, tierLine, TIERS, WORLD_TIER_COUNT } from './pinpoint';
+import { ALL_REGIONS, regionTierLine, regionTiers, TIER_LABEL, WORLD_TIER_COUNT } from './pinpoint';
 import { OUTLINE_LEVEL_LABEL, OUTLINE_LEVEL_LINE, OUTLINE_LEVELS } from './outlineLevels';
 
 /** The word over every list of them, and in "Change difficulty". */
@@ -28,10 +28,11 @@ export type DifficultyOption = { code: string; name: string; line?: string };
 /**
  * A game's difficulties on a map, in their order, the first a new player's; none where the game has no choice there.
  * Pinpoint's and Quick Pick's lines count the whole World's countries (WORLD_TIER_COUNT): a game's own window counts
- * the region it plays.
+ * the region it plays. `region`: Pinpoint's in one region (WM, 30 Dec 2026), which are those the region has enough
+ * places for, each with the region's own count.
  */
-export const difficultiesOf = (game: DifficultyGame, scope: GeoScope): DifficultyOption[] => {
-  if (game === 'pinpoint') return TIERS[scope].map((tier) => ({ code: tier, name: TIER_LABEL[scope][tier], line: tierLine(scope, tier, (counted) => WORLD_TIER_COUNT[counted], true) }));
+export const difficultiesOf = (game: DifficultyGame, scope: GeoScope, region = ALL_REGIONS): DifficultyOption[] => {
+  if (game === 'pinpoint') return regionTiers(scope, region).map((tier) => ({ code: tier, name: TIER_LABEL[scope][tier], line: regionTierLine(scope, region, tier) }));
   if (game === 'choice') return scope === 'world' ? CHOICE_LEVELS.map((level) => ({ code: level, name: CHOICE_LEVEL_LABEL[level], line: choiceLevelLine(level, WORLD_TIER_COUNT[choiceTier(level)]) })) : [];
   if (game === 'flight') return FLIGHT_LEVELS[scope].map((level) => ({ code: level, name: FLIGHT_LEVEL_LABEL[scope][level], line: FLIGHT_LEVEL_LINE[level] }));
   if (game === 'characters') return scope === 'china' ? CHARACTER_LEVELS.map((level) => ({ code: level, name: CHARACTER_LEVEL_LABEL[level], line: CHARACTER_LEVEL_LINE[level] })) : [];

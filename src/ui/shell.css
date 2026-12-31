@@ -580,6 +580,12 @@ th[aria-sort='descending'] .sort-mark {
 .sheet::backdrop {
   background: var(--color-backdrop);
 }
+/* The sheet itself is never outlined. Safari on an iPhone, where a tap gives a button no focus, puts the focus on the
+   sheet (it is what scrolls) when a window opened from inside it (a region's Pinpoint difficulty, in the Passport) is
+   closed, and would outline all of it in blue as if a keyboard had chosen it. */
+.sheet:focus-visible {
+  outline: none;
+}
 /* A sheet with a typed field stands on the on-screen keyboard (ui/keyboard.ts), and scrolls inside itself when
    that leaves it too little room. */
 html[data-keyboard] .sheet {
@@ -2548,5 +2554,94 @@ html:has(dialog.game-intro-dialog[open]) {
     top: 0.5rem;
     right: 0;
     max-width: 11.5rem;
+  }
+}
+
+/* Pinpoint's region (ui/RegionChoice.tsx; WM, 30 Dec 2026). Its row, under the list of difficulties and as wide:
+   "Region" as that list's label is written, and the one chosen at the row's end, with the mark a difficulty's button
+   has on Games. */
+.region-pick {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--tap-min);
+  /* As far under the list as the list is under its label. */
+  margin-top: calc(-1 * var(--space-1));
+  padding: var(--space-1) var(--space-3);
+  border: var(--line-w) solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.region-pick-label {
+  flex: none;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-label);
+  color: var(--color-accent);
+}
+/* The longest, "Hong Kong, Macau and Taiwan", takes two lines on the narrowest phone, at the row's end. */
+.region-pick-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
+  line-height: 1.25;
+  text-align: right;
+}
+.region-pick-mark {
+  flex: none;
+  font-size: 0.72em;
+}
+.region-pick:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .region-pick:hover {
+    background: var(--color-surface-2);
+  }
+}
+/* Its list: a difficulty's, with a name to a row. A region the difficulty can't play is grey, takes no press, and says
+   at its end which difficulties it has. */
+.region-list .level-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.region-list .region-off,
+.region-list .region-off:has(> button:hover) {
+  background: none;
+  color: var(--color-ink-soft);
+}
+.region-list .region-off .level-name {
+  font-weight: 400;
+  cursor: default;
+}
+@media (max-width: 350px) {
+  .region-pick {
+    padding-inline: var(--space-2);
+  }
+}
+/* The shortest phones (375 × 548, 320 × 568): the window before a round has no room for the row and the line on
+   leaving both, so the line gives way, as it once did to a fourth difficulty (above). The ? in the game, whose window
+   has no row, still has it. And the row stands a little closer to the list. */
+@media (max-height: 600px) {
+  .daily-intro .glass-body:has(.region-pick) > .how-note {
+    display: none;
+  }
+  .region-pick {
+    margin-top: -2px;
   }
 }

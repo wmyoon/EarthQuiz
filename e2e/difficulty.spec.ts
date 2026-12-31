@@ -11,8 +11,10 @@ const row = (page: Page, id: string) => page.locator(`nav.mode-tiles .mode-${id}
 const play = (page: Page, id: string): Promise<void> => row(page, id).locator('.mode-tile-play').click();
 /** The button on a row that says the game's difficulty. */
 const at = (page: Page, game: string, name: string) => page.getByRole('button', { name: `${name}, ${game} difficulty`, exact: true });
-/** The list a difficulty's button opens. */
-const list = (page: Page, game: string) => page.getByRole('dialog', { name: `${game} Difficulty`, exact: true });
+/** What the list a difficulty's button opens is called. Pinpoint's has its region too (WM, 30 Dec 2026; e2e/region.spec.ts). */
+const called = (game: string): string => (game === 'Pinpoint' ? 'Pinpoint Difficulty and region' : `${game} Difficulty`);
+/** That list. */
+const list = (page: Page, game: string) => page.getByRole('dialog', { name: called(game), exact: true });
 const options = (page: Page, game: string) => list(page, game).getByRole('group', { name: 'Difficulty' }).getByRole('button');
 /** A game's own window, before a round. */
 const intro = (page: Page, game: string) => page.getByRole('dialog', { name: new RegExp(`^${game} `) });
@@ -58,9 +60,10 @@ test.describe('difficulty on Games', () => {
         await expect(at(page, game, name)).toHaveAttribute('aria-haspopup', 'dialog');
         await at(page, game, name).click();
         // Over Games: the game's name small, "Difficulty", each one with what it asks, and one button.
-        await expect(list(page, game).locator('.glass-body > h2')).toHaveText(`${game} Difficulty`);
+        await expect(list(page, game).locator('.glass-body > h2')).toHaveText(called(game));
         await expect(list(page, game).locator('.how-game')).toHaveText(game);
-        await expect(list(page, game).getByRole('button')).toHaveText([...names, 'Done']);
+        const region = game === 'Pinpoint' ? [home === '/#/' ? 'Region Whole world▾' : 'Region All of China▾'] : [];
+        await expect(list(page, game).getByRole('button')).toHaveText([...names, ...region, 'Done']);
         for (const [index, line] of lines.entries()) await expect(options(page, game).nth(index)).toHaveAccessibleDescription(line);
         await expect(options(page, game).and(page.locator('[aria-pressed="true"]'))).toHaveText([name]);
         await expect(list(page, game)).not.toContainText(/level|setup/i);
