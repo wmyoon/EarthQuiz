@@ -3,6 +3,41 @@
 Every release of EarthQuiz to earthquiz.org, newest first. How releases are numbered and recorded:
 [docs/VERSIONING.md](docs/VERSIONING.md).
 
+## 0.10.1 (31 December 2026)
+
+Pinpoint lets you choose a region in the game itself, Games remembers it, and the Passport plays Pinpoint at your own
+difficulty. Saved progress keeps its version and gains one optional setting, the region Pinpoint keeps for each map; it
+stays on the device and is not among the things a visit records. An older copy of EarthQuiz drops it when it next
+saves, and Pinpoint is then on the whole map again. The beta terms, the database and the data are as in 0.10.0: nothing
+to migrate.
+
+### Added
+
+- Pinpoint's window has a Region row under the difficulties. It opens a list of the map's regions: the whole world and
+  its six regions, or for 中国 all of China, the larger provinces and its five regions. The window's title, its counts
+  and its round follow the region chosen. Oceania has no Hard: at Hard it is grey in the list and says "Easy and Normal
+  only" ([#148](https://github.com/wmyoon/EarthQuiz/pull/148)).
+- Passport: a region's page has your own difficulty on a button beside Play. The button opens the list of difficulties
+  with that region's counts, and Play starts at the one chosen, where it always started at Easy
+  ([#148](https://github.com/wmyoon/EarthQuiz/pull/148)).
+
+### Changed
+
+- Games keeps Pinpoint's region for each map, as it keeps the difficulty, and Pinpoint's line names it: "Find countries
+  in Europe." The button on Pinpoint's row opens "Difficulty and region", so the region can be changed with the game's
+  window skipped ([#148](https://github.com/wmyoon/EarthQuiz/pull/148)).
+- The result of a Pinpoint round in a region ends its top line with the region, where it had the map's name
+  ([#148](https://github.com/wmyoon/EarthQuiz/pull/148)).
+- Pinpoint: on a phone under 600 px tall, the window before a round leaves out the line on leaving a round, to make
+  room for the Region row. The game's ? still has it ([#148](https://github.com/wmyoon/EarthQuiz/pull/148)).
+
+### Fixed
+
+- A round of Pinpoint played from the Passport no longer puts Games back to Easy
+  ([#148](https://github.com/wmyoon/EarthQuiz/pull/148)).
+- A browser test of a Daily's result took the Daily's own number for a rank, and failed on every pull request from
+  30 December ([#149](https://github.com/wmyoon/EarthQuiz/pull/149)).
+
 ## 0.10.0 (29 December 2026)
 
 EarthQuiz has a new logo: its name, with the globe and pin as the Q. The welcome says what joining shares in friendlier
