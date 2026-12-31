@@ -186,6 +186,9 @@ export const storeTests: TestCase[] = [
       // Pinpoint's, one for each map (No borders: WM, 24 Dec 2026).
       for (const pinTier of [{ world: 'borderless' }, { china: 'hard' }, { world: 'hardest' }]) saveSettings({ pinTier } as never);
       assertEqual(JSON.stringify(loadSettings().pinTier), '{"world":"borderless","china":"hard"}', 'Pinpoint’s levels are kept');
+      // Its region, one for each map (WM, 30 Dec 2026): an id is kept, and nothing that hasn't the shape of one.
+      for (const pinRegion of [{ world: 'north-america' }, { china: 'west' }, { world: 'North America' }, { china: '' }, { world: 3 }, { mars: 'north' }]) saveSettings({ pinRegion } as never);
+      assertEqual(JSON.stringify(loadSettings().pinRegion), '{"world":"north-america","china":"west"}', 'Pinpoint’s regions are kept');
       // The windows before a game, and Learn's (WM, 26 Dec 2026): each switched alone, and no other screen has one.
       saveSettings({ skipStart: { learn: true } });
       saveSettings({ skipStart: { classic: true, daily: true } } as never);

@@ -499,17 +499,19 @@ test.describe('pinpoint', () => {
     await expect(page).toHaveURL(/#\/pinpoint\/world\/easy\/all$/);
     // The difficulty is chosen in the window before the round (WM, 13 Dec 2026): Easy, Normal or Hard (WM, 28 Dec 2026).
     const window = page.getByRole('dialog', { name: 'Pinpoint Find countries on the map' });
-    await expect(window.getByRole('button')).toHaveText(['Easy', 'Normal', 'Hard', 'Play']);
+    await expect(window.getByRole('button')).toHaveText(['Easy', 'Normal', 'Hard', 'Region Whole world▾', 'Play']);
     await window.getByRole('button', { name: 'Normal', exact: true }).click();
     await expect(page).toHaveURL(/#\/pinpoint\/world\/hard\/all$/);
     await expect(window.getByRole('button', { name: 'Normal', exact: true })).toHaveAccessibleDescription('All 212 countries and territories.');
-    // The region isn't chosen here any more (WM, 23 Dec 2026).
+    // The region is on one row under the difficulties, which opens a list (WM, 30 Dec 2026; e2e/region.spec.ts): the
+    // window has no menu, and one label.
     await expect(page.locator('.intro-setup .results-label')).toHaveText(['Difficulty']);
     await expect(page.getByRole('dialog').getByRole('combobox')).toHaveCount(0);
     await expectNoAxeViolations(page, 'pinpoint setup');
     await shot(page, { path: `${PIN_SHOTS}/${info.project.name}-pinpoint-setup.png`, fullPage: true });
 
-    // From the Passport or a public page, one region: the window's title says so, and the count is its own. A link
+    // From the Passport or a public page, one region: the window's title says so, and the count is its own; so does
+    // the round's result, where the whole map's says "World" (WM, 30 Dec 2026). A link
     // from before 28 Dec 2026 to "All but the smallest", which Pinpoint no longer has, opens at Normal.
     await page.goto('/#/pinpoint/world/medium/africa');
     await expect(page.getByRole('dialog', { name: 'Pinpoint Find countries in Africa' })).toContainText('Five countries, one at a time.');
@@ -519,7 +521,7 @@ test.describe('pinpoint', () => {
     const seen = await playFive(page);
     expect(seen).toEqual(['Location', 'Location', 'Location', 'Location', 'Location']);
     await expect(page.getByRole('heading', { name: /^Round complete: \d+ out of 50$/ })).toBeVisible();
-    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Pinpoint complete · Normal');
+    await expect(page.locator('.quiz-card .eyebrow').first()).toHaveText('Pinpoint complete · Normal · Africa');
     await expect(page.getByText(/Your best at this difficulty|New best at this difficulty/)).toBeVisible();
     await expectSummaryFits(page, 'pinpoint summary');
     await expectNoAxeViolations(page, 'pinpoint summary');
@@ -558,7 +560,7 @@ test.describe('pinpoint', () => {
       await answerByKeyboard(page);
       await next(page);
     }
-    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Pinpoint complete · Hard');
+    await expect(page.locator('.quiz-card .eyebrow').first()).toHaveText('Pinpoint complete · Hard · World');
     await page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /China/ }).click();
     await expect(page).toHaveURL(/#\/pinpoint\/china\/easy\/all$/);
     await page.goto('/#/pinpoint/china/borderless/all');

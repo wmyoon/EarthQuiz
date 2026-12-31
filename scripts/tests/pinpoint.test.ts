@@ -2,7 +2,7 @@
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import { CHINA_ABBREVIATIONS } from '../../src/data/china-abbreviations.ts';
 import { TERRITORIES } from '../../src/engine/flight.ts';
-import { inRegion, isTier, pinpointPool, playableRegion, regionOptions, regionsOf, buildPinpointRound, chineseAsk, inTier, pinpointBestKey, Tier, TIER_LABEL, tierIn, tierLine, TIERS, tiersFor, pinpointAim, nameItAim, countOf, WORLD_TIER_COUNT } from '../../src/engine/pinpoint.ts';
+import { inRegion, isTier, pinpointPool, playableRegion, regionOptions, regionsOf, buildPinpointRound, chineseAsk, inTier, pinpointBestKey, Tier, TIER_LABEL, tierIn, tierLine, TIERS, tiersFor, pinpointAim, nameItAim, countOf, WORLD_TIER_COUNT, MIN_POOL, REGION_IDS, REGION_OFF, REGION_TIER_COUNT, REGIONS_WITH_TERRITORIES, regionHasTier, regionName, regionTierLine, regionTiers } from '../../src/engine/pinpoint.ts';
 import { mulberry32 } from '../../src/lib/random.ts';
 import { parseHash, routeHash } from '../../src/app/router.ts';
 import { TestCase, assertEqual, assert, factsFile, realWorld, realChina } from './harness.ts';
@@ -188,6 +188,46 @@ export const pinpointTests: TestCase[] = [
       assertEqual(others.length, 0, 'no other place is in two regions');
       const chn = realChina.units[0];
       assertEqual(regionsOf(chn, 'china').length, 1, 'China divisions: one group each');
+    },
+  },
+  {
+    name: 'Pinpoint’s regions, as Games and the Passport list them without the map: the ids, the counts and the territories are the map’s own',
+    run: () => {
+      for (const registry of [realWorld, realChina]) {
+        const scope = registry.scope;
+        // The list is the one a round's window makes from the map, at the difficulty that asks every place.
+        const fullest = scope === 'world' ? 'hard' : 'easy';
+        assertEqual(REGION_IDS[scope].join(), regionOptions(scope, registry.units, fullest).map((option) => option.id).join(), `${scope}: the regions, in the list’s order`);
+        for (const region of REGION_IDS[scope]) {
+          // What can be played where, and each difficulty's line, are what the window works out from the map.
+          assertEqual(regionTiers(scope, region).join(), tiersFor(scope, registry.units, region).join(), `${scope}, ${region}: its difficulties`);
+          const territories = scope === 'world' && pinpointPool(scope, registry.units, 'hard', region).some((unit) => TERRITORIES.has(unit.id));
+          for (const tier of TIERS[scope]) {
+            const count = pinpointPool(scope, registry.units, tier, region).length;
+            if (scope === 'world') assertEqual(REGION_TIER_COUNT[region]?.[tier], count, `${region} at ${tier}: its count`);
+            assertEqual(regionHasTier(scope, region, tier), count >= MIN_POOL, `${scope}, ${region} at ${tier}: whether it makes a round`);
+            assertEqual(regionTierLine(scope, region, tier), tierLine(scope, tier, (option) => pinpointPool(scope, registry.units, option, region).length, territories), `${scope}, ${region} at ${tier}: its line`);
+          }
+          if (scope === 'world') assertEqual(REGIONS_WITH_TERRITORIES.has(region), territories, `${region}: whether it has a territory`);
+          // Every row of the list says what the window's own list says.
+          assertEqual(regionName(region, scope, true), regionOptions(scope, registry.units, fullest).find((option) => option.id === region)!.label, `${scope}, ${region}: its row`);
+        }
+      }
+      // One region lacks one difficulty, and the list says which it has: the words are true only while that is so.
+      const lacking = (['world', 'china'] as const).flatMap((scope) => REGION_IDS[scope].flatMap((region) => TIERS[scope].filter((tier) => !regionHasTier(scope, region, tier)).map((tier) => `${scope}:${region}:${tier}`)));
+      assertEqual(lacking.join(), 'world:oceania:borderless', 'only Oceania, at the World’s Hard');
+      assertEqual(REGION_OFF, 'Easy and Normal only', 'what its row says there');
+      assertEqual(regionTiers('world', 'oceania').map((tier) => TIER_LABEL.world[tier]).join(), 'Easy,Normal', 'and it is so');
+      // The names: the whole map has one where a region is chosen; the row at the list's end is the short one.
+      assertEqual(`${regionName('all', 'world')} / ${regionName('all', 'china')}`, 'Whole world / All of China', 'the whole map');
+      assertEqual(`${regionName('larger', 'china')} / ${regionName('larger', 'china', true)}`, 'Larger only / Larger only, 100,000 km² or more', 'China’s larger divisions, short and in the list');
+      assertEqual(`${regionName('north-america', 'world')} / ${regionName('west', 'china')} / ${regionName('hk-macau-taiwan', 'china')}`, 'North America / West region / Hong Kong, Macau and Taiwan', 'a region');
+      // Nothing that isn't one of the map's regions, or one of its difficulties, can be played.
+      assert(!regionHasTier('world', 'west', 'easy') && !regionHasTier('china', 'europe', 'easy') && !regionHasTier('world', 'seven-seas-open-ocean', 'hard'), 'another map’s region, or one that is not a choice');
+      assert(!regionHasTier('china', 'west', 'borderless') && !regionHasTier('world', 'europe', 'medium'), 'a difficulty the map hasn’t got');
+      assertEqual(regionTiers('world', 'atlantis').length, 0, 'an unknown region has none');
+      // Games' line, while a region is kept: the window's title, as a sentence.
+      assertEqual(`${pinpointAim('world', 'europe')}. ${pinpointAim('china', 'west')}. ${pinpointAim('china', 'larger')}. ${pinpointAim('china', 'hk-macau-taiwan')}.`, 'Find countries in Europe. Find places in the West region. Find the larger provinces. Find places in Hong Kong, Macau and Taiwan.', 'the lines');
     },
   },
 ];

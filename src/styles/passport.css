@@ -103,7 +103,17 @@
 .region-top .stamp-bar { height: 8px; }
 .region-scroll { flex: 0 1 auto; min-height: 0; display: grid; align-content: start; gap: 0.6rem; padding: 0.6rem var(--space-3) var(--space-3); overflow-y: auto; overscroll-behavior: contain; }
 .region-scroll:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
-.region-play { flex: none; display: grid; padding: var(--space-2) var(--space-3) max(var(--space-3), env(safe-area-inset-bottom)); border-top: var(--line-w) solid var(--color-line); }
+/* The foot: Pinpoint's difficulty on a button of its own, then Play, which takes the rest of the row (WM, 30 Dec 2026).
+   A long region's name goes onto a second line of Play, and the difficulty's button is as tall. */
+.region-play { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2); padding: var(--space-2) var(--space-3) max(var(--space-3), env(safe-area-inset-bottom)); border-top: var(--line-w) solid var(--color-line); }
+.region-play-level { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 96px; }
+/* Phones narrower than 390 px: less room at the buttons' sides, which Play's words get. The longest name ("Hong Kong,
+   Macau and Taiwan") then takes two lines of Play, as at 390 px, down to 360 px; at 320 px two beside "Easy" or
+   "Hard" and three beside "Normal". (With the usual sides: three at 375 px beside "Normal", four at 320 px.) */
+@media (max-width: 389px) {
+  .region-play .button { padding-inline: var(--space-3); }
+  .region-play-level { min-width: 0; }
+}
 /* Its stamps, four to a row, and the key to their three looks. */
 .stamp-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 2px 0 0; padding: 0; list-style: none; }
 .region-sheet .region-detail .stamp-grid li { display: flex; border: 0; } /* the window is inside its row, whose list has rules (shell.css) */

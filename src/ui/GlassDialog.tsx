@@ -35,7 +35,11 @@ export const GlassDialog = ({ title, onClose, foot, className, children }: Props
       ref={dialog}
       className={`join-overlay glass-dialog${className ? ` ${className}` : ''}`}
       aria-labelledby={titleId}
-      onClose={onClose}
+      // Its own closing only. A window opened from inside this one (Pinpoint's list of regions, ui/RegionChoice) is
+      // drawn on the page, not in here, but React hands its events up to this one all the same: its closing too.
+      onClose={(event) => {
+        if (event.target === dialog.current) onClose();
+      }}
       onClick={(event) => {
         if (!(event.target as Element).closest(CONTROLS)) dialog.current?.close();
       }}
