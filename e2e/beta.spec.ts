@@ -1790,11 +1790,13 @@ test.describe('beta', () => {
     await mockApi(page);
     await page.goto(`/#/daily/world/${TODAY}`);
     await expect(page.locator('.share-text')).toBeVisible();
-    await expect(page.locator('main')).not.toContainText(/You beat|#3/);
+    // The rank it was given, 3, on its own ("#3"), not the Daily's own number: from 30 Dec 2026 to 8 Jan 2027 that is
+    // "#30" to "#39", which a looser /#3/ took for the rank.
+    await expect(page.locator('main')).not.toContainText(/You beat|#3\b/);
     await page.goto('/#/daily/world/2026-12-01');
     await expect(page.locator('.share-text')).toBeVisible();
     await expect(leagueRow(page)).toHaveCount(0); // too old to send: nothing to say
-    await expect(page.locator('main')).not.toContainText(/You beat|#3/);
+    await expect(page.locator('main')).not.toContainText(/You beat|#3\b/);
   });
 
   test('no connection: a member’s result says the score isn’t sent yet, and it goes when they’re back online', async ({ page }) => {
