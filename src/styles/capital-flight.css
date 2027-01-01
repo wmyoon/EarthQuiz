@@ -210,6 +210,10 @@
   flex: 1;
   min-width: 0;
 }
+/* Never broken in two: on a 320 px phone Shijiazhuang's only just fits. */
+.flight-place .cjk {
+  white-space: nowrap;
+}
 .flight-country {
   display: block;
   font-size: var(--text-xs);

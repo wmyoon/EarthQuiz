@@ -34,6 +34,7 @@ import {
   HARD_MIN_TURN,
   HARD_MIN_SPREAD,
 } from '../../src/engine/flight.ts';
+import { chineseCapital } from '../../src/engine/capitals.ts';
 import { scoreBand } from '../../src/engine/scoring.ts';
 import { lightUnitsFromFacts } from '../../src/lib/registry.ts';
 import { haversineDistanceKm } from '../../src/lib/geo.ts';
@@ -82,6 +83,21 @@ export const flightTests: TestCase[] = [
       assertEqual(unplaced.join(), '', 'countries with no subregion');
       assertEqual(new Set(pools.world.map((c) => c.region)).size, 21, 'subregions (all of Micronesia is micro-states)');
       assert(pools.china.some((c) => c.id === 'CN-MO'), 'Macau stays in China, as in Size Off');
+    },
+  },
+  {
+    name: "Capital Flight: in China each capital has its own name in Chinese, not its province's",
+    run: () => {
+      const units = lightUnitsFromFacts(factsFile('china'));
+      const chinese = (id: string) => chineseCapital(units.find((unit) => unit.id === id)!);
+      assertEqual(chinese('CN-JL'), '长春', 'Changchun, not Jilin');
+      assertEqual(chinese('CN-HA'), '郑州', 'Zhengzhou, not Henan');
+      assertEqual(chinese('CN-NM'), '呼和浩特', 'Hohhot, past its other name in English letters');
+      assertEqual(chinese('CN-TW'), '台北', 'Taipei, in simplified characters');
+      assertEqual(pools.china.filter((c) => !chinese(c.id)).map((c) => c.capital).join(), '', 'capitals with no Chinese name');
+      // Only the six places that are a city themselves share its name.
+      const shared = units.filter((unit) => unit.nameLocal?.startsWith(chineseCapital(unit)!)).map((unit) => unit.id);
+      assertEqual(shared.sort().join(), 'CN-BJ,CN-CQ,CN-HK,CN-MO,CN-SH,CN-TJ', 'places with the name of their capital');
     },
   },
   {

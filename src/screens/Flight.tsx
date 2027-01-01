@@ -33,11 +33,12 @@ import {
 } from '../engine/flight';
 import { flightScoring } from '../engine/gameScoring';
 import { answersXp, answersXpNote, type LevelInfo } from '../engine/levels';
+import { chineseCapital } from '../engine/capitals';
 import { scoreBand } from '../engine/scoring';
 import { midpointOf } from '../lib/geo';
 import { distanceText } from '../lib/measure';
 import { lightUnitsFromFacts } from '../lib/registry';
-import { shortChineseName, shortEnglishName } from '../lib/strings';
+import { shortEnglishName } from '../lib/strings';
 import { answerCount, holdAnswer } from '../beta/answers';
 import { medalsWon, recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
@@ -604,16 +605,19 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
                       .map((c) => {
                         const tone = c.id === question.answerId ? 'answer' : c.id === picked ? 'picked' : 'other';
                         const unit = byId.get(c.id);
+                        const chinese = scope === 'china' && unit ? chineseCapital(unit) : undefined;
                         return (
                           <li key={c.id} className={tone}>
                             <span className="flight-key" />
                             <span className="flight-place">
                               <strong>{c.capital}</strong>
-                              {scope === 'china' && unit?.nameLocal ? (
-                                <span lang="zh-Hans" className="cjk">
+                              {chinese ? (
+                                <>
                                   {' '}
-                                  {shortChineseName(unit.nameLocal)}
-                                </span>
+                                  <span lang="zh-Hans" className="cjk">
+                                    {chinese}
+                                  </span>
+                                </>
                               ) : null}
                               <span className="flight-country">{placeOf(c.id)}</span>
                             </span>
