@@ -82,6 +82,11 @@ export const capitalsOf = (unit: GeoUnitRecord): City[] => {
   return [{ label: unit.capitalPrimary, keys: unit.capitalAliases.filter((name) => !equalsAlias(name, theirs)) }, ...second];
 };
 
+const CHINESE_ONLY = /^\p{Script=Han}+$/u;
+
+/** A capital's own name in Chinese: 长春 for Changchun, never 吉林, its province's. */
+export const chineseCapital = (unit: GeoUnitRecord): string | undefined => unit.capitalAliases.find((name) => CHINESE_ONLY.test(name));
+
 /** The famous cities in a place that are not its capital. */
 export const otherCitiesOf = (unit: GeoUnitRecord): City[] => (NOT_CAPITALS[unit.id] ?? []).map(cityOf);
 

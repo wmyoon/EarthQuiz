@@ -1,6 +1,8 @@
 // Capital Flight (21 Dec 2026): from its tile on Games to the summary, on the phone. Each question begins with the
 // globe hidden (WM, 28 Dec 2026): that, and what showing it costs, is in e2e/difficulty.spec.ts. Here it stays hidden.
 import AxeBuilder from '@axe-core/playwright';
+import { readFileSync } from 'node:fs';
+import type { FactsFile } from '../src/data/facts';
 import { expect, Page, test } from './fixtures';
 
 const axeViolations = async (page: Page): Promise<string[]> => {
@@ -146,6 +148,23 @@ test.describe('capital flight', () => {
     await expect(tile.locator('.mode-tile-new')).toHaveCount(0);
     await page.getByRole('button', { name: /^Capital Flight/ }).click();
     await expect(window.getByRole('group', { name: 'Difficulty' }).getByRole('button', { pressed: true })).toHaveText('Hard');
+  });
+
+  test("China: the answers give each city its own Chinese name, not its province's", async ({ page }) => {
+    const { units } = JSON.parse(readFileSync('public/data/china-facts.json', 'utf8')) as FactsFile;
+    await page.goto('/#/flight/china');
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    const choices = page.getByRole('group', { name: 'Four capitals: pick the furthest' }).getByRole('button');
+    await expect(choices).toHaveCount(4);
+    await page.waitForTimeout(400); // past the double-tap guard
+    await choices.first().click();
+    const places = page.locator('.flight-list .flight-place');
+    await expect(places).toHaveCount(4);
+    for (const place of await places.all()) {
+      const city = await place.locator('strong').innerText();
+      const chinese = (await place.locator('[lang="zh-Hans"]').innerText()).trim();
+      expect(units.find((unit) => unit.capital === city)!.capitalAliases, `${city} ${chinese}`).toContain(chinese);
+    }
   });
 
   test('China: zooming in on an answer leaves the next question as it was (WM, 21 Dec 2026)', async ({ page }) => {
