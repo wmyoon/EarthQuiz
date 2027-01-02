@@ -11,7 +11,7 @@ const PAGES: Array<{ path: string; from?: string; title: string; heading: string
   { path: '/china-characters', title: 'Chinese province characters (简称) quiz · EarthQuiz', heading: 'Chinese province characters quiz', line: 'You see them on number plates' },
   { path: '/country-outlines', title: 'Country outline quiz: name it by its shape · EarthQuiz', heading: 'Country outline quiz', line: 'Try these six.' },
   { path: '/world/capitals', title: 'Capitals of the world, A to Z · EarthQuiz', heading: 'Capitals of the world', line: 'Where more than one capital is given' },
-  { path: '/china/population', title: 'China’s provinces by population, 2020 · EarthQuiz', heading: 'China’s provinces by population', line: 'Guangdong has the most people' },
+  { path: '/china/population', title: 'China’s provinces by population, 2025 · EarthQuiz', heading: 'China’s provinces by population', line: 'Guangdong has the most people' },
   { path: '/world/france', from: '/world/capitals', title: 'Where is France? Map and capital · EarthQuiz', heading: 'Where is France?', line: 'France is in Europe. Its capital is Paris.' },
   { path: '/china/inner-mongolia', from: '/china', title: 'Where is Inner Mongolia (内蒙古)? Map and capital · EarthQuiz', heading: 'Where is Inner Mongolia?', line: 'is an autonomous region in the north of China.' },
   { path: '/about', title: 'About EarthQuiz, the daily geography quiz', heading: 'About EarthQuiz', line: 'A new Daily starts at 00:00 UTC.' },
