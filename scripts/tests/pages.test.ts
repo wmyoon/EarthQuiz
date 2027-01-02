@@ -136,7 +136,7 @@ export const pagesTests: TestCase[] = [
       assertEqual(others.length, 1, `years of the World populations besides ${year}`);
       says(`Population: World Bank , ${year} (${others[0][0]} for ${[...others[0][1]].sort().join(' and ')})`);
       assert(realChina.units.every((unit) => unit.population.refDate.startsWith('2025')), 'every China population is from 2025');
-      says('Population: official figures for the end of 2025; the mainland’s are rounded to the nearest 10,000');
+      says('Population: National Bureau of Statistics (NBS), China Statistical Yearbook 2026, rounded to the nearest 10,000; Hong Kong Census and Statistics Department; Macau Statistics and Census Service (DSEC); Ministry of the Interior, Taiwan. All are for the end of 2025');
     },
   },
   {

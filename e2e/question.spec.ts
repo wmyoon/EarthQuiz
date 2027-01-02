@@ -101,10 +101,15 @@ for (const scope of ['world', 'china'] as const) {
         expect(card.y + card.height, 'and ends above the button').toBeLessThanOrEqual(button.y + 1);
         if (map) expect(await map.boundingBox(), 'the map keeps its place and size').toEqual(before);
         // What the place is, in a line or two, without the figure an estimate asked for (it is just above).
-        const people = String.raw`[\d,]+ people \(\d{4}(-\d\d-\d\d)?\)`;
+        const people = String.raw`[\d,]+ people \(\d{4}\)`;
         const size = String.raw`[\d,.]+ km²`;
         const facts = what === 'Population' ? size : what === 'Area' ? people : `${people} · ${size}`;
         await expect(feedback.locator('.feedback-facts')).toHaveText(new RegExp(`capital [^·]+ · ${facts}$`, 'i'));
+        // A figure's source, and when it is of, are with the answer and not in the question (WM, 2 Jan 2027).
+        if (what === 'Population' || what === 'Area') {
+          await expect(page.locator('.prompt')).not.toContainText(/\d{4}/);
+          await expect(feedback.locator('.feedback-source')).toHaveText(/^Source: \S.+/);
+        } else await expect(feedback.locator('.feedback-source')).toHaveCount(0);
         // And that is the last line: how an answer is marked is in its window after the round (WM, 24 Dec 2026).
         await expect(feedback).not.toContainText('Full marks');
         await expect(feedback.locator('details, button, a')).toHaveCount(0);

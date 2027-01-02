@@ -4,6 +4,8 @@ import { parseGuess } from '../../src/app/roundHelpers.ts';
 import type { FactsFile } from '../../src/data/facts.ts';
 import { placeFacts } from '../../src/engine/facts.ts';
 import { pinpointPool, tierLine, TIERS } from '../../src/engine/pinpoint.ts';
+import { figureSource } from '../../src/engine/sources.ts';
+import { lightUnitsFromFacts } from '../../src/lib/registry.ts';
 import { evaluateLocationQuestion, evaluateTextQuestion, questionHint, questionPrompt } from '../../src/engine/questions.ts';
 import { areaLimit, areaText, distanceText, inMeasure, roughDistanceText, typedInKm2 } from '../../src/lib/measure.ts';
 import { parseHumanNumber } from '../../src/lib/strings.ts';
@@ -68,9 +70,34 @@ export const measureTests: TestCase[] = [
     },
   },
   {
+    name: 'A question about a figure has no date in it; its answer names the source, and when the figure is of',
+    run: () => {
+      for (const [scope, registry] of [['world', realWorld], ['china', realChina]] as const) {
+        for (const unit of registry.units) {
+          for (const dimension of ['population', 'area'] as const) {
+            const asked = questionPrompt(dimension, unit, scope);
+            assert(!/\d{4}/.test(asked), asked);
+            const source = figureSource(dimension, unit) ?? '';
+            assert(source.length > 0 && source.length <= 48 && !/undefined|http|-\d\d/.test(source), `${unit.id} ${dimension}: "${source}"`);
+          }
+          assertEqual(figureSource('capital', unit), null, 'no figure, no source');
+        }
+      }
+      const says = (units: typeof realWorld.units, id: string) => (['population', 'area'] as const).map((d) => figureSource(d, units.find((u) => u.id === id)!)).join(' | ');
+      assertEqual(says(realWorld.units, 'FRA'), 'World Bank, 2024 | CIA World Factbook, 2026', 'an area corrected by hand');
+      assertEqual(says(realWorld.units, 'PER'), 'World Bank, 2024 | World Bank, 2023', 'the World');
+      assertEqual(says(realWorld.units, 'XKX'), 'World Bank, 2022 | CIA World Factbook, 2023', 'Kosovo');
+      assertEqual(says(realChina.units, 'CN-GD'), 'NBS Yearbook 2026, end of 2025 | NBS Yearbook 2024', 'a province');
+      assertEqual(says(realChina.units, 'CN-HK'), 'Hong Kong C&SD, end of 2025 | Hong Kong Government', 'Hong Kong');
+      // Home opens an answer from the facts files: the same sources.
+      const light = lightUnitsFromFacts(readData('world-facts.json') as FactsFile);
+      assertEqual(says(light, 'FRA'), 'World Bank, 2024 | CIA World Factbook, 2026', 'from the facts file');
+    },
+  },
+  {
     name: 'Imperial: every line made in kilometres reads in miles, and no name is touched',
     run: () => {
-      assertEqual(miles("Estimate Laos's area in km² (2023)."), "Estimate Laos's area in sq mi (2023).", 'a unit with no figure');
+      assertEqual(miles("Estimate Laos's area in km²."), "Estimate Laos's area in sq mi.", 'a unit with no figure');
       assertEqual(miles('Peru, 1,204 km from the border'), 'Peru, 748 mi from the border', 'a pin');
       assertEqual(
         miles('Full marks inside the border; then points halve roughly every 1,076 km. Within 155 km counts as knowing it.'),

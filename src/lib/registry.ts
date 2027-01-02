@@ -17,7 +17,7 @@ type WorldCountryRaw = {
   centroid: { lat: number; lng: number };
   labelPoint?: { lat: number; lng: number };
   population: { value: number; year: number };
-  area: { value: number; year: number };
+  area: { value: number; year: number; source?: string };
   geometry: RegionGeometry;
 };
 
@@ -130,6 +130,7 @@ export const normalizeWorld = (bundle: WorldBundleRaw): GeoRegistryBundle => {
       areaKm2: {
         value: country.area.value,
         refDate: String(country.area.year),
+        source: country.area.source, // given where it isn't the World Bank's
       },
       geometry: country.geometry,
       outlineGeometry: extra.outlineFrame ? framedGeometry(country.geometry, extra.outlineFrame) : undefined,
@@ -310,7 +311,7 @@ export const lightUnitsFromFacts = (facts: FactsFile): GeoUnitRecord[] =>
         labelPoint: f.labelPoint ?? f.centroid,
         ...(f.capitalPoint ? { capitalPoint: f.capitalPoint } : {}),
         population: { value: f.population.value, refDate: String(f.population.refDate ?? f.population.year ?? '') },
-        areaKm2: { value: f.area.value, refDate: String(f.area.refDate ?? f.area.year ?? '') },
+        areaKm2: { value: f.area.value, refDate: String(f.area.refDate ?? f.area.year ?? ''), source: f.area.source },
         geometry: NO_GEOMETRY,
       };
     })
