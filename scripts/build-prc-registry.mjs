@@ -8,11 +8,6 @@ const WB_OFFICIAL_BOUNDARIES_GEOJSON_RESOURCE_ID = 'DR0095369';
 const WB_OFFICIAL_BOUNDARIES_GEOJSON_FOLDER = 'World Bank Official Boundaries (GeoJSON)';
 const WB_OFFICIAL_BOUNDARIES_ADMIN1_FILE = 'World Bank Official Boundaries - Admin 1.geojson';
 const WB_OFFICIAL_BOUNDARIES_RESOURCE_LIST_URL = `https://ddh-openapi.worldbank.org/resources/${WB_OFFICIAL_BOUNDARIES_GEOJSON_RESOURCE_ID}/list?version=${WB_OFFICIAL_BOUNDARIES_VERSION}`;
-const NBS_POPULATION_URL = 'https://www.stats.gov.cn/english/PressRelease/202105/t20210510_1817188.html';
-const HK_CSD_POP_MDT_URL = 'https://www.censtatd.gov.hk/data/MDT_76_110-01001_POP_Raw_K_1dp_per_n.csv';
-const HK_CSD_POP_TABLE_URL = 'https://www.censtatd.gov.hk/en/web_table.html?id=110-01001';
-const MACAU_DSEC_POP_SOURCE_URL = 'https://www.dsec.gov.mo/en-US/Statistic?id=1';
-const TAIWAN_MOI_POP_SOURCE_URL = 'https://www.ris.gov.tw/app/portal/346';
 const MAINLAND_AREA_SOURCE_URL = 'https://www.stats.gov.cn/sj/ndsj/2024/indexch.htm';
 const HK_AREA_SOURCE_URL = 'https://www.gov.hk/en/about/abouthk/facts.htm';
 const MACAU_AREA_SOURCE_URL = 'https://www.dsec.gov.mo/en-US/Statistic?id=1';
@@ -22,6 +17,8 @@ const filePath = fileURLToPath(import.meta.url);
 const scriptDir = path.dirname(filePath);
 const projectRoot = path.resolve(scriptDir, '..');
 const outputFile = path.join(projectRoot, 'public', 'data', 'prc-province-registry.json');
+/** Every place's population, its date and its source (also read by apply-china-population.mjs). */
+const populationFile = path.join(scriptDir, 'data', 'china-population.json');
 
 const encodePathSegments = (value) => value.split('/').map((part) => encodeURIComponent(part)).join('/');
 const wbAdmin1GeoJsonRelativePath = `${WB_OFFICIAL_BOUNDARIES_GEOJSON_FOLDER}/${WB_OFFICIAL_BOUNDARIES_ADMIN1_FILE}`;
@@ -374,40 +371,6 @@ const DIVISION_METADATA = {
   },
 };
 
-const NBS_MAINLAND_NAME_TO_DIVISION_ID = {
-  Beijing: 'CN-BJ',
-  Tianjin: 'CN-TJ',
-  Hebei: 'CN-HE',
-  Shanxi: 'CN-SX',
-  'Inner Mongolia': 'CN-NM',
-  Liaoning: 'CN-LN',
-  Jilin: 'CN-JL',
-  Heilongjiang: 'CN-HL',
-  Shanghai: 'CN-SH',
-  Jiangsu: 'CN-JS',
-  Zhejiang: 'CN-ZJ',
-  Anhui: 'CN-AH',
-  Fujian: 'CN-FJ',
-  Jiangxi: 'CN-JX',
-  Shandong: 'CN-SD',
-  Henan: 'CN-HA',
-  Hubei: 'CN-HB',
-  Hunan: 'CN-HN',
-  Guangdong: 'CN-GD',
-  Guangxi: 'CN-GX',
-  Hainan: 'CN-HI',
-  Chongqing: 'CN-CQ',
-  Sichuan: 'CN-SC',
-  Guizhou: 'CN-GZ',
-  Yunnan: 'CN-YN',
-  Tibet: 'CN-XZ',
-  Shaanxi: 'CN-SN',
-  Gansu: 'CN-GS',
-  Qinghai: 'CN-QH',
-  Ningxia: 'CN-NX',
-  Xinjiang: 'CN-XJ',
-};
-
 const AREA_KM2_BY_DIVISION = {
   'CN-AH': 139879,
   'CN-BJ': 16411,
@@ -445,18 +408,6 @@ const AREA_KM2_BY_DIVISION = {
   'CN-ZJ': 104873,
 };
 
-const NON_MAINLAND_POPULATION_FALLBACK = {
-  'CN-HK': 7426700,
-  'CN-MO': 683100,
-  'CN-TW': 23162123,
-};
-
-const NON_MAINLAND_POPULATION_SOURCES = {
-  'CN-HK': HK_CSD_POP_TABLE_URL,
-  'CN-MO': MACAU_DSEC_POP_SOURCE_URL,
-  'CN-TW': TAIWAN_MOI_POP_SOURCE_URL,
-};
-
 const NON_MAINLAND_AREA_SOURCES = {
   'CN-HK': HK_AREA_SOURCE_URL,
   'CN-MO': MACAU_AREA_SOURCE_URL,
@@ -469,109 +420,6 @@ const fetchJson = async (url) => {
     throw new Error(`Request failed (${response.status}) for ${url}`);
   }
   return response.json();
-};
-
-const fetchText = async (url) => {
-  const response = await fetch(url);
-  if (!response.ok) {
-    throw new Error(`Request failed (${response.status}) for ${url}`);
-  }
-  return response.text();
-};
-
-const decodeHtml = (value) =>
-  value
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&#39;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/&#160;/g, ' ')
-    .replace(/&#8211;/g, '-')
-    .replace(/&#8212;/g, '-');
-
-const cleanCell = (value) =>
-  decodeHtml(
-    value
-      .replace(/<sup[\s\S]*?<\/sup>/g, '')
-      .replace(/<span[^>]*>/g, '')
-      .replace(/<\/span>/g, '')
-      .replace(/<br\s*\/?>(\s*)/gi, ' ')
-      .replace(/<a [^>]*>([\s\S]*?)<\/a>/g, '$1')
-      .replace(/<[^>]+>/g, '')
-      .replace(/\[[^\]]*\]/g, '')
-      .replace(/\s+/g, ' ')
-      .trim(),
-  );
-
-const parseNbsMainlandPopulation = (html) => {
-  const tableMatch = html.match(/<div class=\"TRS_PreAppend\"[\s\S]*?<table[\s\S]*?<\/table><\/div>/i);
-  if (!tableMatch) {
-    throw new Error('Could not find Table 3-1 in NBS population communiqué');
-  }
-
-  const rows = [...tableMatch[0].matchAll(/<tr[\s\S]*?<\/tr>/gi)].map((match) => match[0]);
-  const populationByDivisionId = new Map();
-
-  rows.forEach((row) => {
-    const cells = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((match) => cleanCell(match[1]));
-    if (cells.length < 2) {
-      return;
-    }
-
-    const regionName = cells[0];
-    const populationRaw = cells[1];
-    if (!/^\d{5,}$/.test(populationRaw)) {
-      return;
-    }
-
-    const divisionId = NBS_MAINLAND_NAME_TO_DIVISION_ID[regionName];
-    if (!divisionId) {
-      return;
-    }
-
-    populationByDivisionId.set(divisionId, Number(populationRaw));
-  });
-
-  if (populationByDivisionId.size !== 31) {
-    throw new Error(`NBS population parse incomplete: expected 31 mainland divisions, got ${populationByDivisionId.size}`);
-  }
-
-  return populationByDivisionId;
-};
-
-const parseHkYearEndPopulation = (csvText) => {
-  const lines = csvText.trim().split(/\r?\n/);
-  if (lines.length < 2) {
-    throw new Error('C&SD population CSV is empty');
-  }
-
-  const headers = lines[0].split(',');
-  const columnIndex = Object.fromEntries(headers.map((name, index) => [name, index]));
-
-  const required = ['SEX', 'AGE', 'H', 'CCYY', 'obs_value'];
-  required.forEach((column) => {
-    if (columnIndex[column] === undefined) {
-      throw new Error(`C&SD CSV missing expected column: ${column}`);
-    }
-  });
-
-  for (let i = 1; i < lines.length; i += 1) {
-    const row = lines[i].split(',');
-    const sex = row[columnIndex.SEX] ?? '';
-    const age = row[columnIndex.AGE] ?? '';
-    const h = row[columnIndex.H] ?? '';
-    const year = row[columnIndex.CCYY] ?? '';
-
-    if (sex === '' && age === '' && h === '2' && year === '2020') {
-      const valueInThousands = Number.parseFloat(row[columnIndex.obs_value] ?? '');
-      if (!Number.isFinite(valueInThousands)) {
-        break;
-      }
-      return Math.round(valueInThousands * 1000);
-    }
-  }
-
-  throw new Error('Could not locate year-end 2020 Hong Kong population in C&SD CSV');
 };
 
 const centroidFromGeometry = (geometry) => {
@@ -650,14 +498,8 @@ const bboxFromGeometry = (geometry) => {
 const dedupe = (items) => [...new Set(items.filter((item) => typeof item === 'string' && item.trim().length > 0))];
 
 const build = async () => {
-  const [resourceFileList, nbsPopulationHtml, hkPopulationCsv] = await Promise.all([
-    fetchJson(WB_OFFICIAL_BOUNDARIES_RESOURCE_LIST_URL),
-    fetchText(NBS_POPULATION_URL),
-    fetchText(HK_CSD_POP_MDT_URL),
-  ]);
-
-  const mainlandPopulationByDivisionId = parseNbsMainlandPopulation(nbsPopulationHtml);
-  const hkPopulationYearEnd2020 = parseHkYearEndPopulation(hkPopulationCsv);
+  const resourceFileList = await fetchJson(WB_OFFICIAL_BOUNDARIES_RESOURCE_LIST_URL);
+  const population = JSON.parse(await fs.readFile(populationFile, 'utf8'));
 
   if (!Array.isArray(resourceFileList)) {
     throw new Error('World Bank resource list endpoint returned an unexpected payload');
@@ -715,9 +557,7 @@ const build = async () => {
       (alias) => alias !== capitalPrimary,
     );
 
-    const populationValue =
-      mainlandPopulationByDivisionId.get(divisionId) ??
-      (divisionId === 'CN-HK' ? hkPopulationYearEnd2020 : NON_MAINLAND_POPULATION_FALLBACK[divisionId]);
+    const populationValue = population.people[divisionId];
 
     if (!Number.isFinite(populationValue)) {
       missing.push(`No population value for ${divisionId}`);
@@ -729,11 +569,6 @@ const build = async () => {
       missing.push(`No area value for ${divisionId}`);
       return;
     }
-
-    const populationRefDate = mainlandPopulationByDivisionId.has(divisionId) ? '2020-11-01' : '2020-12-31';
-    const populationSource = mainlandPopulationByDivisionId.has(divisionId)
-      ? NBS_POPULATION_URL
-      : NON_MAINLAND_POPULATION_SOURCES[divisionId];
 
     const areaRefDate = divisionId === 'CN-MO' ? '2024-12-31' : '2020-12-31';
     const areaSource = NON_MAINLAND_AREA_SOURCES[divisionId] ?? MAINLAND_AREA_SOURCE_URL;
@@ -754,8 +589,8 @@ const build = async () => {
       labelPoint: metadata.labelPoint ?? centroid,
       population: {
         value: populationValue,
-        refDate: populationRefDate,
-        source: populationSource,
+        refDate: population.refDate,
+        source: population.sources[divisionId] ?? population.sources.mainland,
       },
       areaKm2: {
         value: areaValue,
@@ -785,13 +620,13 @@ const build = async () => {
     generatedAt: new Date().toISOString(),
     boundaryModel: `World Bank Official Boundaries v${WB_OFFICIAL_BOUNDARIES_VERSION} (Admin 1 GeoJSON).`,
     dataNote:
-      'Admin 1 geometry is sourced from World Bank Official Boundaries v5 and filtered to PRC provinces, municipalities, autonomous regions, SARs, and Taiwan in this build. Mainland population is parsed from NBS Census Communiqué No.3 (2020 reference point). HK/Macau/Taiwan population and area use direct official agency sources with curated joins. Mainland area is sourced from official NBS yearbook references and maintained as curated static values in this build script.',
+      'Admin 1 geometry is sourced from World Bank Official Boundaries v5 and filtered to PRC provinces, municipalities, autonomous regions, SARs, and Taiwan in this build. Population is for the end of 2025: the mainland from the China Statistical Yearbook 2026, rounded to the nearest 10,000. HK/Macau/Taiwan population and area use direct official agency sources with curated joins. Mainland area is sourced from official NBS yearbook references and maintained as curated static values in this build script.',
     referenceYear: 2020,
     source: {
       geometry: wbAdmin1GeoJsonDownloadUrl,
       geometryList: WB_OFFICIAL_BOUNDARIES_RESOURCE_LIST_URL,
-      facts: `${NBS_POPULATION_URL}; ${HK_CSD_POP_TABLE_URL}; ${MACAU_DSEC_POP_SOURCE_URL}; ${TAIWAN_MOI_POP_SOURCE_URL}`,
-      population: `${NBS_POPULATION_URL}; ${HK_CSD_POP_TABLE_URL}; ${MACAU_DSEC_POP_SOURCE_URL}; ${TAIWAN_MOI_POP_SOURCE_URL}`,
+      facts: Object.values(population.sources).join('; '),
+      population: Object.values(population.sources).join('; '),
       area: `${MAINLAND_AREA_SOURCE_URL}; ${HK_AREA_SOURCE_URL}; ${MACAU_AREA_SOURCE_URL}; ${TAIWAN_AREA_SOURCE_URL}`,
     },
     divisions,

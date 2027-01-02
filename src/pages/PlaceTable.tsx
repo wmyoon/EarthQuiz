@@ -163,7 +163,7 @@ const CITIES = ['CN-BJ', 'CN-TJ', 'CN-SH', 'CN-HK', 'CN-MO'];
 /** The same for China's, or for one place of it. */
 export const ChinaSources = ({ unit, shown = EVERYTHING }: { unit?: GeoUnitRecord; shown?: Shown[] }) => {
   const apart = unit && /^CN-(HK|MO)$/.test(unit.id);
-  const people = !unit ? 'the 2020 census, and official 2020 figures for Hong Kong, Macau and Taiwan' : apart ? 'the official figure for 2020' : 'the 2020 census';
+  const people = !unit ? 'official figures for the end of 2025; the mainland’s are rounded to the nearest 10,000' : apart ? 'the official figure for the end of 2025' : 'China’s National Bureau of Statistics, for the end of 2025';
   const area = !unit ? 'official figures, most of them from China’s National Bureau of Statistics' : apart ? 'the official figure' : 'China’s National Bureau of Statistics';
   return (
     <p className="page-small">

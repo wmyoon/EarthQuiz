@@ -68,7 +68,8 @@ export const aboutText: ReactNode = (
       <h3>China</h3>
       <ul>
         <li>
-          <strong>Population:</strong> the 2020 census, and official 2020 figures for Hong Kong, Macau and Taiwan
+          <strong>Population:</strong> official figures for the end of 2025; the mainland’s are rounded to the nearest
+          10,000
         </li>
         <li>
           <strong>Area:</strong> official figures, most of them from China’s National Bureau of Statistics

@@ -126,7 +126,7 @@ export const pagesTests: TestCase[] = [
       says(home);
       says(`World covers ${realWorld.units.length} countries and territories, and China ${realChina.units.length} places.`);
 
-      // Populations: one year for almost every country, the exceptions named; China's all from the 2020 census's year.
+      // Populations: one year for almost every country, the exceptions named; China's all for the end of 2025.
       const years = new Map<string, string[]>();
       for (const unit of realWorld.units) {
         const year = unit.population.refDate.slice(0, 4);
@@ -135,8 +135,8 @@ export const pagesTests: TestCase[] = [
       const [[year], ...others] = [...years].sort((a, b) => b[1].length - a[1].length);
       assertEqual(others.length, 1, `years of the World populations besides ${year}`);
       says(`Population: World Bank , ${year} (${others[0][0]} for ${[...others[0][1]].sort().join(' and ')})`);
-      assert(realChina.units.every((unit) => unit.population.refDate.startsWith('2020')), 'every China population is from 2020');
-      says('Population: the 2020 census, and official 2020 figures for Hong Kong, Macau and Taiwan');
+      assert(realChina.units.every((unit) => unit.population.refDate.startsWith('2025')), 'every China population is from 2025');
+      says('Population: official figures for the end of 2025; the mainland’s are rounded to the nearest 10,000');
     },
   },
   {
