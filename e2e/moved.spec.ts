@@ -20,6 +20,10 @@ const LAST_PLAYED = '2026-12-26T08:15:00.000Z';
 const TO_HOME = { at: MOVED_AT, home: true };
 const ELSEWHERE = { at: MOVED_AT, home: false };
 
+// The day after: a date from an earlier year is written with its year (src/beta/movedWords.ts), so on the real clock
+// these words would change each New Year.
+test.beforeEach(({ page }) => page.clock.install({ time: new Date('2026-12-28T12:00:00Z') }));
+
 const axeViolations = async (page: Page): Promise<string[]> => {
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
   return results.violations.map((v) => `${v.id} (${v.nodes.length}): ${v.nodes.map((n) => n.target.join(' ')).slice(0, 3).join(' | ')}`);
