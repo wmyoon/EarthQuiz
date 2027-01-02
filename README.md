@@ -174,6 +174,10 @@ Area answers: the World Bank surface-area series is wrong or non-standard for so
 and the build scripts apply them on rebuild. Kept on purpose: US Virgin Islands (land area), Morocco
 (excludes Western Sahara), Comoros (excludes Mayotte).
 
+China's populations are in `scripts/data/china-population.json`, with their date and sources. To update them, edit that file
+and run `node scripts/apply-china-population.mjs`, which changes only the populations in the data files. (The World Bank
+has moved the map that `build:data:prc` downloads, so that build fails until its address is updated.)
+
 Monaco's boundary comes from geoBoundaries (derived from OpenStreetMap, © OpenStreetMap contributors,
 ODbL 1.0) because Natural Earth's polygon is 19 km² and covers parts of France;
 `scripts/replace-monaco-boundary.mjs` swaps it in and returns that land to France. Norway's outline

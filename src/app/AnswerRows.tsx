@@ -6,6 +6,7 @@ import type { GameMode } from '../api/contract';
 import { betaStatus, useBeta } from '../beta/state';
 import { markText, MEDAL_WORD, ROUND_MAX, ScoreBand, scoreBand } from '../engine/scoring';
 import { dimensionLabel } from '../engine/questions';
+import { figureSource } from '../engine/sources';
 import { inMeasure, Measure } from '../lib/measure';
 import { shortEnglishName } from '../lib/strings';
 import type { GeoScope, QuizDimension } from '../types';
@@ -32,6 +33,8 @@ export type AnswerRow = {
   /** What was said and the answer, in the detail. */
   facts: Array<[label: string, value: ReactNode]>;
   note?: string;
+  /** Where a figure comes from, and when it is of. */
+  source?: string | null;
   /** Its page in Learn. */
   place?: { id: string; name: string };
   /** The kind of question it was, for a mistake reported in it. */
@@ -85,6 +88,7 @@ export const AnswerDetail = ({ row, scope, game }: { row: AnswerRow; scope: GeoS
           </div>
         ))}
       </dl>
+      {row.source ? <p className="meta">Source: {row.source}</p> : null}
       {row.note ? <p className="meta">{row.note}</p> : null}
       {!row.place || !joined ? null : mistake === 'sent' ? (
         <p className="meta mistake-sent" role="status" tabIndex={-1} ref={done}>
@@ -148,6 +152,7 @@ export const roundRows = (summary: RoundSummary, measure: Measure): AnswerRow[] 
         ...(item.guessLabel && item.finalScore < ROUND_MAX ? [['You said', inMeasure(item.guessLabel, measure)] as [string, string]] : []),
         ['Answer', inMeasure(item.answerLabel, measure)],
       ],
+      source: unit && figureSource(item.dimension, unit),
       note: item.detail && inMeasure(item.detail, measure),
       place: unit ? { id: unit.id, name: place } : undefined,
       asking: item.dimension,

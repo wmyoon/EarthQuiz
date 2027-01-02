@@ -1,5 +1,6 @@
 // The tables of places, with their capitals and figures, and where the figures come from.
 import type { ReactNode } from 'react';
+import { chinaPeopleSource } from '../engine/sources';
 import { formatNumber } from '../lib/strings';
 import type { GeoUnitRecord } from '../types';
 import { inText, listed, nameOf, pathOf, rankOf, type ScopeData } from './data';
@@ -163,11 +164,10 @@ const CITIES = ['CN-BJ', 'CN-TJ', 'CN-SH', 'CN-HK', 'CN-MO'];
 /** The same for China's, or for one place of it. */
 export const ChinaSources = ({ unit, shown = EVERYTHING }: { unit?: GeoUnitRecord; shown?: Shown[] }) => {
   const apart = unit && /^CN-(HK|MO)$/.test(unit.id);
-  const people = !unit ? 'the 2020 census, and official 2020 figures for Hong Kong, Macau and Taiwan' : apart ? 'the official figure for 2020' : 'the 2020 census';
   const area = !unit ? 'official figures, most of them from China’s National Bureau of Statistics' : apart ? 'the official figure' : 'China’s National Bureau of Statistics';
   return (
     <p className="page-small">
-      {shown.includes('people') ? `People: ${people}. ` : ''}
+      {shown.includes('people') ? `People: ${chinaPeopleSource(unit)}. ` : ''}
       {shown.includes('area') ? `Area: ${area}. ` : ''}
       {shown.includes('map') ? (
         <>

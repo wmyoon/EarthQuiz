@@ -309,7 +309,7 @@ test('Imperial: Learn, its tables and the games are in miles, and an area typed 
     await page.getByRole('button', { name: 'Next question →' }).click();
     await expect(page.locator('.progress-pill')).toHaveAttribute('aria-label', `Question ${at + 2} of 5`);
   }
-  await expect(page.locator('.prompt')).toHaveText(/^Estimate .+’?'s area in sq\smi \(\d{4}\)\.$/);
+  await expect(page.locator('.prompt')).toHaveText(/^Estimate .+’?'s area in sq\smi\.$/);
   // (The Daily offers no hint since 22 Dec 2026; a hint's own miles are checked in scripts/tests/measure.test.ts.)
   // The dial reads square miles, from a tenth of one (Monaco is 0.8).
   await expect(page.getByRole('slider', { name: /^Area in sq\smi$/ })).toBeVisible();

@@ -84,14 +84,14 @@ export const questionPrompt = (
   }
 
   if (dimension === 'population') {
-    return `Estimate ${shortEnglishName(unit.name)}'s population (${unit.population.refDate}).`;
+    return `Estimate ${shortEnglishName(unit.name)}'s population.`;
   }
 
   if (dimension === 'chineseName') {
     return 'Which province-level division has this Chinese name?';
   }
 
-  return `Estimate ${shortEnglishName(unit.name)}'s area in km² (${unit.areaKm2.refDate}).`;
+  return `Estimate ${shortEnglishName(unit.name)}'s area in km².`;
 };
 
 const magnitudeHint = (value: number, suffix: string): string => {

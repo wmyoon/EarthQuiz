@@ -4,6 +4,7 @@
 // The app shows the same words on a screen of its own, opened from Settings (screens/About.tsx; WM, 26 Dec 2026):
 // `aboutText` is all of it but the two buttons at the foot, which lead into the app.
 import type { ReactNode } from 'react';
+import { chinaPeopleSource } from '../engine/sources';
 import { IMPROVE_HEADING, improveText } from './Improve';
 import type { PublicPage } from './render';
 
@@ -68,7 +69,7 @@ export const aboutText: ReactNode = (
       <h3>China</h3>
       <ul>
         <li>
-          <strong>Population:</strong> the 2020 census, and official 2020 figures for Hong Kong, Macau and Taiwan
+          <strong>Population:</strong> {chinaPeopleSource()}
         </li>
         <li>
           <strong>Area:</strong> official figures, most of them from China’s National Bureau of Statistics

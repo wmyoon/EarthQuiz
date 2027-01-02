@@ -125,14 +125,31 @@ export const registryArcsTests = FILES.flatMap(({ file, listKey, idKey }) => [
       check(JSON.stringify(encodeBundle(decodedScript, listKey).bundle) === text, 'encoding is deterministic and the shipped file is up to date');
       const plainText = plainFromGit(file);
       if (plainText) {
+        // China's populations have been updated since (the test below checks them against their own file).
+        const changed = ['geometry', 'outlineGeometry', 'cityOutlines', ...(listKey === 'divisions' ? ['population', 'facts'] : [])];
         const strip = (b: Bundle): string =>
-          JSON.stringify(b, (key, value) => (key === 'geometry' || key === 'outlineGeometry' || key === 'cityOutlines' ? undefined : value))
-            .replace(/ Outlines of Beijing, [^"]*ODbL 1\.0\)\./, '');
+          JSON.stringify(b, (key, value) => (changed.includes(key) ? undefined : value))
+            .replace(/ Outlines of Beijing, [^"]*ODbL 1\.0\)\./, '')
+            .replace(/ (Mainland population is parsed from NBS Census Communiqué No\.3 \(2020 reference point\)|Population is for the end of 2025: [^.]*)\./, '');
         check(strip(decodedApp) === strip(JSON.parse(plainText) as Bundle), `non-shape fields identical to ${PLAIN_COMMIT}`);
       }
     },
   },
-]);
+]).concat({
+  name: 'China’s populations are the ones in scripts/data/china-population.json, in every data file',
+  run: () => {
+    const { refDate, people } = JSON.parse(fs.readFileSync(new URL('../data/china-population.json', import.meta.url), 'utf8')) as { refDate: string; people: Record<string, number> };
+    type Place = { id?: string; divisionId?: string; population: { value: number; refDate: string } };
+    for (const [file, list] of [['prc-province-registry.json', 'divisions'], ['prc-province-registry.min.json', 'divisions'], ['china-facts.json', 'units']]) {
+      const places = (JSON.parse(readText(file)) as Record<string, Place[]>)[list];
+      check(places.length === Object.keys(people).length, `${file}: ${places.length} places`);
+      for (const { id, divisionId, population } of places) {
+        const key = id ?? divisionId ?? '';
+        check(population.value === people[key] && population.refDate === refDate, `${file}: ${key} (run scripts/apply-china-population.mjs)`);
+      }
+    }
+  },
+});
 
 // `--write`: regenerate the fixture from the current files (after an intended data change).
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href && process.argv.includes('--write')) {

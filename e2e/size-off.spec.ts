@@ -16,7 +16,7 @@ const SIZES: Array<[number, number]> = [
 /** Long names on both sides, and China's, which stand over their Chinese ones. The first of each is the larger. */
 const PAIRS = [
   ['world', 'CAF', 'BIH', 'area', 'The Central African Republic is 12× the size of Bosnia and Herzegovina'],
-  ['china', 'CN-GD', 'CN-NM', 'population', 'Guangdong has 5.2× as many people as Inner Mongolia'],
+  ['china', 'CN-GD', 'CN-NM', 'population', 'Guangdong has 5.4× as many people as Inner Mongolia'],
 ] as const;
 
 /** Opens a chain where it was left: this pair is next. */

@@ -68,8 +68,8 @@ export const startsStage = (chain: number, levelUp?: number): boolean =>
 export const isProvince = (unit: GeoUnitRecord): boolean => unit.id.startsWith('CN-');
 /**
  * The least two populations may differ by to be asked about, by how the two figures were measured (WM, 20 Dec
- * 2026, option B): 10% for two provinces (one census, one day), 15% for two countries (estimates for 2024), 20% for
- * a province against a country (the census of 2020 against an estimate for 2024).
+ * 2026, option B): 10% for two provinces (official figures for one day), 15% for two countries (estimates for 2024), 20% for
+ * a province against a country (an official figure for the end of 2025 against an estimate for 2024).
  */
 export const populationFloor = (a: GeoUnitRecord, b: GeoUnitRecord): number =>
   isProvince(a) !== isProvince(b) ? 1.2 : isProvince(a) ? 1.1 : 1.15;

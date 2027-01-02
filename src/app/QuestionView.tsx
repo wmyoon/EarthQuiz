@@ -8,6 +8,7 @@ import { Dispatch, FormEvent, ReactNode, RefObject, useEffect, useState } from '
 import { PlaceOutline } from '../components/OutlinePreview';
 import { figureIn } from '../engine/estimateScale';
 import { dimensionLabel, questionHint, questionPrompt } from '../engine/questions';
+import { figureSource } from '../engine/sources';
 import type { RoundQuestion } from '../engine/picker';
 import { HINT_MARKS, markText, ROUND_MAX } from '../engine/scoring';
 import { areaText, areaUnit, inMeasure } from '../lib/measure';
@@ -119,6 +120,7 @@ export const QuestionView = ({
   const chineseNameDisplay =
     currentDimension === 'chineseName' && activeUnit.nameLocal ? shortChineseName(activeUnit.nameLocal) : '';
   const picked = isPicked(currentDimension);
+  const source = figureSource(currentDimension, activeUnit);
   const isCapital = currentDimension === 'capital';
   // The whole round's outlines at once, so that none of them is waited for.
   useEffect(
@@ -140,7 +142,7 @@ export const QuestionView = ({
   const fact = [
     activeUnit.nameLocal && activeUnit.nameLocal !== activeUnit.name ? activeUnit.nameLocal : '',
     `capital ${activeUnit.capitalPrimary}`,
-    currentDimension === 'population' ? '' : `${formatNumber(activeUnit.population.value)} people (${activeUnit.population.refDate})`,
+    currentDimension === 'population' ? '' : `${formatNumber(activeUnit.population.value)} people (${activeUnit.population.refDate.slice(0, 4)})`,
     currentDimension === 'area' ? '' : areaText(activeUnit.areaKm2.value, measure),
   ]
     .filter(Boolean)
@@ -364,6 +366,7 @@ export const QuestionView = ({
                 </div>
               </dl>
             )}
+            {source ? <p className="feedback-source">Source: {source}</p> : null}
             <p className="feedback-facts">{fact.charAt(0).toUpperCase() + fact.slice(1)}</p>
             {/* How an estimate or a pin is marked is not here (WM, 24 Dec 2026): the map has the room. It is in the answer's
                 own window after the round, and in How scoring works. */}
